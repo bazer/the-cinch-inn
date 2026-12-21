@@ -1,0 +1,41 @@
+import algebra/arithmetic
+import build/width (next-grapheme-span)
+import data/bool
+import data/bytes
+import data/char
+import data/nat
+import data/option
+import data/string
+import relation/eq
+
+export cell-span, cell-width
+
+-- These wide symbols and enclosed ideographs occupy two cells in Git
+-- Inn 0.8.0. The pinned terminal-ui width table omits these ranges.
+extra-wide: Nat -> Bool
+extra-wide cp =
+  cp == 0x2B1B || cp == 0x2B1C || cp == 0x2B50 || cp == 0x2B55 ||
+  cp == 0x1F004 || cp == 0x1F0CF || cp == 0x1F18E ||
+  (cp >= 0x1F191 && cp <= 0x1F19A) || (cp >= 0x1F200 && cp <= 0x1F202) ||
+  (cp >= 0x1F210 && cp <= 0x1F23B) || (cp >= 0x1F240 && cp <= 0x1F248) ||
+  (cp >= 0x1F250 && cp <= 0x1F251) || (cp >= 0x1F260 && cp <= 0x1F265) ||
+  (cp >= 0x1F7E0 && cp <= 0x1F7EB) || cp == 0x1F7F0
+
+-- Use the same cluster boundaries and widths for clipping and padding.
+cell-span: Bytes -> Nat -> Option (Nat, Nat)
+cell-span bs pos = case next-grapheme-span bs pos (bytes-len bs) of
+  Some (end, 1) -> case utf8-scalar-at bs pos of
+    Some c -> Some (end, if extra-wide (char-code c) then 2 else 1)
+    None -> None
+  other -> other
+
+measure: Bytes -> Nat -> Nat -> Nat -> Nat
+measure bs fuel pos total =
+  if fuel == 0 then total
+  else case cell-span bs pos of
+    None -> total
+    Some (end, width) ->
+      if end <= pos then total else measure bs (nat-sub fuel 1) end (total + width)
+
+cell-width: String -> Nat
+cell-width text = measure (string-to-bytes text) (string-byte-length text) 0 0

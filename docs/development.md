@@ -15,7 +15,12 @@ to discard project outputs. A fresh checkout with empty Cargo and Cinch
 caches reproduces the cold build. Use `make test` to exercise installation
 and Git dispatch with each executable alone and both PATH orders. The
 [reference download](../scripts/reference.sh) pins the Linux x86-64 release
-separately. Building the application needs no reference client.
+separately. It also verifies and builds SQLite 3.46.1 from the amalgamation
+under `.tools/reference/`. Git Inn 0.8.0 needs `json_pretty` for detailed
+tables. Ubuntu 24.04 ships SQLite 3.45.1, which lacks that function. The
+private launcher selects the pinned library for the reference process.
+Cinch continues to use the system SQLite. Building or installing Cinch
+needs neither the reference client nor its private SQLite build.
 
 The compiler runs with `--deny-todo`. Inspect the generated manifest in
 `src/build/` for the trust boundary, including the standard library and

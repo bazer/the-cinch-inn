@@ -1,0 +1,67 @@
+import cli/booking
+import cli/pool (valid-zone)
+import data/bool
+import data/char
+import data/list
+import data/nat
+import data/option
+import data/result
+import data/string
+import platform/git (clean-input)
+import platform/sqlite
+import relation/eq
+import terminal/display
+import text/scan (string-split-on)
+
+export read-zone, localize, convert
+
+valid: Char -> Bool
+valid c = is-ascii-alpha-numeric c || c == '/' || c == '_' || c == '+' || c == '-'
+
+read-zone: Db -> [IO] Result (Int, String) String
+read-zone db = case scalar db "SELECT time_zone FROM settings" [] of
+  None -> Err failure
+  Some zone ->
+    if zone == "" || not (all valid (unpack zone)) || string-has-prefix "/" zone ||
+       string-has-substring "//" zone || string-has-prefix "posix/" zone || string-has-prefix "right/" zone then
+      Err (problem 2 "invalid_time_zone" "Expected an IANA time zone.")
+    else if valid-zone zone then Ok zone
+    else Err (problem 2 "invalid_time_zone" "Unknown time zone. Check system tzdata.")
+
+-- Use the pool's zoneinfo file with each UTC instant. A fixed current
+-- offset would misrepresent events on the other side of a DST boundary.
+convert: String -> String -> [IO] Option String
+convert zone input =
+  let tz = string-concat "TZ=:/usr/share/zoneinfo/" zone in
+  clean-input ["/usr/bin/timeout", "--kill-after=1s", "15s", "/usr/bin/env", "LC_ALL=C",
+               tz, "/usr/bin/date", "--file=-", "+%F %T"] input
+
+stamp: DisplayRow -> String
+stamp entry = if entry.stamp == "-" then "1970-01-01 00:00:00Z" else entry.stamp
+
+combine: List DisplayRow -> List String -> List DisplayRow -> Option (List DisplayRow)
+combine entries dates acc = case entries of
+  [] -> if is-empty dates then Some acc else None
+  entry : rest -> case dates of
+    [] -> None
+    local : more ->
+      let time = if entry.stamp == "-" then "-" else local in
+      combine rest more (DisplayRow { ..entry, stamp = time } : acc)
+
+batches: Nat -> String -> List DisplayRow -> List DisplayRow -> [IO] Option (List DisplayRow)
+batches fuel zone entries acc =
+  if is-empty entries then Some (reverse acc)
+  else if fuel == 0 then None
+  else case split-at 256 entries of
+    (chunk, rest) ->
+      let input = string-concat (string-join (map stamp chunk) "\n") "\n" in
+      case convert zone input of
+        None -> None
+        Some output -> case combine chunk (string-split-on "\n" output) acc of
+          None -> None
+          Some joined -> batches (nat-sub fuel 1) zone rest joined
+
+localize: String -> Nat -> List DisplayRow -> [IO] Option (List DisplayRow)
+localize zone width entries =
+  if zone == "UTC" || width < 100 then Some entries
+  else batches (list-length entries) zone entries []

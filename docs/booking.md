@@ -122,4 +122,4 @@ The [recovery tests](recovery.md) cover process death at commit boundaries,
 a surviving Git child and two sessions racing for the last room. The
 [synchronization suite](policy.md#booking-and-return) checks both automatic
 policies. Use [status and history](views.md) to inspect active reservations
-and events. Discovery and terminal views remain for later stages.
+and events. Discovery and watch mode remain for later stages.

@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/random.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -180,6 +181,13 @@ int64_t inn_session_file(const char *path) {
     if (fd < 0 && errno != EEXIST) return 0;
     if (fd >= 0 && close(fd)) return 0;
     return inn_database(path);
+}
+
+int64_t inn_columns(void) {
+    struct winsize size;
+    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0 && size.ws_col)
+        return size.ws_col;
+    return 120;
 }
 
 int64_t inn_stdout_terminal(void) {

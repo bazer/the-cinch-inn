@@ -13,13 +13,18 @@ toolchain: .tools/cinch
 
 native := bin/linux.o bin/sqlite.o
 application := src/main.cinch src/create.cinch \
-	$(wildcard src/platform/*.cinch src/storage/*.cinch src/domain/*.cinch src/cli/*.cinch src/booking/*.cinch src/pool/*.cinch)
+	$(wildcard src/platform/*.cinch src/storage/*.cinch src/domain/*.cinch src/cli/*.cinch src/booking/*.cinch src/pool/*.cinch src/terminal/*.cinch)
 
 bin/%.o: src/native/%.c Makefile
 	mkdir -p bin
 	$(CC) -std=c11 -Wall -Wextra -Werror -c $< -o $@
 
-bin/git-cinch: $(application) $(native) .tools/cinch Makefile
+# Use the Unicode width implementation shipped with the pinned compiler.
+src/build/width.cinch: .tools/cinch Makefile
+	mkdir -p $(@D)
+	cp ".tools/$$(readlink .tools/cinch | cut -d/ -f1)/packages/terminal-ui/src/terminal-ui/width.cinch" $@
+
+bin/git-cinch: $(application) $(native) .tools/cinch src/build/width.cinch Makefile
 	mkdir -p bin
 	.tools/cinch build --deny-todo src/main.cinch $(addprefix --native-object ,$(native)) \
 		--native-object "$$($(CC) -print-file-name=libsqlite3.so)" -o $@
@@ -95,6 +100,7 @@ compare: compare-lifecycle
 	python3 comparison/test_create.py
 	python3 comparison/test_booking.py
 	python3 comparison/test_views.py
+	python3 comparison/test_tables.py
 
 compare-lifecycle: bin/git-cinch .tools/reference/git-inn
 	python3 comparison/compare.py ./bin/git-cinch --history

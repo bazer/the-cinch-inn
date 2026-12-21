@@ -1,0 +1,136 @@
+import algebra/arithmetic
+import build/width (grapheme-slice)
+import terminal/cells
+import data/bool
+import data/bytes
+import data/char
+import data/list
+import data/nat
+import data/option
+import data/result
+import data/string
+import relation/eq
+import text/json/value (json-indent-bytes)
+
+export DisplayRow (..), safe, block, clip, render-table, pretty
+
+data DisplayRow = {
+  key: String,
+  room: String,
+  repo: String,
+  state: String,
+  context: String,
+  owner: String,
+  task: String,
+  stamp: String,
+  json: String,
+}
+
+-- Neutralize terminal controls and direction overrides before measuring
+-- cells or adding style. Only line breaks in a detail block are retained.
+clean: Bool -> Char -> Char
+clean multiline c =
+  let n = char-code c in
+  if multiline && n == 10 then c
+  else if n < 32 || (n >= 127 && n <= 159) || n == 1564 || n == 8206 || n == 8207 ||
+          (n >= 8232 && n <= 8238) || (n >= 8294 && n <= 8297) then ' '
+  else c
+
+safe: String -> String
+safe text = pack (map (clean False) (unpack text))
+
+block: String -> String
+block text = pack (map (clean True) (unpack text))
+
+-- Advance only by complete graphemes. Bound the number of steps by
+-- byte length even when a combining sequence occupies zero cells.
+prefix: Bytes -> Nat -> Nat -> Nat -> Nat
+prefix bs fuel pos space =
+  if fuel == 0 then pos
+  else case cell-span bs pos of
+    None -> pos
+    Some (end, width) ->
+      if width > space || end <= pos then pos
+      else prefix bs (saturating-sub fuel 1) end (saturating-sub space width)
+
+clip: String -> Nat -> String
+clip text width =
+  if cell-width text <= width then text
+  else
+    let bs = string-to-bytes text in
+    let end = prefix bs (bytes-len bs) 0 (saturating-sub width 1) in
+    string-concat (grapheme-slice bs 0 end) "…"
+
+cell: String -> Nat -> String
+cell text width =
+  let shown = clip (safe text) width in
+  string-concat shown (string-repeat (2 + saturating-sub width (cell-width shown)) " ")
+
+style: Bool -> String -> String -> String
+style paint code text =
+  if paint then string-concat-all ["\u{1b}[", code, "m", text, "\u{1b}[0m"] else text
+
+color: String -> String
+color state =
+  if state == "free" || state == "released" then "32"
+  else if state == "claimed" then "95"
+  else if state == "blocked" || state == "unavailable" then "91"
+  else "33"
+
+data Columns = { repo: Nat, room: Nat, state: Nat, context: Nat, owner: Nat, task: Nat, stamp: Bool }
+
+layout: Bool -> Nat -> Columns
+layout multi width =
+  let wide = width >= 100 in
+  let repo = if not multi then 0 else if width < 52 then 7 else if wide then 14 else 10 in
+  let space = if multi then saturating-sub width (repo + 2) else width in
+  let roomy = space >= 100 in
+  let regular = space >= (if multi then 68 else 70) in
+  let room = if roomy then 16 else if regular then 13 else if space < 40 then 8 else 10 in
+  let state = if roomy then 15 else 11 in
+  let context = if not regular then 0 else if roomy then 16 else 12 in
+  let owner = if space < 52 then 0 else if roomy then 12 else 9 in
+  let fixed = 6 + room + state + (if regular then context + 2 else 0) +
+              (if owner == 0 then 0 else owner + 2) + (if wide then 16 else 0) in
+  Columns { repo = repo, room = room, state = state, context = context, owner = owner,
+            task = saturating-sub space fixed, stamp = wide }
+
+heading: Bool -> Bool -> DisplayRow
+heading history utc =
+  let clock = if history then "Time" else "Active" in
+  DisplayRow { key = "", room = "Room", repo = "Repo", state = if history then "Event" else "State",
+               context = if history then "Sequence" else "Branch  +/-", owner = "Owner",
+               task = if history then "Task" else "Task / note", json = "",
+               stamp = if utc then string-concat clock " (UTC)" else clock }
+
+optional: String -> Nat -> String
+optional text width = if width == 0 then "" else cell text width
+
+line: Columns -> Bool -> String -> DisplayRow -> String
+line widths paint selected row =
+  let stamp = if row.key == "" || row.stamp == "-" then row.stamp else string-slice row.stamp 5 19 in
+  let last = if widths.stamp then string-concat (cell row.task widths.task) (safe stamp)
+             else clip (safe row.task) widths.task in
+  string-concat-all [
+    style paint "96" (if row.key == selected && not (selected == "") then "> " else "  "),
+    cell row.room widths.room, optional row.repo widths.repo,
+    style paint (color row.state) (cell row.state widths.state),
+    optional row.context widths.context, optional row.owner widths.owner, last]
+
+render-table: List DisplayRow -> Bool -> Nat -> Bool -> String -> Bool -> List String
+render-table rows history width paint selected utc =
+  let multi = case rows of
+        [] -> False
+        first : _ -> not (first.repo == "") in
+  let widths = layout multi width in
+  let header = style paint "96" (line widths False "" (heading history utc)) in
+  let body = if is-empty rows then ["  No matching entries"] else map (line widths paint selected) rows in
+  header : body
+
+-- Preserve the exact numbers and member order of the public JSON.
+pretty: String -> Option String
+pretty json = case json-indent-bytes (string-to-bytes json) (string-to-bytes "") (string-to-bytes "    ") of
+  Err _ -> None
+  Ok bytes -> case string-from-bytes bytes of
+    Some text -> Some (block text)
+    None -> None

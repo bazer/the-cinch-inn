@@ -12,6 +12,7 @@ import platform/linux
 import platform/sqlite
 import relation/eq
 import storage/catalog
+import terminal/screen
 
 export view-command
 
@@ -152,7 +153,12 @@ inspect view pool db =
       else full pool db view
     _ -> failure
 
+render: View -> Registry -> Db -> [IO] (Int, String)
+render view pool db = case inspect view pool db of
+  (0, json) -> display db view json
+  error -> error
+
 view-command: String -> Bool -> List String -> [IO] (Int, String)
 view-command root history args = case parse-view history args of
-  Err message -> usage-error message
-  Ok view -> with-registry root unknown-pool (inspect view)
+  Err message -> reply args (usage-error message)
+  Ok view -> reply args (with-registry root unknown-pool (render view))
