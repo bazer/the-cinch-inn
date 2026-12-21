@@ -1,0 +1,22 @@
+name: Linux
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CINCH_CLANG: clang-19
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-19
+          rustc --version
+          node --version
+      - run: make toolchain
+      - run: make test

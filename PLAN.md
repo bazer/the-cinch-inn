@@ -61,7 +61,7 @@ release the room. A different task from the winner must return
 - [ ] Pin a Cinch compiler revision and verify a clean Linux build in CI.
   Exercise SQLite transactions, process arguments, file locks and signal
   handling in small probes. Record which operations need native bindings.
-- [ ] Build `git-cinch` with help and version output. Install it under a
+- [x] Build `git-cinch` with help and version output. Install it under a
   temporary prefix and test both commands on the same `PATH` in either order.
 - [ ] Run the reference against local bare remotes. Adapt the isolation
   pattern from [the comparison harness][compare] to two 0.8.0-style CLIs.

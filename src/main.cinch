@@ -1,0 +1,47 @@
+import data/bool
+import data/list
+import data/machine
+import data/result
+import data/string
+import effect/process
+import prim/sys
+import relation/eq
+
+version: String
+version = "git-cinch 0.1.0-dev\n"
+
+usage: String
+usage = "The Cinch Inn\n\nUsage: git cinch COMMAND\n\n  help [commands]       Show available commands\n  --version [--details] Show build information\n\nThis preview cannot open or change pools.\n"
+
+data Reply
+  | Show: String -> Reply
+  | Invalid: Reply
+
+dispatch: List String -> Reply
+dispatch args = case args of
+  [] -> Show usage
+  [arg] -> if arg == "--version" then Show version
+           else if arg == "--help" || arg == "-h" || arg == "help" then Show usage
+           else Invalid
+  [cmd, opt] -> if cmd == "--version" && opt == "--details" then
+                  Show (string-concat version "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a\nschema unsupported\n")
+                else if cmd == "help" && opt == "commands" then Show usage
+                else Invalid
+  _ -> Invalid
+
+write-reply: I64 -> String -> Int -> [IO] Int
+write-reply fd text status =
+  let n = string-byte-length-i64 text in
+  case sys-write fd (string-to-bytes text) 0 n of
+    Ok count -> if count == n then status else 1
+    Err _ -> 1
+
+respond: Reply -> [IO] Int
+respond reply = case reply of
+  Show text -> write-reply 1 text 0
+  Invalid -> write-reply 2 "Use git cinch help for available commands.\n" 2
+
+main: [IO r] Int
+main = case process-args of
+  Err _ -> respond Invalid
+  Ok args -> respond (dispatch args)
