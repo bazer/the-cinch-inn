@@ -41,17 +41,98 @@ data GitSnapshot = {
   behind: String,
 }
 
-ready: GitSnapshot -> String -> Check
-ready git base = case git.local of
+on-base: GitSnapshot -> String -> Bool
+on-base git base = git.branch == base
+
+preflight: Check -> Check -> Bool -> Check
+preflight local tracking correct = case local of
   Ineligible issue -> Ineligible issue
-  Eligible -> case git.tracking of
+  Eligible -> case tracking of
     Ineligible issue -> Ineligible issue
-    Eligible -> if git.branch == base then Eligible else Ineligible WrongBranch
+    Eligible -> case correct of
+      True -> Eligible
+      False -> Ineligible WrongBranch
+
+ready: GitSnapshot -> String -> Check
+ready git base = preflight git.local git.tracking (on-base git base)
+
+head-matches: GitSnapshot -> String -> Bool
+head-matches git expected = git.head == expected
+
+base-matches: GitSnapshot -> String -> Bool
+base-matches git expected = git.baseHead == expected
+
+tip-matches: GitSnapshot -> String -> Bool
+tip-matches git expected = git.tip == expected
+
+up-to-date: GitSnapshot -> Bool
+up-to-date git = git.ahead == "0" && git.behind == "0"
+
+postflight: Check -> Bool -> Bool -> Bool -> Bool -> Check
+postflight check head base tip synced = case check of
+  Ineligible issue -> Ineligible issue
+  Eligible -> case head of
+    False -> Ineligible SyncIncomplete
+    True -> case base of
+      False -> Ineligible SyncIncomplete
+      True -> case tip of
+        False -> Ineligible SyncIncomplete
+        True -> case synced of
+          False -> Ineligible SyncIncomplete
+          True -> Eligible
 
 verify: GitSnapshot -> String -> String -> Check
-verify git base expected = case ready git base of
-  Ineligible issue -> Ineligible issue
-  Eligible ->
-    if git.head == expected && git.baseHead == expected && git.tip == expected &&
-       git.ahead == "0" && git.behind == "0"
-    then Eligible else Ineligible SyncIncomplete
+verify git base expected =
+  postflight (ready git base) (head-matches git expected)
+    (base-matches git expected) (tip-matches git expected) (up-to-date git)
+
+-- Local observations take precedence over tracking, then branch checks.
+proof local-problem: (git: GitSnapshot) -> (base: String) -> (issue: Problem) ->
+  (h: Eq git.local (Ineligible issue)) -> Eq (ready git base) (Ineligible issue)
+local-problem git base issue h = by rewrite [h]
+
+proof tracking-problem: (git: GitSnapshot) -> (base: String) -> (issue: Problem) ->
+  (l: Eq git.local Eligible) -> (h: Eq git.tracking (Ineligible issue)) ->
+  Eq (ready git base) (Ineligible issue)
+tracking-problem git base issue l h = by rewrite [l, h]
+
+proof wrong-branch: (git: GitSnapshot) -> (base: String) ->
+  (l: Eq git.local Eligible) -> (t: Eq git.tracking Eligible) ->
+  (h: Eq (on-base git base) False) -> Eq (ready git base) (Ineligible WrongBranch)
+wrong-branch git base l t h = by rewrite [l, t, h]
+
+proof wrong-revision: (git: GitSnapshot) -> (base: String) -> (expected: String) ->
+  (r: Eq (ready git base) Eligible) -> (h: Eq (head-matches git expected) False) ->
+  Eq (verify git base expected) (Ineligible SyncIncomplete)
+wrong-revision git base expected r h = by rewrite [r, h]
+
+proof wrong-base: (git: GitSnapshot) -> (base: String) -> (expected: String) ->
+  (r: Eq (ready git base) Eligible) -> (head: Bool) ->
+  (h: Eq (head-matches git expected) head) ->
+  (b: Eq (base-matches git expected) False) ->
+  Eq (verify git base expected) (Ineligible SyncIncomplete)
+wrong-base git base expected r head h b = case head of
+  False -> by rewrite [r, h]
+  True -> by rewrite [r, h, b]
+
+proof wrong-tip: (git: GitSnapshot) -> (base: String) -> (expected: String) ->
+  (r: Eq (ready git base) Eligible) -> (head: Bool) -> (local: Bool) ->
+  (h: Eq (head-matches git expected) head) ->
+  (b: Eq (base-matches git expected) local) ->
+  (t: Eq (tip-matches git expected) False) ->
+  Eq (verify git base expected) (Ineligible SyncIncomplete)
+wrong-tip git base expected r head local h b t = case head of
+  False -> by rewrite [r, h]
+  True -> case local of
+    False -> by rewrite [r, h, b]
+    True -> by rewrite [r, h, b, t]
+
+proof incomplete: (head: Bool) -> (base: Bool) -> (tip: Bool) ->
+  Eq (postflight Eligible head base tip False) (Ineligible SyncIncomplete)
+incomplete head base tip = case head of
+  False -> refl
+  True -> case base of
+    False -> refl
+    True -> case tip of
+      False -> refl
+      True -> refl

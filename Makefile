@@ -20,8 +20,13 @@ install: bin/git-cinch
 	@test -n "$(PREFIX)" || { echo 'Set PREFIX to a temporary directory.' >&2; exit 2; }
 	install -Dm755 $< "$(PREFIX)/bin/git-cinch"
 
-test: test-domain probes compare
+test: verify probes compare
 	python3 tests/cli.py
+
+.PHONY: verify
+verify: test-domain
+	.tools/cinch check --deny-todo src/phase-codec.cinch
+	python3 tests/proofs.py
 
 .PHONY: test-domain
 test-domain: bin/domain-tests

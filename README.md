@@ -44,7 +44,8 @@ executables are changed. Tests fetch a private copy of Git Inn 0.8.0.
 See [development notes](docs/development.md) for build details.
 
 Run `make test-domain` to exercise the [reservation model](docs/reservations.md)
-without a pool or a reference client. These tests also run under `make test`.
+without a pool or a reference client. Run `make verify` to include the
+[proof and model checks](docs/proofs.md). Both run under `make test`.
 
 ## Compare the clients
 

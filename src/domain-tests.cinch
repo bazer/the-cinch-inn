@@ -115,7 +115,7 @@ selection =
 phase-pair: Phase -> String -> String -> Bool
 phase-pair phase status op =
   let (s, o) = encode-phase phase in
-  s == status && o == op && decode-phase status op == Some phase
+  s == status && o == op && decode-phase s o == Some phase
 
 phase-codes: Bool
 phase-codes =
