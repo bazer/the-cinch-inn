@@ -1,0 +1,49 @@
+import data/bool
+import data/bytes
+import data/list
+import data/option
+import data/path
+import data/result
+import data/string
+import effect/process
+import platform/linux
+import relation/eq
+
+export clone-room
+
+-- The one-shot process API inherits stderr. Use a constant redirection
+-- script, with every Git argument passed as a separate positional word.
+-- Do not inherit Git configuration, work trees, templates or credentials.
+git-output: List String -> [IO] Option String
+git-output args =
+  let clean = ["-i", "PATH=/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM=1", "GIT_ALLOW_PROTOCOL=file",
+               "GIT_TERMINAL_PROMPT=0", "/bin/sh", "-c",
+               "umask 077; exec /usr/bin/git \"$@\" 2>/dev/null", "git"] in
+  case process-run (command (path-from-string "/usr/bin/env") (concat [clean, args])) "" of
+    Ok (0, output) -> string-from-bytes output
+    _ -> None
+
+matches: List String -> String -> [IO] Bool
+matches args expected = case git-output args of
+  Some actual -> actual == expected
+  None -> False
+
+verify-room: String -> String -> [IO] Bool
+verify-room room source =
+  let dir = string-concat room "/.git" in
+  case canonical dir of
+    Some resolved ->
+      if not (resolved == dir) then False
+      else if not (matches ["-C", room, "rev-parse", "--show-toplevel"] (string-concat room "\n")) then False
+      else if not (matches ["-C", room, "symbolic-ref", "HEAD"] "refs/heads/main\n") then False
+      else if not (matches ["-C", room, "remote", "get-url", "origin"] (string-concat source "\n")) then False
+      else matches ["-C", room, "status", "--porcelain"] ""
+    None -> False
+
+clone-room: String -> String -> [IO] Bool
+clone-room room source =
+  let clone = ["clone", "-q", "--no-local", "--branch", "main", "--", source, room] in
+  if not (matches ["--git-dir", source, "rev-parse", "--is-bare-repository"] "true\n") then False
+  else if not (private-directory room) then False
+  else if not (matches clone "") then False
+  else verify-room room source

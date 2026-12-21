@@ -4,14 +4,14 @@ The reference is [831357f](https://github.com/bazer/the-git-inn/tree/831357f7cad
 schema 5. The comparison verifies the exact [version details](../comparison/reference/version.txt)
 and [command and flag inventory](../comparison/reference/commands.txt) on every run.
 This table tracks the target surface. Unlisted failure cases remain open.
-The preview has no storage support. Never point it at a live pool.
+The preview creates [disposable pools](pool-creation.md). Never point it at a live pool.
 
-| Command | Target options and output | Failure cases to cover | Stage 1 evidence |
+| Command | Target options and output | Failure cases to cover | Evidence |
 | --- | --- | --- | --- |
 | Global selection | `--pool`, `REPO_POOL`, discovery, `--repo` | Invalid pool, ambiguous repository | Open |
 | `help`, `help commands` | Text, `-h`, direct `--help` | Unknown topic | Shared help entries compared. Topic help open |
 | `--version` | Text, `--details` | Extra operand, invalid flag | Identity checked separately. Extra operand compared |
-| `pool create` | Source, count, name, zone, repo, branch, remote, sync, JSON | Interrupted setup, invalid source | Reference, one room with `--sync none` |
+| `pool create` | Source, count, name, zone, repo, branch, remote, sync, JSON | Interrupted setup, invalid source | Both clients, one room with `--sync none`. Schema and output checked |
 | `book` | Task, repo, session, JSON | No room, busy, conflict, failed claim | Reference, repeat, conflict and no room |
 | `room` | Session, path, JSON | Missing session, unsafe path, changed binding | Reference, path and JSON |
 | `resume` | Session, JSON | Missing, changed or pending session | Reference, heartbeat |
@@ -34,17 +34,18 @@ The reference uses exit 1 for general failures, 2 for usage or configuration,
 3 for contention or ownership, 4 for Git, recovery or health failures, and
 130 for interrupted terminal views. Redirected bookings and views default
 to JSON. Full terminal layouts, redirected defaults and session precedence
-remain open. The preview rejects pool commands with exit 2 before discovery.
+remain open. The preview requires an explicit `--pool` for creation.
+It rejects existing destinations and unsupported commands with exit 2.
 
 ## Reproduce the comparison
 
-- `make compare` verifies the captures, checks the common CLI surface and
+- `make compare` verifies the captures, compares pool creation and common commands, and
   runs the reference lifecycle twice in independent fixtures. It deliberately
   changes an ID, event order, error code and exit status to test the comparator.
 - `python3 comparison/compare.py .tools/reference/git-inn --history` runs the
   full positive control, including event history.
 - `make compare-lifecycle` compares the actual Cinch binary to the reference.
-  Expect a failure at pool creation until Stage 3. Add `--history` to the
+  Expect a failure at booking until Stage 3B. Add `--history` to the
   Python invocation with `./bin/git-cinch` after implementing history.
 
 Each run starts with an empty temporary home, an explicit environment,
@@ -58,5 +59,5 @@ private credentials before reporting a difference.
 
 The executable, build version, compiler metadata, help text and available
 commands differ intentionally at this stage. The preview reports its own
-compiler revision and unsupported schema. Generated instructions and
+compiler revision and schema 5. Generated instructions and
 shell completions must use `git cinch` when implemented.

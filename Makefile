@@ -11,9 +11,17 @@ toolchain: .tools/cinch
 .tools/reference/git-inn: scripts/reference.sh
 	./scripts/reference.sh
 
-bin/git-cinch: src/main.cinch .tools/cinch Makefile
+native := bin/linux.o bin/sqlite.o
+application := src/main.cinch src/create.cinch $(wildcard src/platform/*.cinch src/storage/*.cinch)
+
+bin/%.o: src/native/%.c Makefile
 	mkdir -p bin
-	.tools/cinch build --deny-todo src/main.cinch -o $@
+	$(CC) -std=c11 -Wall -Wextra -Werror -c $< -o $@
+
+bin/git-cinch: $(application) $(native) .tools/cinch Makefile
+	mkdir -p bin
+	.tools/cinch build --deny-todo src/main.cinch $(addprefix --native-object ,$(native)) \
+		--native-object "$$($(CC) -print-file-name=libsqlite3.so)" -o $@
 	test -x $@ && touch $@
 
 install: bin/git-cinch
@@ -61,6 +69,7 @@ probes: bin/probe
 .PHONY: compare compare-lifecycle
 compare: bin/git-cinch .tools/reference/git-inn
 	python3 comparison/test_compare.py
+	python3 comparison/test_create.py
 
 # This target should fail until Stage 3 implements pool access.
 compare-lifecycle: bin/git-cinch .tools/reference/git-inn

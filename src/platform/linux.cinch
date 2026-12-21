@@ -1,0 +1,80 @@
+import algebra/arithmetic
+import data/bool
+import data/bytes
+import data/machine
+import data/nat
+import data/option
+import data/string
+import relation/eq
+import text/hex
+
+export c-string, held, copy-text
+export new-target, canonical, private-directory, write-new, publish, random-id
+
+-- Match the pinned standard library's prim/sys/linux bridge. Hold each
+-- allocation across the call even when only its address crosses the ABI.
+foreign import ccall "cinch.runtime.keepAlive" keep-alive: forall a. a -> Unit
+
+held: forall a. Bytes -> a -> a
+held b x = case keep-alive b of
+  _ -> x
+
+c-string: String -> Bytes
+c-string s =
+  let src = string-to-bytes s in
+  let out = bytes-new (bytes-len src + 1) in
+  let copied = bytes-copy-range out src 0 0 (bytes-len src) in
+  case bytes-set out (bytes-len src) 0 of
+    _ -> out
+
+copy-text: Bytes -> I64 -> Option String
+copy-text buffer count = case checked-nat-from-i64 count of
+  None -> None
+  Some n -> if n <= bytes-len buffer then
+              let out = bytes-new n in
+              case bytes-copy-range out buffer 0 0 n of
+                _ -> string-from-bytes out
+            else None
+
+foreign import ccall "inn_realpath" raw-realpath: I64 -> I64 -> [IO] I64
+foreign import ccall "inn_new_target" raw-target: I64 -> I64 -> [IO] I64
+foreign import ccall "inn_mkdir" raw-mkdir: I64 -> [IO] I64
+foreign import ccall "inn_write_new" raw-write: I64 -> I64 -> [IO] I64
+foreign import ccall "inn_publish" raw-publish: I64 -> I64 -> [IO] I64
+foreign import ccall "inn_random" raw-random: I64 -> I64 -> [IO] I64
+
+canonical: String -> [IO] Option String
+canonical path =
+  let input = c-string path in
+  let out = bytes-new 4096 in
+  copy-text out (held input (raw-realpath (bytes-data input) (bytes-data out)))
+
+new-target: String -> [IO] Option String
+new-target path =
+  let input = c-string path in
+  let out = bytes-new 4096 in
+  copy-text out (held input (raw-target (bytes-data input) (bytes-data out)))
+
+private-directory: String -> [IO] Bool
+private-directory path =
+  let input = c-string path in
+  held input (raw-mkdir (bytes-data input)) == 0
+
+write-new: String -> String -> [IO] Bool
+write-new path content =
+  let input = c-string path in
+  let text = c-string content in
+  held input (held text (raw-write (bytes-data input) (bytes-data text))) == 0
+
+publish: String -> String -> [IO] Bool
+publish staging path =
+  let src = c-string staging in
+  let dst = c-string path in
+  held src (held dst (raw-publish (bytes-data src) (bytes-data dst))) == 0
+
+random-id: [IO] Option String
+random-id =
+  let out = bytes-new 16 in
+  case raw-random (bytes-data out) (bytes-len-i64 out) of
+    0 -> Some (hex-encode out)
+    _ -> None

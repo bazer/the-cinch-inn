@@ -8,16 +8,18 @@ The Cinch Inn is a Linux implementation of
 Git clone. The goal is to compare both clients on the same tasks, from a
 routine booking to recovery after a crash.
 
-**Early preview.** The executable shows help and build information.
-It cannot book rooms or open a pool. See the [roadmap](PLAN.md) for the
-first working demo and compatibility criteria.
+**Early preview.** Create a [disposable one-room pool](docs/pool-creation.md)
+with a local bare repository and no synchronization. Bookings are still
+under development. Keep the preview away from live pools. See the
+[roadmap](PLAN.md) for the first working demo and compatibility criteria.
 
 ## Build and try it
 
 On x86-64 Linux, install Git, Make, Bash, curl, tar, gzip, sha256sum,
 a C toolchain, Clang 19 or newer, current stable Rust with Cargo, Node.js
-24 and Python 3.11 or newer. Tests also use util-linux `flock`,
-`printf` from coreutils, and the SQLite development library.
+24, Python 3.11 or newer and the SQLite development library. The preview
+uses Git at `/usr/bin/git`, coreutils and `/bin/sh`. Tests also use
+util-linux `flock`.
 Set `CINCH_CLANG` if Clang has a versioned name.
 The first build downloads and builds the pinned compiler under `.tools/`.
 Allow several minutes and a few GiB of free space.
@@ -50,7 +52,7 @@ Both targets run under `make test`.
 
 ## Compare the clients
 
-Run `make compare` to check the shared CLI surface and exercise the booking
-comparison with two independent reference runs. The
+Run `make compare` to compare pool creation and the shared CLI surface,
+then exercise the booking comparison with two independent reference runs. The
 [compatibility table](docs/compatibility.md) lists the supported commands,
 known differences and tests reserved for later stages.

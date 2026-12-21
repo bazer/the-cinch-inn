@@ -1,3 +1,4 @@
+import create
 import data/bool
 import data/list
 import data/machine
@@ -11,10 +12,11 @@ version: String
 version = "git-cinch 0.1.0-dev\n"
 
 usage: String
-usage = "The Cinch Inn\n\nUsage: git cinch COMMAND\n\n  help [commands]       Show available commands\n  --version [--details] Show build information\n\nThis preview cannot open or change pools.\n"
+usage = "The Cinch Inn\n\nUsage: git cinch COMMAND\n\n  help [commands]       Show available commands\n  --version [--details] Show build information\n\n  --pool PATH pool create SOURCE 1 --sync none [--json]\n\nPreview for new disposable pools under /tmp only.\n"
 
 data Reply
   | Show: String -> Reply
+  | CreatePool: String -> String -> Reply
   | VersionUsage: Reply
   | Invalid: Reply
 
@@ -25,10 +27,18 @@ dispatch args = case args of
            else if arg == "--help" || arg == "-h" || arg == "help" then Show usage
            else Invalid
   [cmd, opt] -> if cmd == "--version" && opt == "--details" then
-                  Show (string-concat version "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a\nschema unsupported\n")
+                  Show (string-concat version "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a\nschema 5\n")
                 else if cmd == "--version" then VersionUsage
                 else if cmd == "help" && opt == "commands" then Show usage
                 else Invalid
+  flag : root : pool : action : source : count : sync : mode : rest ->
+    if flag == "--pool" && pool == "pool" && action == "create" &&
+       count == "1" && sync == "--sync" && mode == "none" then
+      case rest of
+        [] -> CreatePool root source
+        [opt] -> if opt == "--json" then CreatePool root source else Invalid
+        _ -> Invalid
+    else if flag == "--version" then VersionUsage else Invalid
   cmd : _ -> if cmd == "--version" then VersionUsage else Invalid
 
 write-reply: I64 -> String -> Int -> [IO] Int
@@ -40,6 +50,9 @@ write-reply fd text status =
 
 respond: Reply -> [IO] Int
 respond reply = case reply of
+  CreatePool root remote -> case create-pool root remote of
+    (0, text) -> write-reply 1 text 0
+    (code, text) -> write-reply 2 text code
   Show text -> write-reply 1 text 0
   VersionUsage -> write-reply 2 "{\"error\":{\"code\":\"usage\",\"message\":\"Use git cinch --version [--details] on its own.\"}}\n" 2
   Invalid -> write-reply 2 "Use git cinch help for available commands.\n" 2

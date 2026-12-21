@@ -88,8 +88,9 @@ release the room. A different task from the winner must return
 
 ### 3. Deliver the first booking lifecycle
 
-- [ ] Implement `pool create` for one room with `--sync none`, the schema 5
-  registry, private session bindings and room markers in test pools.
+- [x] Implement [`pool create`](docs/pool-creation.md) for one room with
+  `--sync none`, the schema 5 registry, private session bindings and room
+  markers in test pools.
   Check canonical paths, independent clones, ownership and permissions.
 - [ ] Implement `book`, `room`, `resume`, `leave` and `retry`. Serialize
   competing calls from one session. Commit the pending operation, its

@@ -1,0 +1,74 @@
+import data/bool
+import data/bytes
+import data/list
+import data/machine
+import data/string
+import platform/linux
+import relation/eq
+
+export Sql (..), initialize
+
+foreign import ccall "inn_open" raw-open: I64 -> [IO] I64
+foreign import ccall "inn_prepare" raw-prepare: I64 -> I64 -> [IO] I64
+foreign import ccall "inn_bind" raw-bind: I64 -> I64 -> I64 -> [IO] I64
+foreign import ccall "inn_execute" raw-execute: I64 -> I64 -> [IO] I64
+foreign import ccall "inn_expect" raw-expect: I64 -> I64 -> [IO] I64
+foreign import ccall "inn_finalize" raw-finalize: I64 -> [IO] I64
+foreign import ccall "inn_close" raw-close: I64 -> [IO] I64
+
+data Sql
+  | Statement: String -> List String -> Sql
+  | Expect: String -> String -> Sql
+
+bind-and-run: I64 -> I64 -> List String -> [IO] Bool
+bind-and-run stmt bound values = case values of
+  [] -> raw-execute stmt bound == 0
+  value : rest ->
+    let text = c-string value in
+    let index = wrapping-add-i64 bound 1 in
+    case held text (raw-bind stmt index (bytes-data text)) of
+      0 -> bind-and-run stmt index rest
+      _ -> False
+
+sql-text: Sql -> String
+sql-text statement = case statement of
+  Statement sql _ -> sql
+  Expect sql _ -> sql
+
+run-statement: I64 -> Sql -> [IO] Bool
+run-statement stmt statement = case statement of
+  Statement _ args -> bind-and-run stmt 0 args
+  Expect _ expected ->
+    let text = c-string expected in
+    held text (raw-expect stmt (bytes-data text)) == 0
+
+execute: I64 -> Sql -> [IO] Bool
+execute db statement =
+  let input = c-string (sql-text statement) in
+  case held input (raw-prepare db (bytes-data input)) of
+    0 -> False
+    stmt -> do
+      ok <- run-statement stmt statement
+      case raw-finalize stmt of
+        0 -> ok
+        _ -> False
+
+run-all: I64 -> List Sql -> [IO] Bool
+run-all db statements = case statements of
+  [] -> True
+  first : rest -> if execute db first then run-all db rest else False
+
+-- Each database starts in a fresh file in the unpublished directory.
+-- Closing the connection rolls back any unfinished transaction.
+initialize: String -> List Sql -> [IO] Bool
+initialize path statements =
+  if write-new path "" then
+    let input = c-string path in
+    case held input (raw-open (bytes-data input)) of
+      0 -> False
+      db -> do
+        ok <- run-all db statements
+        case raw-close db of
+          0 -> ok
+          _ -> False
+  else False
