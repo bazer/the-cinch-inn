@@ -2,6 +2,7 @@ import cli/booking
 import cli/json
 import cli/pool
 import data/bool
+import data/char
 import data/list
 import data/nat
 import data/option
@@ -12,9 +13,8 @@ import platform/sqlite
 import platform/sync (ready-room)
 import relation/eq
 import storage/catalog
-import text/scan (string-split-on)
 
-export inventory, growth-report, partial-error
+export inventory, growth-report, partial-error, shell-path
 
 -- One query gives the whole inventory a single read snapshot. Only public
 -- columns are projected, never remote identities or reservation data.
@@ -71,7 +71,9 @@ inspect-all pool db names acc = case names of
           inspect-all pool db rest (Health { ..seen, missing = name : acc.missing, issues = message : acc.issues })
 
 shell-path: String -> String
-shell-path s = string-concat-all ["'", string-join (string-split-on "'" s) "'\\''", "'"]
+shell-path s =
+  let escaped = concat-map (\c -> if char-code c == 39 then unpack "'\\''" else [c]) (unpack s) in
+  string-concat-all ["'", pack escaped, "'"]
 
 growth-report: Registry -> Db -> Repository -> List String -> [IO] PoolReply
 growth-report pool db repo added = case room-names db repo.name of

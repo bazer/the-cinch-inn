@@ -1,0 +1,179 @@
+import cli/json (quote)
+import cli/options (valid-filter)
+import cli/pool
+import cli/request (has-session)
+import data/bool
+import data/list
+import data/option
+import data/string
+import platform/git
+import platform/linux
+import platform/sqlite
+import platform/tracking
+import relation/eq
+import storage/catalog
+import text/scan (string-chomp)
+
+export sandbox
+
+-- Reports only contain fixed messages, capability names and validated
+-- room names. Keep paths, raw process output and session values private.
+data Finding = { state: String, hint: String }
+data Probe = { capability: String, room: String, finding: Finding }
+
+ok: Finding
+ok = Finding { state = "ok", hint = "" }
+
+skipped: Finding
+skipped = Finding { state = "untested", hint = "" }
+
+missing: String -> Finding
+missing text = Finding { state = "unavailable", hint = text }
+
+denied: String -> Finding
+denied text = Finding { state = "denied", hint = text }
+
+check: String -> String -> Finding -> Probe
+check name room finding = Probe { capability = name, room = room, finding = finding }
+
+healthy: Probe -> Bool
+healthy item = item.finding.state == "ok" || item.finding.state == "untested"
+
+render: Bool -> Probe -> String
+render json item =
+  let finding = item.finding in
+  if json then string-concat-all [
+    "{\"capability\":", quote item.capability, ",\"checkout\":", quote item.room,
+    ",\"status\":", quote finding.state, ",\"remedy\":", quote finding.hint, "}"]
+  else string-concat-all [
+    if item.room == "" then "" else string-concat item.room " ",
+    item.capability, " ", finding.state,
+    if finding.hint == "" then "" else string-concat " — " finding.hint]
+
+summary: Bool -> List Probe -> PoolReply
+summary json probes =
+  let good = all healthy probes in
+  let lines = string-join (map (render json) probes) (if json then "," else "\n") in
+  let text = if json then string-concat-all ["{\"healthy\":", if good then "true" else "false",
+                                              ",\"checks\":[", lines, "]}"] else lines in
+  report (if good then 0 else 4) text
+
+test: String -> String -> [IO] Bool
+test flag path = case run-clean ["/usr/bin/test", flag, path] of
+  Some _ -> True
+  None -> False
+
+-- Check the same absolute executables used by this preview.
+tool: String -> [IO] Finding
+tool name =
+  let path = string-concat "/usr/bin/" name in
+  case run-clean ["/usr/bin/timeout", "--kill-after=1s", "5s", path, "--version"] of
+    Some _ -> ok
+    None ->
+      if test "-f" path && not (test "-x" path) then denied (string-concat-all ["Allow execution of ", name, "."])
+      else missing (string-concat-all ["Install ", name, " and check PATH."])
+
+-- No transaction is retained across another probe or a Git operation.
+writer: Db -> [IO] Finding
+writer db =
+  if not (begin-write db False) then missing "Wait for the current writer to finish and retry."
+  else if exec-sql db "ROLLBACK" [] then ok
+  else missing "Check the pool schema and SQLite writer access."
+
+marker: Room -> Bool -> [IO] Finding
+marker room valid =
+  let file = marker-file room in
+  let dir = string-concat room.path "/.git" in
+  let bad = missing "Verify the marker and its pool binding." in
+  if not valid || not (test "-f" file) || test "-L" file then bad
+  else if not (test "-w" dir && test "-w" file) then denied "Allow writes to the file and its directory."
+  else if not (with-db file True False (\gate -> marker-matches gate room)) then bad
+  else with-db file False bad (\gate -> if marker-matches gate room then writer gate else bad)
+
+local: Room -> Bool -> [IO] Finding
+local room valid =
+  let bad = missing "Verify the independent clone and its path." in
+  let args = ["-C", room.path, "-c", "core.fsmonitor=false"] in
+  if not valid then bad
+  else case git-output (concat [args, ["rev-parse", "--show-toplevel"]]) of
+    None -> bad
+    Some top ->
+      if not (string-chomp top == room.path) then bad
+      else case git-output (concat [args, ["ls-files", "--cached", "--", ".gitignore"]]) of
+        None -> missing "Check read access to the Git index."
+        Some _ -> ok
+
+-- Consult the bound local source only when explicitly requested. Use
+-- ls-remote with the exact base ref and no credential helper or prompts.
+remote: Room -> [IO] Finding
+remote room =
+  let repo = room.config in
+  let bad = missing "Verify the registered fetch remote and its identity." in
+  if repo.policy == "none" then skipped
+  else if repo.remote == "" || not (valid-filter repo.remote) then bad
+  else case verified-source room.path repo of
+    None -> bad
+    Some source ->
+      let args = ["-C", room.path, "-c", "credential.interactive=false", "-c", "credential.helper=",
+                  "ls-remote", "--exit-code", "--refs", "--", source, local-ref repo] in
+      case timed-git "5s" args of
+        None -> missing "Check connectivity, noninteractive access and the remote base branch."
+        Some _ -> ok
+
+room-checks: Room -> Bool -> Bool -> [IO] List Probe
+room-checks room git probe = do
+  valid <- registration-path room.path room.root
+  gate <- marker room valid
+  work <- if git then local room valid else skipped
+  network <- if probe && work.state == "ok" && gate.state == "ok" then remote room else skipped
+  [check "marker_write" room.name gate, check "git_local" room.name work, check "remote" room.name network]
+
+rooms: Registry -> Db -> Bool -> Bool -> List String -> List Probe -> [IO] Option (List Probe)
+rooms pool db git probe names acc = case names of
+  [] -> Some (reverse acc)
+  name : rest ->
+    if not (valid-filter name) then None
+    else case locate db pool name of
+      None -> None
+      Some room -> case room-checks room git probe of
+        here -> rooms pool db git probe rest (concat [reverse here, acc])
+
+unchecked: List Probe
+unchecked = [check "marker_write" "" skipped, check "git_local" "" skipped, check "remote" "" skipped]
+
+inventory: Finding -> Finding -> List Probe -> List Probe
+inventory discovery database details =
+  check "discovery" "" discovery : check "database_write" "" database : details
+
+schema-error: List Probe
+schema-error = inventory ok (missing "Check the pool schema and SQLite writer access.") unchecked
+
+probe-pool: Bool -> Bool -> Registry -> Db -> [IO] List Probe
+probe-pool git probe pool db = case writer db of
+  database -> case rows db "SELECT name FROM checkouts ORDER BY name" [] of
+    None -> schema-error
+    Some records -> case names records [] of
+      None -> schema-error
+      Some [] -> inventory ok database unchecked
+      Some listed -> case rooms pool db git probe listed [] of
+        None -> schema-error
+        Some results -> inventory ok database results
+
+-- Refuse a non-writable database before opening SQLite, so diagnosis
+-- cannot leave behind read-only WAL sidecars. Keep the preview gate.
+inspect: String -> Bool -> Bool -> [IO] List Probe
+inspect root git probe =
+  let dir = string-concat root "/.repo-pool-bend" in
+  let file = string-concat dir "/pool.db" in
+  let unknown = inventory (missing "Use --pool PATH and check access to the private pool directory.") skipped unchecked in
+  if test "-f" file && not (test "-w" dir && test "-w" file) then
+    inventory skipped (denied "Allow writes to pool.db and its private directory.") unchecked
+  else with-registry root unknown (probe-pool git probe)
+
+sandbox: String -> String -> Bool -> Bool -> [IO] PoolReply
+sandbox root session probe json = do
+  identity <- if has-session session then ok else missing "Supply --session NAME or set CODEX_THREAD_ID or GIT_INN_SESSION."
+  git <- tool "git"
+  flock <- tool "flock"
+  results <- inspect root (git.state == "ok") probe
+  summary json (check "session" "" identity : check "git" "" git : check "flock" "" flock : results)

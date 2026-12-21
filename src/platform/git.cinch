@@ -12,7 +12,7 @@ import text/scan (string-chomp, string-split-on, string-drop)
 import platform/linux
 import relation/eq
 
-export clean-input, run-clean, git-output, clone-room, current-branch, Work (..), examine, failed-work, mutate, git-idle
+export timed-git, clean-input, run-clean, git-output, clone-room, current-branch, Work (..), examine, failed-work, mutate, git-idle
 
 -- The one-shot process API inherits stderr. Use a constant redirection
 -- script, with every Git argument passed as a separate positional word.

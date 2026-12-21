@@ -14,7 +14,8 @@ independent clones and local bare sources. The default [sync policy](docs/policy
 fetches on booking. Choose `both` to fetch again on return or `none` to
 work locally. You can also [import a disposable Python pool](docs/import.md).
 Inspect [status and history](docs/views.md) in a table, live or as JSON.
-Keep the preview away from live pools.
+Use [doctor and instructions](docs/diagnostics.md) to check local access
+and generate a guide for agents. Keep the preview away from live pools.
 See the [roadmap](PLAN.md) for crash testing and compatibility criteria.
 
 ## Build and try it

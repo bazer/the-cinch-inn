@@ -1,0 +1,43 @@
+import algebra/arithmetic
+import cli/booking
+import cli/options (valid-filter)
+import cli/pool
+import cli/repository
+import data/bool
+import data/char
+import data/list
+import data/nat
+import data/option
+import data/result
+import data/string
+import platform/sqlite
+import pool/report (shell-path)
+import relation/eq
+import storage/catalog
+import terminal/display (safe)
+
+export instructions
+
+-- A delimiter longer than all embedded backticks keeps each command
+-- in one Markdown code span. Quote the full path as one shell word.
+guide: String -> String -> String
+guide root repo =
+  let ticks = string-repeat (1 + count (\c -> char-code c == 96) (unpack root)) "`" in
+  let prefix = string-concat-all [ticks, "git cinch --pool ", shell-path root, " "] in
+  string-concat-all [
+    "# Working with The Cinch Inn\n",
+    "1. Use one stable, unique session per worker across shells. Precedence is `--session NAME`, then `CODEX_THREAD_ID`, then `GIT_INN_SESSION`.\n",
+    "2. Book a room before editing or building. Run ", prefix, "book \"Describe the task\" --repo ", repo, ticks, " and confirm `claimed`.\n",
+    "3. Verify your booking with ", prefix, "room", ticks, ". Work on a task branch in the directory it prints. A stale booking remains occupied.\n",
+    "4. Run ", prefix, "resume", ticks, " in a fresh shell and periodically to refresh the heartbeat.\n",
+    "5. To return a room, save your work, check Git status, run ", prefix, "leave", ticks, " and confirm `free`.\n",
+    "6. If booking or return is blocked or interrupted, confirm the previous command and its Git processes have stopped. ",
+    "Fix the cause and run ", prefix, "retry", ticks, " with the same session."]
+
+instructions: String -> Registry -> Db -> [IO] PoolReply
+instructions selection pool db = case choose-repo db selection of
+  Err issue -> diagnostic issue
+  Ok repo ->
+    if not (valid-filter repo) || repo == "" then diagnostic (usage-error "Invalid repository or checkout name.")
+    else if not (safe pool.root == pool.root) then diagnostic (usage-error "Cannot print a pool path with control characters.")
+    else report 0 (guide pool.root repo)

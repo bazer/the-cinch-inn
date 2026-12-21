@@ -1,0 +1,46 @@
+import data/bool
+import data/char
+import data/list
+import data/nat
+import data/result
+import data/string
+import cli/pool (valid-name)
+import relation/eq
+
+export Argument (..), value, has, options, valid-filter
+
+data Argument = { key: String, value: String }
+
+value: List Argument -> String -> String -> String
+value options key fallback = case options of
+  [] -> fallback
+  first : rest -> if first.key == key then first.value else value rest key fallback
+
+has: List Argument -> String -> Bool
+has options key = not (value options key "" == "")
+
+valid-filter: String -> Bool
+valid-filter name = name == "" || (valid-name name && not (name == "auto") && string-length name <= 100)
+
+arguments: List String -> List Argument -> List String -> Result String (List String, List Argument)
+arguments words args rest = case rest of
+  [] -> Ok (reverse words, args)
+  key : tail ->
+    let switches = ["--json", "--details", "--table", "--watch", "--fast", "--include-heartbeats",
+                    "--path", "--sandbox", "--probe-remote", "--dry-run", "--apply", "--legacy-stopped"] in
+    let values = ["--repo", "--owner", "--before", "--limit", "--stale-minutes", "--interval",
+                  "--width", "--color", "--session", "--source", "--name", "--base-branch", "--remote",
+                  "--sync", "--root", "--time-zone"] in
+    if not (string-has-prefix "-" key) then arguments (key : words) args tail
+    else if has args key || key == "--pool" then Err "Duplicate option."
+    else if elem key switches then arguments words (Argument { key = key, value = "1" } : args) tail
+    else if not (elem key values) then Err "Unknown option. Run git cinch help commands."
+    else case tail of
+      [] -> Err "Missing option value."
+      arg : more ->
+        if all is-ascii-space (unpack arg) || string-has-prefix "--" arg || arg == "-h" then
+          Err "Expected a non-empty option value."
+        else arguments words (Argument { key = key, value = arg } : args) more
+
+options: List String -> Result String (List String, List Argument)
+options = arguments [] []

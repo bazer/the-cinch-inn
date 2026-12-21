@@ -1,4 +1,4 @@
-import cli/pool (valid-name)
+import cli/options
 import data/bool
 import data/char
 import data/list
@@ -30,16 +30,6 @@ data View = {
   width: Nat,
   color: String,
 }
-
-data Argument = { key: String, value: String }
-
-value: List Argument -> String -> String -> String
-value options key fallback = case options of
-  [] -> fallback
-  first : rest -> if first.key == key then first.value else value rest key fallback
-
-has: List Argument -> String -> Bool
-has options key = not (value options key "" == "")
 
 significant: List Char -> List Char
 significant chars = case chars of
@@ -132,9 +122,6 @@ format history room args =
           if ms < 100 || ms > 3600000 then Err "Interval must be 0.1 to 3600 seconds."
           else filters history room args width ms
 
-valid-filter: String -> Bool
-valid-filter name = name == "" || (valid-name name && not (name == "auto") && string-length name <= 100)
-
 validate: Bool -> List String -> List Argument -> Result String View
 validate history words args =
   let command = if history then "history" else "status" in
@@ -151,26 +138,6 @@ validate history words args =
   else if not (valid-filter room && valid-filter (value args "--repo" "")) then Err "Invalid repository or checkout name."
   else format history room args
 
-arguments: Bool -> List String -> List Argument -> List String -> Result String View
-arguments history words args rest = case rest of
-  [] -> validate history words args
-  key : tail ->
-    let switches = ["--json", "--details", "--table", "--watch", "--fast", "--include-heartbeats",
-                    "--path", "--sandbox", "--probe-remote", "--dry-run", "--apply", "--legacy-stopped"] in
-    let values = ["--repo", "--owner", "--before", "--limit", "--stale-minutes", "--interval",
-                  "--width", "--color", "--session", "--source", "--name", "--base-branch", "--remote",
-                  "--sync", "--root", "--time-zone"] in
-    if not (string-has-prefix "-" key) then arguments history (key : words) args tail
-    else if has args key || key == "--pool" then Err "Duplicate option."
-    else if elem key switches then arguments history words (Argument { key = key, value = "1" } : args) tail
-    else if not (elem key values) then Err "Unknown option. Run git cinch help commands."
-    else case tail of
-      [] -> Err "Missing option value."
-      arg : more ->
-        if all is-ascii-space (unpack arg) || string-has-prefix "--" arg || arg == "-h" then
-          Err "Expected a non-empty option value."
-        else arguments history words (Argument { key = key, value = arg } : args) more
-
 interactive: [IO] Bool
 interactive =
   if not stdout-terminal then False
@@ -182,4 +149,6 @@ parse-view: Bool -> List String -> [IO] Result String View
 parse-view history args =
   if elem "--watch" args && not (elem "--table" args || elem "--json" args) && not interactive then
     Err "Watch requires an interactive terminal."
-  else arguments history [] [] args
+  else case options args of
+    Err message -> Err message
+    Ok (words, parsed) -> validate history words parsed

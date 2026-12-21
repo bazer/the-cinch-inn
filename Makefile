@@ -102,6 +102,7 @@ compare: compare-lifecycle
 	python3 comparison/test_views.py
 	python3 comparison/test_tables.py
 	python3 comparison/test_watch.py
+	python3 comparison/test_diagnostics.py
 
 compare-lifecycle: bin/git-cinch .tools/reference/git-inn
 	python3 comparison/compare.py ./bin/git-cinch --history
