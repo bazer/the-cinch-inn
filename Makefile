@@ -48,6 +48,7 @@ test-pools: bin/git-cinch bin/pause.so .tools/reference/git-inn
 	python3 comparison/test_register.py
 	python3 comparison/test_policy.py
 	python3 comparison/test_import.py
+	python3 comparison/test_maintenance.py
 
 .PHONY: test-sync
 test-sync: bin/git-cinch .tools/reference/git-inn

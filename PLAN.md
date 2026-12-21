@@ -132,7 +132,9 @@ release the room. A different task from the winner must return
 - [x] Support [doctor and instructions](docs/diagnostics.md) for disposable
   pools. Compare sandbox checks, terminal output, JSON and redirection.
   Include network sources when qualifying remote transports.
-- [ ] Implement [maintenance][maintenance] and `maintenance remove`.
+- [x] Add a [read-only maintenance preview](docs/maintenance.md) and
+  reject the report if the registry changes during inspection.
+- [ ] Implement [maintenance remove][maintenance].
   Require explicit approval and revalidate the reviewed room, full ref
   and tip under lock. Refuse changed tips, active rooms and unsafe bases.
 - [ ] Run every row in the compatibility table against both clients.

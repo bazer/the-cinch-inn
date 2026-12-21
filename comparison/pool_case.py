@@ -65,7 +65,7 @@ class PoolCase(unittest.TestCase):
             env = environment(self.root) | {"LD_PRELOAD": str(hook)} | boundary
             if before:
                 env["CINCH_TEST_BEFORE"] = "1"
-            session = [] if args[0] == "pool" else ["--session", "alice"]
+            session = [] if args[0] in ("pool", "maintenance") else ["--session", "alice"]
             words = [self.client, "--pool", self.pool, *args, *session, "--json"]
             with subprocess.Popen(words, cwd=self.root, env=env, stdout=subprocess.PIPE,
                                   stderr=subprocess.PIPE) as client:

@@ -1,0 +1,160 @@
+import cli/booking (problem-name)
+import data/bool
+import data/char
+import data/list
+import data/option
+import data/result
+import data/string
+import domain/readiness
+import effect/env
+import platform/git
+import platform/inspection
+import platform/linux
+import platform/tracking
+import relation/eq
+import storage/catalog
+import terminal/display (safe)
+import text/scan (string-split-on)
+
+export Branch (..), Review (..), review, visible-ref
+
+data Branch = { ref: String, tip: String, reason: String }
+data Review = { git: GitSnapshot, upstream: String, branches: List Branch }
+
+visible-char: Char -> Bool
+visible-char c =
+  let n = char-code c in
+  not (n == 65533 || n == 65279 || (n >= 8203 && n <= 8207) || (n >= 8288 && n <= 8303))
+
+visible-ref: String -> Bool
+visible-ref ref = safe ref == ref && all visible-char (unpack ref)
+
+unset: String -> [IO] Bool
+unset key = case env-get-or key "" of
+  Ok "" -> True
+  _ -> False
+
+-- Check for helpers before any operation that might inspect the worktree.
+-- Config values can contain secrets. Ask for the key names only.
+helper: String -> Bool
+helper key = any (\prefix -> string-has-prefix prefix key)
+  ["filter.", "core.fsmonitor", "diff.", "extensions.partialclone", "extensions.refstorage"] ||
+  string-has-suffix ".promisor" key
+
+-- Immutable reads cannot recover an interrupted marker transaction or
+-- see uncheckpointed frames. Withhold the comparison in either case.
+settled-marker: Room -> [IO] Bool
+settled-marker room =
+  let path = marker-file room in
+  usable-marker room && not (exists (string-concat path "-journal") || exists (string-concat path "-wal"))
+
+preflight: Room -> [IO] Bool
+preflight room =
+  if not (settled-marker room && unset "GIT_CONFIG" && unset "GIT_EXTERNAL_DIFF" && unset "GIT_GRAFT_FILE") then False
+  else case git-output ["-C", room.path, "config", "--includes", "--list", "--name-only"] of
+    None -> False
+    Some keys ->
+      if any helper (string-split-on "\n" keys) then False
+      else case git-output ["-C", room.path, "-c", "core.fsmonitor=false", "ls-files", "--format=%(objectmode)"] of
+        None -> False
+        Some modes -> not (elem "160000" (string-split-on "\n" modes))
+
+quiet: String -> [IO] Bool
+quiet path =
+  let refs = string-concat path "/.git/refs" in
+  case run-clean ["/usr/bin/timeout", "15s", "/usr/bin/find", refs, "(", "-name", "*.lock",
+                  "-o", "-type", "l", ")", "-print", "-quit"] of
+    Some "" -> not (in-progress path || exists (string-concat path "/.git/info/grafts"))
+    _ -> False
+
+walk: String -> String -> [IO] Option (List String)
+walk path filter =
+  let format = "--format=%(refname)%09%(objectname)%09%(objecttype)%09%(symref)%09%(HEAD)" in
+  case git-output ["-C", path, "for-each-ref", "--sort=refname", format, filter, "refs/heads/"] of
+    None -> None
+    Some output -> Some (string-split-on "\n" output)
+
+-- Walk in ref order. A merged record must be an exact member of the
+-- full walk, including its tip, symbolic target and HEAD marker.
+consume: String -> List String -> (Bool, List String)
+consume line subset = case subset of
+  first : rest -> if first == line then (True, rest) else (False, subset)
+  [] -> (False, [])
+
+classify: String -> String -> List String -> List String -> List Branch -> Option (List Branch)
+classify base current records subset acc = case records of
+  [] -> if is-empty subset then Some (reverse acc) else None
+  line : rest -> case string-split-on "\t" line of
+    [name, tip, "commit", target, mark] ->
+      let expected = if name == current then "*" else " " in
+      let previous = case acc of
+            branch : _ -> branch.ref
+            [] -> "" in
+      if not (visible-ref name && string-has-prefix "refs/heads/" name && mark == expected) ||
+         name == previous || tip == "" then None
+      else case consume line subset of
+        (merged, more) ->
+          let reason = if name == base then "base"
+                       else if name == current then "checked_out"
+                       else if not (target == "") then "symbolic"
+                       else if merged then "fully_merged" else "unmerged" in
+          let entry = Branch { ref = name, tip = tip, reason = reason } in
+          classify base current rest more (entry : acc)
+    _ -> None
+
+reason: Inspection -> String
+reason probe =
+  let git = probe.snapshot in
+  case git.local of
+    Ineligible issue -> problem-name issue
+    Eligible -> case git.tracking of
+      Ineligible issue -> problem-name issue
+      Eligible -> if probe.upstream == "" then "upstream_unverified" else ""
+
+stable: Inspection -> Inspection -> Bool
+stable before after =
+  let a = before.snapshot in
+  let b = after.snapshot in
+  reason after == "" && a.branch == b.branch && a.head == b.head &&
+    a.baseHead == b.baseHead && a.tip == b.tip && before.upstream == after.upstream
+
+uncertain: Result String Review
+uncertain = Err "unavailable_or_changed"
+
+consistent: Room -> Inspection -> List String -> List String -> [IO] Result String Review
+consistent room probe records merged =
+  let git = probe.snapshot in
+  let current = string-concat "refs/heads/" git.branch in
+  let head = string-concat-all [current, "\t", git.head, "\tcommit\t\t*"] in
+  let base = local-ref room.config in
+  let expected = string-concat-all [base, "\t", git.baseHead, "\tcommit\t\t", if current == base then "*" else " "] in
+  if not (elem head records && elem expected records && visible-ref probe.upstream) then uncertain
+  else if not (preflight room && stable probe (probe-room room False)) then uncertain
+  else case walk room.path "--no-color" of
+    None -> uncertain
+    Some again ->
+      if not (records == again && settled-marker room && quiet room.path) then uncertain
+      else case classify base current records merged [] of
+        None -> uncertain
+        Some branches -> Ok (Review { git = git, upstream = probe.upstream, branches = branches })
+
+compare: Room -> Inspection -> [IO] Result String Review
+compare room probe =
+  if not (quiet room.path) then uncertain
+  else case git-output ["-C", room.path, "rev-parse", "--is-shallow-repository"] of
+    Some "false\n" -> case walk room.path "--no-color" of
+      None -> uncertain
+      Some records -> case walk room.path (string-concat "--merged=" probe.snapshot.baseHead) of
+        None -> uncertain
+        Some merged -> consistent room probe records merged
+    _ -> uncertain
+
+-- The caller checks leases and session bindings first. A review is an
+-- observation only. A later write must verify its own preconditions.
+review: Room -> [IO] Result String Review
+review room =
+  if not (preflight room) then uncertain
+  else case probe-room room False of
+    probe -> case reason probe of
+      "" -> compare room probe
+      issue -> Err issue
