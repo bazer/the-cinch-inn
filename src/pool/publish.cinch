@@ -13,7 +13,7 @@ import storage/catalog
 import storage/schema
 import platform/tracking
 
-export add-room
+export add-room, fingerprint
 
 data Receipt = { files: String, nonce: String, head: String }
 

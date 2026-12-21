@@ -105,3 +105,36 @@ exercise a late tip change, a same-tip HEAD switch and a concurrent
 booking. Other cases introduce an alias just before Git takes the locks,
 change the registry after prepare or kill the client while Git holds
 the prepared transaction.
+
+## Interactive removal
+
+Connect both input and output to a terminal. To choose branches by
+number, run the command without additional arguments.
+
+```sh
+git cinch --pool "$pool" maintenance remove
+```
+
+Enter one or more numbers separated by spaces. The numbers refer to
+the displayed preview only. Empty input, duplicates and invalid numbers
+cancel the selection. Alternatively, supply a room and short branch name.
+
+```sh
+git cinch --pool "$pool" maintenance remove repo-0 topic
+```
+
+The [prompt](../src/terminal/approval.cinch) shows each room, branch and
+full commit ID. Press Enter to cancel. To approve the listed removals
+and deletion of their reflogs, type `y` and press Enter. Only a complete
+line containing exactly `y`, `Y`, `yes` or `YES` approves removal.
+
+The preview holds no pool or room locks while waiting. The client
+rechecks the selection under each room's gate, including the comparison
+refs and tips used for the preview. Cinch also checks the registered
+path, repository configuration and file identities of the clone, Git
+directory and marker. If one changes, repeat the preview and review
+the new selection. Check every result.
+
+The [terminal tests](../comparison/test_approval.py) exercise cancellation,
+incomplete input, multi-item selection, concurrent bookings, tip changes
+and replacement of a reviewed checkout or marker.

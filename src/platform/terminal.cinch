@@ -9,12 +9,32 @@ import platform/linux
 import prim/sys
 import relation/eq
 
-export begin-watch, end-watch, input, emit, terminal-rows
+export prompt-terminal, answer, begin-watch, end-watch, input, emit, terminal-rows
 
 foreign import ccall "inn_watch_begin" begin-watch: [IO] I64
 foreign import ccall "inn_watch_end" end-watch: [IO] I64
 foreign import ccall "inn_rows" raw-rows: [IO] I64
 foreign import ccall "inn_watch_input" raw-input: I64 -> I64 -> I64 -> I64 -> I64 -> [IO] I64
+
+foreign import ccall "inn_prompt_terminal" raw-prompt: [IO] I64
+
+prompt-terminal: [IO] Bool
+prompt-terminal = stdout-terminal && raw-prompt == 1
+
+-- Require one complete canonical line. An interrupted or unterminated
+-- read, including EOF after a lone y, cannot authorize a removal.
+answer: String -> [IO] String
+answer prompt =
+  let buffer = bytes-new 4096 in
+  if not (prompt-terminal && emit prompt) then ""
+  else case sys-read 0 buffer 0 4096 of
+    Err _ -> ""
+    Ok length -> case copy-text buffer length of
+      None -> ""
+      Some text ->
+        if string-has-suffix "\n" text && string-byte-length text < 4096 then
+          string-slice text 0 (saturating-sub (string-length text) 1)
+        else ""
 
 terminal-rows: [IO] Nat
 terminal-rows = case checked-nat-from-i64 raw-rows of

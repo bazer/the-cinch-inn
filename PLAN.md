@@ -137,7 +137,8 @@ release the room. A different task from the winner must return
 - [x] Support [scripted removal](docs/maintenance.md#scripted-removal).
   Require explicit approval and revalidate the reviewed room, full ref
   and tip under lock. Refuse changed tips, active rooms and unsafe bases.
-- [ ] Add [interactive selection and confirmation][maintenance].
+- [x] Support [interactive selection and confirmation](docs/maintenance.md#interactive-removal)
+  with fresh checks after approval.
 - [ ] Run every row in the compatibility table against both clients.
   Check generated instructions and completions use `git cinch` throughout.
 

@@ -12,13 +12,48 @@ import platform/sqlite
 import platform/tracking
 import pool/branches
 import pool/maintenance (held-room)
+import pool/publish (fingerprint)
 import relation/eq
 import storage/catalog
 import text/scan (string-drop, string-split-on)
 
-export Selection (..), remove-reviewed
+export Selection (..), reviewed-items, remove-reviewed, remove-interactive
 
-data Selection = { name: String, ref: String, tip: String, comparison: List String }
+data ReviewBinding = { path: String, config: Repository, files: String, comparison: List String }
+data Selection = { name: String, ref: String, tip: String, approval: Option ReviewBinding }
+
+comparison: Room -> Review -> List String
+comparison room evidence = [local-ref room.config, evidence.git.baseHead, evidence.upstream, evidence.git.tip]
+
+-- Bind interactive approval to the actual clone. Replacing the directory,
+-- Git directory or marker with a copy must invalidate a pending choice,
+-- even when all refs and object IDs still agree.
+reviewed-items: Room -> String -> [IO] List Selection
+reviewed-items room ref =
+  if not (registration-path room.path room.root) then []
+  else case fingerprint room.path of
+    None -> []
+    Some files -> case review room of
+      Err _ -> []
+      Ok evidence ->
+        let snapshot = ReviewBinding { path = room.path, config = room.config, files = files,
+                                  comparison = comparison room evidence } in
+        let merged = filter (\b -> b.reason == "fully_merged" && (ref == "" || ref == b.ref)) evidence.branches in
+        map (\b -> Selection { name = room.name, ref = b.ref, tip = b.tip, approval = Some snapshot }) merged
+
+same-room: Selection -> Room -> [IO] Bool
+same-room item room = case item.approval of
+  None -> True
+  Some snapshot ->
+    if not (snapshot.path == room.path && snapshot.config == room.config) then False
+    else case fingerprint room.path of
+      None -> False
+      Some files -> files == snapshot.files
+
+same-comparison: Selection -> Room -> Review -> Bool
+same-comparison item room evidence = case item.approval of
+  None -> True
+  Some snapshot -> snapshot.comparison == comparison room evidence
 
 -- Root refs are not all covered by for-each-ref. A regular uppercase
 -- file may also be a commit message. Inspect its prefix before asking
@@ -71,7 +106,8 @@ data Job = { db: Db, room: Room, gate: Db, item: Selection, version: String, app
 current: Job -> [IO] Bool
 current job =
   if not (same-file job.db && same-file job.gate && marker-matches job.gate job.room &&
-          registered job.db job.room && registration-path job.room.path job.room.root) then False
+          registered job.db job.room && registration-path job.room.path job.room.root &&
+          same-room job.item job.room) then False
   else case held-room job.db job.room.name of
     Some "" -> case scalar job.db "PRAGMA data_version" [] of
       Some version -> job.version == version
@@ -100,10 +136,9 @@ decide job evidence items = case items of
     let room = job.room in
     let git = evidence.git in
     let base = local-ref room.config in
-    let comparison = [base, git.baseHead, evidence.upstream, git.tip] in
     if not (branch.ref == item.ref) then decide job evidence more
     else if not (branch.tip == item.tip) then "tip_changed"
-    else if not (is-empty item.comparison || item.comparison == comparison) then "comparison_changed"
+    else if not (same-comparison item room evidence) then "comparison_changed"
     else if not (branch.reason == "fully_merged") then branch.reason
     else apply-one job (Removal {
       path = room.path, marker = marker-file room, current = string-concat "refs/heads/" git.branch,
@@ -134,6 +169,7 @@ attempt pool db apply item = case scalar db "PRAGMA data_version" [] of
       -- Opening a writer can recover a journal even for a dry run.
       -- Leave interrupted markers untouched for owner recovery.
       if not (settled-marker room) then "unavailable"
+      else if not (same-room item room) then "binding_changed"
       else with-db (marker-file room) False "failed" (\gate ->
         locked (Job { db = db, gate = gate, room = room, item = item, version = version, apply = apply }))
 
@@ -156,9 +192,25 @@ summary = string-concat-all [
   "'skipped',json_group_array(json(value)) FILTER(WHERE reason NOT IN ('planned','removed','failed'))),",
   "count(*) FILTER(WHERE reason='failed') FROM items"]
 
+messages: String
+messages = string-concat-all [
+  "WITH items AS (SELECT value,value->>'reason' AS reason FROM json_each(?1)) ",
+  "SELECT group_concat(CASE reason WHEN 'removed' THEN 'Removed ' WHEN 'failed' THEN 'Failed to remove ' ",
+  "ELSE 'Skipped ' END || substr(value->>'ref',12) || ' from ' || (value->>'checkout') ",
+  "|| CASE WHEN reason IN ('removed','failed') THEN '.' ELSE ' (' || reason || ').' END,char(10)),",
+  "count(*) FILTER(WHERE reason='failed') FROM items"]
+
+remove-interactive: String -> List Selection -> Registry -> Db -> [IO] PoolReply
+remove-interactive identity items pool db =
+  if not (identity == pool.id) then unavailable-pool
+  else execute messages items True pool db
+
 remove-reviewed: List Selection -> Bool -> Registry -> Db -> [IO] PoolReply
-remove-reviewed items apply pool db =
+remove-reviewed = execute summary
+
+execute: String -> List Selection -> Bool -> Registry -> Db -> [IO] PoolReply
+execute sql items apply pool db =
   if not (exec-sql db "PRAGMA query_only=ON" []) then broken
-  else case row db summary [actions pool db apply items []] of
+  else case row db sql [actions pool db apply items []] of
     Some [message, failures] -> report (if failures == "0" then 0 else 4) message
     _ -> broken
