@@ -54,10 +54,17 @@ class CliTest(unittest.TestCase):
 
     def test_no_pool_access(self):
         for args in [["--pool", "new", "pool", "create", "local"], ["book", "secret"],
-                     ["status"], ["--version", "extra"], ["help", "book"]]:
+                     ["status"], ["help", "book"]]:
             error = self.cli([self.bin], "cinch", *args, code=2)
             self.assertEqual(error, "Use git cinch help for available commands.\n")
         self.assertEqual(list(self.home.iterdir()), [self.bin])
+        data = self.home / "other" / ".repo-pool-bend"
+        data.mkdir(parents=True)
+        database = data / "pool.db"
+        database.write_bytes(b"untouched")
+        self.cli([self.bin], "cinch", "--pool", str(data.parent), "status", code=2)
+        self.assertEqual(database.read_bytes(), b"untouched")
+        self.assertEqual(list(data.iterdir()), [database])
 
 
 if __name__ == "__main__":

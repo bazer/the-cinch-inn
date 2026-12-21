@@ -1,0 +1,4 @@
+git-inn 0.8.0
+commit 831357f7cad778ad6e586af0617261400cd78b6c
+bend 2.0.41
+schema 5

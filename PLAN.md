@@ -63,7 +63,7 @@ release the room. A different task from the winner must return
   handling in small probes. Record which operations need native bindings.
 - [x] Build `git-cinch` with help and version output. Install it under a
   temporary prefix and test both commands on the same `PATH` in either order.
-- [ ] Run the reference against local bare remotes. Adapt the isolation
+- [x] Run the reference against local bare remotes. Adapt the isolation
   pattern from [the comparison harness][compare] to two 0.8.0-style CLIs.
   Normalize paths, timestamps and generated IDs while preserving identity
   relationships and event order. Deliberately change a result to verify

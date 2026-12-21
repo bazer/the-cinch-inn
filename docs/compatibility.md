@@ -1,0 +1,62 @@
+# Compatibility with Git Inn 0.8.0
+
+The reference is [831357f](https://github.com/bazer/the-git-inn/tree/831357f7cad778ad6e586af0617261400cd78b6c),
+schema 5. The comparison verifies the exact [version details](../comparison/reference/version.txt)
+and [command and flag inventory](../comparison/reference/commands.txt) on every run.
+This table tracks the target surface. Unlisted failure cases remain open.
+The preview has no storage support. Never point it at a live pool.
+
+| Command | Target options and output | Failure cases to cover | Stage 1 evidence |
+| --- | --- | --- | --- |
+| Global selection | `--pool`, `REPO_POOL`, discovery, `--repo` | Invalid pool, ambiguous repository | Open |
+| `help`, `help commands` | Text, `-h`, direct `--help` | Unknown topic | Shared help entries compared. Topic help open |
+| `--version` | Text, `--details` | Extra operand, invalid flag | Identity checked separately. Extra operand compared |
+| `pool create` | Source, count, name, zone, repo, branch, remote, sync, JSON | Interrupted setup, invalid source | Reference, one room with `--sync none` |
+| `book` | Task, repo, session, JSON | No room, busy, conflict, failed claim | Reference, repeat, conflict and no room |
+| `room` | Session, path, JSON | Missing session, unsafe path, changed binding | Reference, path and JSON |
+| `resume` | Session, JSON | Missing, changed or pending session | Reference, heartbeat |
+| `leave` | Session, JSON | Wrong session, dirty room, failed sync | Reference, wrong session, dirty and clean returns |
+| `retry` | Session, JSON | Busy, pending claim, failed return | Reference, blocked return |
+| `pool` | JSON | Invalid pool | Open |
+| `pool register` | Path, name, repo, branch, remote, sync, JSON | Duplicate path, linked worktree | Open |
+| `pool expand to` | Count, repo, source, JSON | Interrupted growth, changed source | Open |
+| `pool set-sync` | Policy, repo, dry run, JSON | Active rooms, stale configuration | Open |
+| `pool import` | File, root, legacy stopped, repo, branch, remote, sync, JSON | Unsafe import, bad schema | Open |
+| `status` | Room, fast, stale minutes, repo, details, table, JSON, watch, interval, width, color | Bad filter, interrupted watch | Open |
+| `history` | Room, owner, limit, before, heartbeats, repo, details, table, JSON, watch, interval, width, color | Invalid sequence, interrupted watch | Reference, full JSON event order |
+| `doctor` | Sandbox, session, probe remote, JSON | Unhealthy pool, remote failures | Open |
+| `maintenance` | Repo, JSON | Changed pool | Open |
+| `maintenance remove` | Interactive selection or room/ref/tip triples, dry run, apply, JSON | Unapproved, changed tip, unsafe base | Open |
+| `instructions` | Repo, Markdown | Ambiguous repo | Open |
+
+Session precedence is `--session`, `CODEX_THREAD_ID`, then `GIT_INN_SESSION`.
+The reference uses exit 1 for general failures, 2 for usage or configuration,
+3 for contention or ownership, 4 for Git, recovery or health failures, and
+130 for interrupted terminal views. Redirected bookings and views default
+to JSON. Full terminal layouts, redirected defaults and session precedence
+remain open. The preview rejects pool commands with exit 2 before discovery.
+
+## Reproduce the comparison
+
+- `make compare` verifies the captures, checks the common CLI surface and
+  runs the reference lifecycle twice in independent fixtures. It deliberately
+  changes an ID, event order, error code and exit status to test the comparator.
+- `python3 comparison/compare.py .tools/reference/git-inn --history` runs the
+  full positive control, including event history.
+- `make compare-lifecycle` compares the actual Cinch binary to the reference.
+  Expect a failure at pool creation until Stage 3. Add `--history` to the
+  Python invocation with `./bin/git-cinch` after implementing history.
+
+Each run starts with an empty temporary home, an explicit environment,
+a deterministic seed commit, a local bare remote and a separate pool.
+Only the file protocol is enabled. The harness keeps stdout, stderr and
+exit status separate. It checks JSON values, array order, event sequences
+and repeated identities. Temporary root paths, generated reservation IDs
+and UTC timestamps are mapped within each trace. Only command references
+in instructions and messages change spelling. The harness checks for
+private credentials before reporting a difference.
+
+The executable, build version, compiler metadata, help text and available
+commands differ intentionally at this stage. The preview reports its own
+compiler revision and unsupported schema. Generated instructions and
+shell completions must use `git cinch` when implemented.
