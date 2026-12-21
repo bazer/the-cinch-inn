@@ -1,0 +1,47 @@
+import data/bytes
+import data/list
+import data/machine
+import data/path
+import data/result
+import data/string
+import effect/process
+import effect/signal
+import prim/sys
+import relation/eq
+
+-- These helpers are linked only into the probe executable.
+foreign import ccall "probe_transactions" transactions: [IO] I64
+foreign import ccall "probe_interrupt" interrupt: [IO] I64
+
+-- Use a real child with positional arguments, preserving option-like words.
+run-child: List String -> [IO] Int
+run-child args = case process-run (command (path-from-string "printf") ("%s\\n" : args)) "" of
+  Ok (0, output) -> case sys-write 1 output 0 (bytes-len-i64 output) of
+    Ok n -> if n == bytes-len-i64 output then 0 else 1
+    Err _ -> 1
+  _ -> 1
+
+try-lock: [IO] Int
+try-lock = case process-run (command (path-from-string "flock") ["-n", "marker", "true"]) "" of
+  Ok (0, _) -> 0
+  Ok (1, _) -> 3
+  _ -> 1
+
+probe: String -> [IO] Int
+probe name =
+  if name == "sqlite" then case transactions of
+    0 -> 0
+    _ -> 1
+  else if name == "lock" then try-lock
+  else if name == "signal" then case signal-probe sys-getpid of
+    Err _ -> 1
+    Ok _ -> case interrupt of
+      0 -> 130
+      _ -> 1
+  else 2
+
+main: [IO r] Int
+main = case process-args of
+  Ok [name] -> probe name
+  Ok (name : args) -> if name == "argv" then run-child args else 2
+  _ -> 2

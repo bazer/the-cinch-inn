@@ -1,0 +1,27 @@
+-- Toolchain smoke test. Assume the child holds the lock until it exits.
+data Gate = {
+  held: Bool,
+  parent: Bool,
+  child: Bool,
+}
+
+acquire: Gate -> Option Gate
+acquire g = if g.held then None else Some (Gate { held = True, parent = True, child = True })
+
+crash: Gate -> Option Gate
+crash g = if g.parent then Some (Gate { ..g, parent = False }) else None
+
+exit-child: Gate -> Option Gate
+exit-child g = if g.child then Some (Gate { held = False, parent = False, child = False }) else None
+
+machine LockProbe
+  state = Gate
+  init = Gate { held = False, parent = False, child = False }
+  actions = [acquire, crash, exit-child]
+
+#[invariant(LockProbe)]
+child-has-lock: Gate -> Bool
+child-has-lock g = not g.child || g.held
+
+main: Int
+main = 0
