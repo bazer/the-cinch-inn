@@ -2,15 +2,41 @@
 
 *Where checking out is a Cinch.*
 
-The Cinch Inn is a planned implementation of
+The Cinch Inn is a Linux implementation of
 [The Git Inn](https://github.com/bazer/the-git-inn) in
 [Cinch](https://github.com/iand675/cinch). Each room is an independent
-Git clone. A developer or coding agent can book it, work on a branch and
-return it without disturbing another guest's work.
+Git clone. The goal is to compare both clients on the same tasks, from a
+routine booking to recovery after a crash.
 
-The goal is to run `git cinch` alongside `git inn` and compare the two
-implementations on the same tasks, from a routine booking to recovery
-after a crash.
+**Early preview.** The executable shows help and build information.
+It cannot book rooms or open a pool. See the [roadmap](PLAN.md) for the
+first working demo and compatibility criteria.
 
-**Planning stage.** There is no executable yet. The [roadmap](PLAN.md)
-defines the first working demo, compatibility tests and comparison criteria.
+## Build and try it
+
+On x86-64 Linux, install Git, Make, Bash, curl, tar, gzip, sha256sum,
+a C toolchain, Clang 19 or newer, current stable Rust with Cargo, Node.js
+24 and Python 3.11 or newer. Set `CINCH_CLANG` if Clang has a versioned name.
+The first build downloads and builds the pinned compiler under `.tools/`.
+Allow several minutes and a few GiB of free space.
+
+```sh
+make
+./bin/git-cinch --help
+./bin/git-cinch --version --details
+make test
+```
+
+Try both clients together under a temporary prefix. Git intercepts
+`git cinch --help` for its manual viewer, so use `git cinch help` or
+`git cinch -h` through Git.
+
+```sh
+prefix=$(mktemp -d)
+make install PREFIX="$prefix"
+PATH="$prefix/bin:$PATH" git cinch help
+```
+
+Only `git-cinch` is installed. No aliases, shell startup files or other
+executables are changed. Tests fetch a private copy of Git Inn 0.8.0.
+See [development notes](docs/development.md) for build details.

@@ -1,0 +1,64 @@
+"""Check Git subcommand lookup independently of the caller's Git configuration."""
+
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+REFERENCE = ROOT / ".tools/reference"
+GIT = shutil.which("git")
+
+
+class CliTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="cinch cli ")
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+        self.bin = self.home / "bin"
+        self.env = {"HOME": str(self.home), "GIT_CONFIG_NOSYSTEM": "1",
+                    "GIT_EXEC_PATH": str(self.home), "PATH": os.defpath}
+        subprocess.run(["make", "install", f"PREFIX={self.home}"], cwd=ROOT,
+                       env=self.env, check=True, stdout=subprocess.DEVNULL)
+
+    def cli(self, paths, *args, code=0):
+        env = dict(self.env, PATH=os.pathsep.join(map(str, paths)))
+        result = subprocess.run([GIT, *args], env=env, cwd=self.home, text=True,
+                                capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, code, result.stderr)
+        self.assertEqual(result.stderr if code == 0 else result.stdout, "")
+        return result.stdout if code == 0 else result.stderr
+
+    def test_coexistence(self):
+        self.assertEqual(list(self.bin.iterdir()), [self.bin / "git-cinch"])
+        for paths in [[self.bin], [REFERENCE], [self.bin, REFERENCE], [REFERENCE, self.bin]]:
+            if self.bin in paths:
+                self.assertEqual(self.cli(paths, "cinch", "--version"), "git-cinch 0.1.0-dev\n")
+            if REFERENCE in paths:
+                self.assertEqual(self.cli(paths, "inn", "--version"), "git-inn 0.8.0\n")
+
+    def test_help_and_identity(self):
+        # Git intercepts "git cinch --help" before invoking the subcommand.
+        help_text = subprocess.run([self.bin / "git-cinch", "--help"], cwd=self.home,
+                                   env=self.env, check=True, capture_output=True,
+                                   text=True, timeout=10).stdout
+        self.assertIn("git cinch", help_text)
+        for args in [[], ["-h"], ["help"], ["help", "commands"]]:
+            self.assertEqual(self.cli([self.bin], "cinch", *args), help_text)
+        details = self.cli([self.bin], "cinch", "--version", "--details")
+        revision = next(line.split("=")[1] for line in (ROOT / "scripts/toolchain.sh")
+                        .read_text().splitlines() if line.startswith("revision="))
+        self.assertEqual(details, f"git-cinch 0.1.0-dev\ncinch seed {revision}\nschema unsupported\n")
+
+    def test_no_pool_access(self):
+        for args in [["--pool", "new", "pool", "create", "local"], ["book", "secret"],
+                     ["status"], ["--version", "extra"], ["help", "book"]]:
+            error = self.cli([self.bin], "cinch", *args, code=2)
+            self.assertEqual(error, "Use git cinch help for available commands.\n")
+        self.assertEqual(list(self.home.iterdir()), [self.bin])
+
+
+if __name__ == "__main__":
+    unittest.main()
