@@ -114,4 +114,4 @@ reference helper lemmas `reject_base` and `reject_tip`.
 - Public status and history token projections are open until the query
   builders exist. Real Git behavior, uniqueness of the stored session slot,
   transaction atomicity and crash recovery require adapter tests. Concurrent
-  interleavings belong to the separate Stage 2C model.
+  interleavings are checked by the [Stage 2C models](concurrency.md).

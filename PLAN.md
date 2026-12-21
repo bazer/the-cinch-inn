@@ -77,13 +77,13 @@ release the room. A different task from the winner must return
 - [x] Map the [24 reservation laws][laws] and the [session and Git
   properties][architecture] to named Cinch proofs. [Track each](docs/proofs.md)
   as proved, model-checked, tested or open. Preserve the distinction in reports.
-- [ ] Reuse the transition functions in a finite [Cinch machine][machine].
+- [x] Reuse the transition functions in a finite [Cinch machine][machine].
   Start with two sessions and one room. Explore lost replies, contention,
   stale heartbeats, interrupted claims and returns, retries and late
   completions. A late result must never alter a replacement reservation.
-- [ ] Verify mutual exclusion and one booking per session. State the
-  assumptions needed for progress, including a retry by the owner after
-  a crash. Remove an ownership check in a test variant and save the
+- [x] Verify [mutual exclusion and one booking per session](docs/concurrency.md).
+  State the assumptions needed for progress, including a retry by the owner
+  after a crash. Remove an ownership check in a test variant and save the
   counterexample as a regression test.
 
 ### 3. Deliver the first booking lifecycle

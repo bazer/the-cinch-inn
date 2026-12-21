@@ -1,0 +1,27 @@
+[
+  {
+    "check": "same-owner",
+    "comparison": "lease.key.owner == key.owner",
+    "mutant": "lease.key.owner == lease.key.owner",
+    "invariant": "only-owner-returns",
+    "steps": [
+      "book-room(Alice)",
+      "succeed",
+      "foreign-return(Bob)"
+    ]
+  },
+  {
+    "check": "same-id",
+    "comparison": "lease.key.id == key.id",
+    "mutant": "True",
+    "invariant": "late-result-ignored",
+    "steps": [
+      "book-room(Alice)",
+      "succeed",
+      "leave-room(Alice)",
+      "succeed",
+      "book-room(Alice)",
+      "late-result(Success)"
+    ]
+  }
+]

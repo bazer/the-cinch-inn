@@ -24,9 +24,14 @@ test: verify probes compare
 	python3 tests/cli.py
 
 .PHONY: verify
-verify: test-domain
+verify: test-domain verify-concurrency
 	.tools/cinch check --deny-todo src/phase-codec.cinch
 	python3 tests/proofs.py
+
+.PHONY: verify-concurrency
+verify-concurrency: .tools/cinch
+	.tools/cinch check --deny-todo src/concurrency.cinch
+	python3 tests/concurrency.py
 
 .PHONY: test-domain
 test-domain: bin/domain-tests
