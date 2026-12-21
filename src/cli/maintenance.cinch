@@ -3,9 +3,14 @@ import cli/options
 import cli/pool
 import data/bool
 import data/list
+import data/char
+import data/option
 import data/result
 import data/string
 import platform/linux
+import platform/git
+import pool/removal
+import pool/branches (visible-ref)
 import pool/maintenance
 import relation/eq
 import storage/catalog
@@ -16,10 +21,46 @@ export maintenance
 changed: PoolReply
 changed = diagnostic (problem 3 "pool_changed" "Pool changed during maintenance. Repeat the preview.")
 
+hex: Char -> Bool
+hex c = elem c (unpack "0123456789abcdef")
+
+-- Validate every triple and reject duplicates before opening the pool.
+select: List String -> List (String, String) -> List Selection -> [IO] Result String (List Selection)
+select words seen acc = case words of
+  [] -> if is-empty acc then Err "Specify ROOM REF TIP." else Ok (reverse acc)
+  name : ref : tip : rest ->
+    let valid = string-has-prefix "refs/heads/" ref && visible-ref ref &&
+                elem (string-length tip) [40, 64] && all hex (unpack tip) in
+    if name == "" || not (valid-filter name) then Err "Invalid repository or checkout name."
+    else if not valid || elem (name, ref) seen then
+      Err "Expected a unique room, full local branch ref and full lowercase commit ID."
+    else case git-output ["check-ref-format", ref] of
+      Some "" ->
+        let item = Selection { name = name, ref = ref, tip = tip, comparison = [] } in
+        select rest ((name, ref) : seen) (item : acc)
+      _ -> Err "Invalid local ref."
+  _ -> Err "Expected ROOM REF TIP triples."
+
+remove: String -> List String -> List Argument -> [IO] PoolReply
+remove root words args =
+  let dry = has args "--dry-run" in
+  let apply = has args "--apply" in
+  if not (all (\opt -> elem opt.key ["--dry-run", "--apply", "--json"]) args) then
+    diagnostic (usage-error "Unsupported option. Run git cinch help maintenance remove.")
+  else if apply && dry then diagnostic (usage-error "Choose exactly one of --dry-run or --apply.")
+  else if not (apply || dry) then
+    diagnostic (usage-error "Scripts must supply ROOM REF TIP and --dry-run or --apply. See git cinch help maintenance remove.")
+  else case select words [] [] of
+    Err message -> diagnostic (usage-error message)
+    Ok items ->
+      if apply then with-registry root unavailable-pool (remove-reviewed items True)
+      else with-preview-registry root unavailable-pool changed (remove-reviewed items False)
+
 execute: String -> List String -> List Argument -> [IO] PoolReply
 execute root words args =
   let repo = value args "--repo" "" in
-  if not (is-empty words) then diagnostic (usage-error "Unknown command. Run git cinch help commands.")
+  if take 1 words == ["remove"] then remove root (drop 1 words) args
+  else if not (is-empty words) then diagnostic (usage-error "Unknown command. Run git cinch help commands.")
   else if not (all (\opt -> elem opt.key ["--repo", "--json"]) args) then
     diagnostic (usage-error "Unsupported option. Run git cinch help maintenance.")
   else if not (valid-filter repo) then diagnostic (usage-error "Invalid repository or checkout name.")

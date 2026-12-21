@@ -27,6 +27,8 @@ a C toolchain, Clang 19 or newer, current stable Rust with Cargo, Node.js
 uses Git at `/usr/bin/git`, GNU coreutils including `timeout` and `date`,
 system time zone data, `/bin/sh` and util-linux `flock` at runtime.
 The [maintenance preview](docs/maintenance.md) also uses GNU `find`.
+Removal requires Bash, util-linux `setpriv` and Git with interactive
+`update-ref --stdin` transactions.
 Set `CINCH_CLANG` if Clang has a versioned name.
 The first build downloads and builds the pinned compiler under `.tools/`.
 Allow several minutes and a few GiB of free space.

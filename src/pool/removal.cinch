@@ -1,0 +1,164 @@
+import cli/json
+import cli/pool
+import data/bool
+import data/list
+import data/option
+import data/result
+import data/string
+import platform/git
+import platform/linux
+import platform/removal
+import platform/sqlite
+import platform/tracking
+import pool/branches
+import pool/maintenance (held-room)
+import relation/eq
+import storage/catalog
+import text/scan (string-drop, string-split-on)
+
+export Selection (..), remove-reviewed
+
+data Selection = { name: String, ref: String, tip: String, comparison: List String }
+
+-- Root refs are not all covered by for-each-ref. A regular uppercase
+-- file may also be a commit message. Inspect its prefix before asking
+-- Git to resolve any symbolic chain.
+root-ref: String -> String -> String -> [IO] Bool
+root-ref path ref entry =
+  let name = string-drop 1 entry in
+  if not (string-has-prefix "f" entry) || name == "" then False
+  else case run-clean ["/usr/bin/head", "-c", "4", "--", string-concat-all [path, "/.git/", name]] of
+    None -> False
+    Some "ref:" -> case git-output ["-C", path, "symbolic-ref", "--quiet", name] of
+      None -> False
+      Some target -> not (target == string-concat ref "\n")
+    Some _ -> True
+
+roots: String -> String -> List String -> [IO] Bool
+roots path ref records = case records of
+  [] -> True
+  first : rest -> root-ref path ref first && roots path ref rest
+
+aliases-clear: Removal -> [IO] Bool
+aliases-clear op = case git-output ["-C", op.path, "for-each-ref", "--format=%(symref)"] of
+  None -> False
+  Some refs ->
+    if elem op.ref (string-split-on "\n" refs) then False
+    else case run-clean ["/usr/bin/timeout", "15s", "/usr/bin/find", string-concat op.path "/.git",
+                         "-maxdepth", "1", "-regextype", "posix-extended", "-regex", ".*/[A-Z_]+",
+                         "-printf", "%y%f\n"] of
+      None -> False
+      Some records -> roots op.path op.ref (string-split-on "\n" records)
+
+exact: String -> List String -> String -> [IO] Bool
+exact path args expected = case git-output ("-C" : path : args) of
+  Some output -> output == expected
+  None -> False
+
+worktree: Removal -> [IO] String
+worktree op =
+  let expected = string-concat-all ["worktree ", op.path, "\nHEAD ", op.head, "\nbranch ", op.current, "\n\n"] in
+  let common = string-concat op.path "/.git\n" in
+  if not (exact op.path ["rev-parse", "--path-format=absolute", "--git-common-dir"] common) then "shared_refs"
+  else if not (aliases-clear op) then "symbolic"
+  else if not (exact op.path ["symbolic-ref", "--no-recurse", "HEAD"] (string-concat op.current "\n") &&
+               exact op.path ["worktree", "list", "--porcelain"] expected) then "worktree_changed"
+  else if not (quiet op.path) then "refs_unknown"
+  else ""
+
+data Job = { db: Db, room: Room, gate: Db, item: Selection, version: String, apply: Bool }
+
+current: Job -> [IO] Bool
+current job =
+  if not (same-file job.db && same-file job.gate && marker-matches job.gate job.room &&
+          registered job.db job.room && registration-path job.room.path job.room.root) then False
+  else case held-room job.db job.room.name of
+    Some "" -> case scalar job.db "PRAGMA data_version" [] of
+      Some version -> job.version == version
+      None -> False
+    _ -> False
+
+-- Git now holds its own locks, so a general check for lock files would
+-- reject every prepared transaction. Check aliases and pool identity
+-- again without opening a second connection to the marker.
+prepared: Job -> Removal -> [IO] Bool
+prepared job op = aliases-clear op && current job
+
+apply-one: Job -> Removal -> [IO] String
+apply-one job op = case worktree op of
+  "" ->
+    if not (current job) then "pool_changed"
+    else if not job.apply then "planned"
+    else if remove-branch op (prepared job) then "removed" else "failed"
+  reason -> reason
+
+decide: Job -> Review -> List Branch -> [IO] String
+decide job evidence items = case items of
+  [] -> "missing"
+  branch : more ->
+    let item = job.item in
+    let room = job.room in
+    let git = evidence.git in
+    let base = local-ref room.config in
+    let comparison = [base, git.baseHead, evidence.upstream, git.tip] in
+    if not (branch.ref == item.ref) then decide job evidence more
+    else if not (branch.tip == item.tip) then "tip_changed"
+    else if not (is-empty item.comparison || item.comparison == comparison) then "comparison_changed"
+    else if not (branch.reason == "fully_merged") then branch.reason
+    else apply-one job (Removal {
+      path = room.path, marker = marker-file room, current = string-concat "refs/heads/" git.branch,
+      head = git.head, base = base, baseTip = git.baseHead, upstream = evidence.upstream,
+      tracked = git.tip, ref = item.ref, tip = item.tip })
+
+locked: Job -> [IO] String
+locked job =
+  if not (begin-write job.gate False) then "busy"
+  else if not (same-file job.gate && marker-matches job.gate job.room) then "binding_changed"
+  else case held-room job.db job.room.name of
+    None -> "failed"
+    Some "" ->
+      if not (git-idle (marker-file job.room)) then "busy"
+      else case review-held (Some job.gate) job.room of
+        Err reason -> reason
+        Ok evidence -> decide job evidence evidence.branches
+    Some _ -> "reserved"
+
+-- Acquire one marker at a time. Never hold a pool writer or wait for
+-- a terminal response during an item. Release the gate before the next.
+attempt: Registry -> Db -> Bool -> Selection -> [IO] String
+attempt pool db apply item = case scalar db "PRAGMA data_version" [] of
+  None -> "failed"
+  Some version -> case locate db pool item.name of
+    None -> "checkout_not_found"
+    Some room ->
+      -- Opening a writer can recover a journal even for a dry run.
+      -- Leave interrupted markers untouched for owner recovery.
+      if not (settled-marker room) then "unavailable"
+      else with-db (marker-file room) False "failed" (\gate ->
+        locked (Job { db = db, gate = gate, room = room, item = item, version = version, apply = apply }))
+
+actions: Registry -> Db -> Bool -> List Selection -> List String -> [IO] String
+actions pool db apply items acc = case items of
+  [] -> string-concat-all ["[", string-join (reverse acc) ",", "]"]
+  item : rest -> case attempt pool db apply item of
+    result ->
+      let entry = string-concat-all [
+            "{\"checkout\":", quote item.name, ",\"ref\":", quote item.ref,
+            ",\"tip\":", quote item.tip, ",\"reason\":", quote result, "}"] in
+      actions pool db apply rest (entry : acc)
+
+summary: String
+summary = string-concat-all [
+  "WITH items AS (SELECT value,value->>'reason' AS reason FROM json_each(?1)) ",
+  "SELECT json_object('planned',json_group_array(json(value)) FILTER(WHERE reason='planned'),",
+  "'removed',json_group_array(json(value)) FILTER(WHERE reason='removed'),",
+  "'failed',json_group_array(json(value)) FILTER(WHERE reason='failed'),",
+  "'skipped',json_group_array(json(value)) FILTER(WHERE reason NOT IN ('planned','removed','failed'))),",
+  "count(*) FILTER(WHERE reason='failed') FROM items"]
+
+remove-reviewed: List Selection -> Bool -> Registry -> Db -> [IO] PoolReply
+remove-reviewed items apply pool db =
+  if not (exec-sql db "PRAGMA query_only=ON" []) then broken
+  else case row db summary [actions pool db apply items []] of
+    Some [message, failures] -> report (if failures == "0" then 0 else 4) message
+    _ -> broken

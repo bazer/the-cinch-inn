@@ -50,3 +50,58 @@ and exercises ambiguous names, helper settings and private leases.
 Cinch tests keep an interrupted claim in the registry WAL, preserve
 marker journals and complete a booking and return during the preview.
 The last case must discard the whole report.
+
+## Scripted removal
+
+Coordinate with the room owner first. Stop manual Git commands and editor
+background updates. Keep work and unpublished commits backed up. Choose a
+candidate from a fresh report and retain its exact room, full local ref
+and full lowercase commit ID. Set `room`, `ref` and `tip` from that
+review. Never update `tip` automatically on retry.
+
+```sh
+git cinch --pool "$pool" maintenance remove "$room" "$ref" "$tip" --dry-run
+```
+
+Check the proposed change. To approve removal of that branch and its
+local reflog, use the same arguments with `--apply`.
+
+```sh
+git cinch --pool "$pool" maintenance remove "$room" "$ref" "$tip" --apply
+```
+
+Repeat the three arguments for more items. Each room and ref pair must
+be unique. Invalid selections reject the entire command before any write.
+Valid items run independently. Check the JSON arrays `planned`, `removed`,
+`skipped` and `failed`. Skips alone exit 0. A failed transaction exits 4.
+Earlier successful removals remain in effect. If interrupted, wait for
+the CLI and Git processes to stop and check the refs again before retrying.
+
+Both modes skip a marker with a rollback journal or WAL before opening
+it for writing. [Each item](../src/pool/removal.cinch) takes the checkout
+gate, verifies the marker, checks reservations and session bindings,
+then repeats the local comparison. Linked worktrees and symbolic
+aliases, including root refs such as `ORIG_HEAD`, prevent removal.
+A dry run releases its gate after checking the item.
+
+With `--apply`, the [Git transaction](../src/platform/removal.cinch)
+locks and verifies HEAD, the local base, tracking ref and selected ref.
+With those locks held, the client confirms the exact HEAD target and
+all direct refs. It rechecks aliases, marker identity, registration,
+reservations and the registry version before committing.
+A supervisor limits the exchange to 15 seconds with a one-second grace
+period. Reference transaction hooks are disabled for this operation.
+Remote refs and local branch configuration remain.
+
+The gate coordinates pool clients. Manual changes to configuration,
+worktree files or aliases can race the checks. A ref that changes and
+returns to its reviewed value before locking can escape detection.
+Only use trusted, quiescent clones.
+
+The [removal suite](../comparison/test_removal.py) covers packed refs,
+reflogs, stale reservations, lock contention, changed tips and partially
+successful requests. Cinch tests also preserve marker journals and
+exercise a late tip change, a same-tip HEAD switch and a concurrent
+booking. Other cases introduce an alias just before Git takes the locks,
+change the registry after prepare or kill the client while Git holds
+the prepared transaction.
