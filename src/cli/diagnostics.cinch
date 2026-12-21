@@ -1,0 +1,48 @@
+import cli/booking
+import cli/options
+import cli/pool
+import data/bool
+import data/list
+import data/result
+import data/string
+import platform/linux
+import pool/health
+import pool/instructions
+import pool/sandbox
+import relation/eq
+import storage/catalog
+import terminal/screen (reply)
+
+export diagnose
+
+bad: String -> PoolReply
+bad message = diagnostic (usage-error message)
+
+execute: String -> String -> List String -> List Argument -> [IO] PoolReply
+execute root verb words args =
+  let guide = verb == "instructions" in
+  let allowed = if guide then ["--repo"] else ["--sandbox", "--probe-remote", "--session", "--json"] in
+  let repo = value args "--repo" "" in
+  let session = value args "--session" "" in
+  let probe = has args "--probe-remote" in
+  let help = string-concat-all ["Run git cinch help ", verb, "."] in
+  if not (all (\opt -> elem opt.key allowed) args) then bad (string-concat "Unsupported option. " help)
+  else if not (is-empty words) then bad (string-concat-all ["Expected git cinch ", verb, ". ", help])
+  else if not (valid-filter repo) then bad "Invalid repository or checkout name."
+  else if guide then with-registry root unavailable-pool (instructions repo)
+  else if not (has args "--sandbox") && (probe || not (session == "")) then
+    bad "Use --sandbox with --probe-remote or --session."
+  else case has args "--json" || not stdout-terminal of
+    json ->
+      if has args "--sandbox" then sandbox root session probe json
+      else with-registry root unavailable-pool (health json)
+
+-- An unhealthy report goes to stdout with exit code 4. Only a command
+-- error such as a bad option goes to stderr.
+diagnose: String -> String -> List String -> [IO] PoolReply
+diagnose root verb args = case options args of
+  Err message -> diagnostic (reply args (usage-error message))
+  Ok (words, parsed) -> case execute root verb words parsed of
+    result ->
+      if result.output then result
+      else diagnostic (reply args (result.status, result.text))

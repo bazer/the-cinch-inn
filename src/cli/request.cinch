@@ -7,7 +7,7 @@ import data/string
 import effect/env
 import relation/eq
 
-export Request (..), parse-request, is-booking
+export Request (..), parse-request, is-booking, has-session
 
 data Request = {
   verb: String,
@@ -57,6 +57,10 @@ env-text: String -> [IO] String
 env-text key = case env-get-or key "" of
   Ok value -> value
   Err _ -> ""
+
+has-session: String -> [IO] Bool
+has-session explicit =
+  present explicit || present (env-text "CODEX_THREAD_ID") || present (env-text "GIT_INN_SESSION")
 
 parse-request: String -> List String -> [IO] Result String Request
 parse-request verb args =

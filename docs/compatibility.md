@@ -24,10 +24,10 @@ The preview creates [disposable pools](pool-creation.md). Never point it at a li
 | `pool import` | File, root, legacy stopped, repo, branch, remote, sync, JSON | Unsafe import, bad schema | [Python v1 import](import.md) compared with JSON and terminal output. Interrupted import, replay, races and marker conflicts tested in Cinch. Older SQLite schemas open |
 | `status` | Room, fast, stale minutes, repo, details, table, JSON, watch, interval, width, color | Bad filter, interrupted watch | [JSON and redirected status](views.md) compared with Git and fast checks. Tables compared. Watch tested on pseudoterminals |
 | `history` | Room, owner, limit, before, heartbeats, repo, details, table, JSON, watch, interval, width, color | Invalid sequence, interrupted watch | [JSON and redirected history](views.md) compared with filters, paging and imported events. Tables compared. Watch tested on pseudoterminals |
-| `doctor` | Sandbox, session, probe remote, JSON | Unhealthy pool, remote failures | Open |
+| `doctor` | Sandbox, session, probe remote, JSON | Unhealthy pool, remote failures | [Compared](diagnostics.md) with local sources, writer contention, missing markers and offline remotes. Network access still open |
 | `maintenance` | Repo, JSON | Changed pool | Open |
 | `maintenance remove` | Interactive selection or room/ref/tip triples, dry run, apply, JSON | Unapproved, changed tip, unsafe base | Open |
-| `instructions` | Repo, Markdown | Ambiguous repo | Open |
+| `instructions` | Repo, Markdown | Ambiguous repo | [Compared](diagnostics.md) with one and multiple repositories. Shell and Markdown quoting tested |
 
 Session precedence is `--session`, `CODEX_THREAD_ID`, then `GIT_INN_SESSION`.
 The reference uses exit 1 for general failures, 2 for usage or configuration,
@@ -64,5 +64,5 @@ private credentials before reporting a difference.
 
 The executable, build version, compiler metadata, help text and available
 commands differ intentionally at this stage. The preview reports its own
-compiler revision and schema 5. Generated instructions and
-shell completions must use `git cinch` when implemented.
+compiler revision and schema 5. Generated instructions use `git cinch`.
+Shell completions must use the same command when implemented.

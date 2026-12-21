@@ -129,8 +129,9 @@ release the room. A different task from the winner must return
   for both views, with room summaries and controls for color and width.
 - [x] Support [interactive watch mode](docs/views.md#watch-mode) for status
   and history, including navigation, resize and terminal restoration.
-- [ ] Cover `doctor` and `instructions`, including sandbox diagnostics,
-  terminal layout, JSON and redirected output where supported.
+- [x] Support [doctor and instructions](docs/diagnostics.md) for disposable
+  pools. Compare sandbox checks, terminal output, JSON and redirection.
+  Include network sources when qualifying remote transports.
 - [ ] Implement [maintenance][maintenance] and `maintenance remove`.
   Require explicit approval and revalidate the reviewed room, full ref
   and tip under lock. Refuse changed tips, active rooms and unsafe bases.

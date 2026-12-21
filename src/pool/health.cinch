@@ -1,0 +1,50 @@
+import cli/pool
+import cli/view
+import data/bool
+import data/list
+import data/option
+import data/result
+import data/string
+import platform/sqlite
+import relation/eq
+import storage/catalog
+import storage/views
+import terminal/display (safe)
+
+export health
+
+-- Full status already verifies every checkout, including its reservation
+-- binding. Add database checks and project only the public issues.
+issues: String
+issues = string-concat-all [
+  "SELECT json_group_array(issue) FROM (",
+  "SELECT 'sqlite_integrity' AS issue FROM pragma_integrity_check WHERE integrity_check<>'ok' ",
+  "UNION ALL SELECT 'foreign_key' FROM pragma_foreign_key_check ",
+  "UNION ALL SELECT (value->>'checkout')||' '||(value->>'status')||' '||",
+  "coalesce(value->>'$.lease.error',value->>'note','') FROM json_each(?1) ",
+  "WHERE value->>'status' IN ('blocked','claiming','releasing','unavailable') ",
+  "OR value->>'note' IN ('unavailable','busy','binding_incomplete','binding_changed',",
+  "'unverified_session','remote_changed','upstream_invalid','base_ahead','git_failed') ",
+  "UNION ALL SELECT (value->>'checkout')||' stale' FROM json_each(?1) WHERE value->>'stale')"]
+
+render: Bool -> Db -> String -> [IO] PoolReply
+render json db findings =
+  let ok = findings == "[]" in
+  let status = if ok then 0 else 4 in
+  let query = if json then string-concat-all [
+        "SELECT json_object('healthy',json(?2),'issues',json(?1),'name',name,'root',root,",
+        "'database',root||'/.repo-pool-bend/pool.db','time_zone',time_zone) FROM settings"] else string-concat-all [
+        "SELECT name||CASE WHEN ?2='true' THEN '  Healthy' ELSE '  Needs attention' END||",
+        "coalesce((SELECT group_concat('  '||value,'  ') FROM json_each(?1)),'') FROM settings"] in
+  case scalar db query [findings, if ok then "true" else "false"] of
+    None -> broken
+    Some text -> report status (if json then text else safe text)
+
+health: Bool -> Registry -> Db -> [IO] PoolReply
+health json pool db = case parse-view False [] of
+  Err _ -> broken
+  Ok view -> case inspect view pool db "" 0 of
+    (0, state) -> case scalar db issues [state] of
+      None -> broken
+      Some findings -> render json db findings
+    issue -> diagnostic issue
