@@ -30,3 +30,24 @@ the usage error and keeping the standard library cache, a clean application
 build plus CLI tests took 14.57 s and 394,124 KiB. The unstripped executable
 was 10,936,096 bytes. These single observations guide development. Stage 7
 will measure distributions under controlled conditions.
+
+## Stage 1B boundary probes
+
+Run `make probes` on Linux. Only the probe executable links the native
+test helpers. The CLI has no SQLite or pool access.
+
+| Boundary | What ran | Implication for the client |
+| --- | --- | --- |
+| Arguments | Cinch `process-args` and `process-run` passed spaces, empty strings, Unicode, dashes and shell punctuation to an external `printf`. | Use argument lists. This probe covers the one-shot API with small output. |
+| File locks | A second process ran util-linux `flock -n` against a marker locked by Python and then retried after close. | The external tool works without a custom binding. Test the Git child's lock lifetime in Stage 3. |
+| SQLite | Two C connections used WAL and `BEGIN IMMEDIATE`. The competing writer saw `SQLITE_BUSY`. Python checked rollback, commit and integrity independently. | Plan a small SQLite binding. This probe uses fixed SQL in a single native call. It does not expose a production connection API. |
+| Signals | Cinch probed its own PID. A C handler posted a semaphore on SIGINT, then Cinch returned 130. | Cinch can send signals. Receiving them here requires native support. |
+
+[The smoke model](../probes/model.cinch) assumes a child retains a lock
+when its parent dies. It checks three reachable states with the default
+4,096-state cap, no fairness assumptions and no liveness claim. This tests
+the checker and the cap policy. Actual process lifetime still needs crash
+tests. The seed takes `--deny-todo` on `check` and `build`, and
+`--model-fail-on-capped` on `model inspect`. These probes declare no axioms.
+The two project-specific foreign calls in the probe manifest are
+`probe_transactions` and `probe_interrupt`.

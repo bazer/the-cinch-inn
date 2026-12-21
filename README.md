@@ -16,7 +16,9 @@ first working demo and compatibility criteria.
 
 On x86-64 Linux, install Git, Make, Bash, curl, tar, gzip, sha256sum,
 a C toolchain, Clang 19 or newer, current stable Rust with Cargo, Node.js
-24 and Python 3.11 or newer. Set `CINCH_CLANG` if Clang has a versioned name.
+24 and Python 3.11 or newer. Tests also use util-linux `flock`,
+`printf` from coreutils, and the SQLite development library.
+Set `CINCH_CLANG` if Clang has a versioned name.
 The first build downloads and builds the pinned compiler under `.tools/`.
 Allow several minutes and a few GiB of free space.
 

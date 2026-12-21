@@ -58,7 +58,7 @@ release the room. A different task from the winner must return
 
 ### 1. Establish the toolchain and comparison harness
 
-- [ ] Pin a Cinch compiler revision and verify a clean Linux build in CI.
+- [x] Pin a Cinch compiler revision and verify a clean Linux build in CI.
   Exercise SQLite transactions, process arguments, file locks and signal
   handling in small probes. Record which operations need native bindings.
 - [x] Build `git-cinch` with help and version output. Install it under a
