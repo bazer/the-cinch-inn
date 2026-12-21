@@ -1,0 +1,174 @@
+# The Cinch Inn implementation plan
+
+Build the full Linux CLI of [The Git Inn 0.8.0][release] in [Cinch][cinch].
+Keep the command line familiar and measure what changes when we implement
+the same reservation protocol in a different language.
+
+**First milestone** — Two workers race for the last room. One gets it.
+If the winner loses the response, repeating the booking recovers the same
+room. Only the owner can return it. Demonstrate this in separate processes
+against a disposable local repository.
+
+## Compatibility contract
+
+- Install one executable, `git-cinch`, invoked as `git cinch`. Leave
+  `git-inn`, Git aliases and the `cinch` compiler untouched. Either client
+  must work with the other absent.
+- Pin the reference to [commit 831357f][baseline] (0.8.0, schema 5).
+  Capture `git inn --version --details` and `git inn help commands`.
+  Track each command, flag, output mode and failure in a compatibility
+  table. Record intentional differences such as executable names, build
+  identity, generated instructions and shell completions.
+- Preserve [automation behavior][automation], including `--pool`,
+  `REPO_POOL`, discovery, `--repo` and the session precedence
+  `--session` → `CODEX_THREAD_ID` → `GIT_INN_SESSION`. Match JSON fields,
+  error codes, stdout, stderr and process exit codes. Keep credentials
+  and remote URLs containing secrets out of public output.
+- **Use separate pools and independent clones throughout development.**
+  Clear inherited pool and session settings in tests. Require an explicit
+  disposable root in early builds and reject unfamiliar pools before
+  opening SQLite for writes. Even a status query can migrate old data.
+  Test cross-client access only in the dedicated compatibility stage.
+
+## First working demo
+
+These commands describe the target behavior once stages 1–3 are complete.
+The test harness supplies a fresh directory and a local bare remote with a
+commit on `main`.
+
+```sh
+git cinch --pool "$pool" pool create "$remote" 1 --sync none
+git cinch --pool "$pool" book "Fix login" --session alice --json
+git cinch --pool "$pool" book "Fix login" --session alice --json
+git cinch --pool "$pool" room --session alice --path
+git cinch --pool "$pool" resume --session alice --json
+git cinch --pool "$pool" leave --session alice --json
+```
+
+Check that both bookings return the same `reservation_id` and path.
+Verify that `room` leaves the heartbeat unchanged, `resume` refreshes it
+and `leave` reports `free`.
+
+Run the race separately with Alice and Bob starting at a barrier. Expect
+one `claimed` result and one `no_checkout` error (exit 3). The loser cannot
+release the room. A different task from the winner must return
+`session_conflict` and preserve the original booking.
+
+## Implementation stages
+
+### 1. Establish the toolchain and comparison harness
+
+- [ ] Pin a Cinch compiler revision and verify a clean Linux build in CI.
+  Exercise SQLite transactions, process arguments, file locks and signal
+  handling in small probes. Record which operations need native bindings.
+- [ ] Build `git-cinch` with help and version output. Install it under a
+  temporary prefix and test both commands on the same `PATH` in either order.
+- [ ] Run the reference against local bare remotes. Adapt the isolation
+  pattern from [the comparison harness][compare] to two 0.8.0-style CLIs.
+  Normalize paths, timestamps and generated IDs while preserving identity
+  relationships and event order. Deliberately change a result to verify
+  the harness detects the difference.
+
+### 2. Implement and verify the reservation model
+
+- [ ] Keep decisions in pure Cinch functions. Feed them snapshots and
+  return a decision, next state and history event. Keep Git, SQLite,
+  clocks and randomness in adapters.
+- [ ] Map the [24 reservation laws][laws] and the [session and Git
+  properties][architecture] to named Cinch proofs. Track each as proved,
+  model-checked, tested or open. Preserve the distinction in reports.
+- [ ] Reuse the transition functions in a finite [Cinch machine][machine].
+  Start with two sessions and one room. Explore lost replies, contention,
+  stale heartbeats, interrupted claims and returns, retries and late
+  completions. A late result must never alter a replacement reservation.
+- [ ] Verify mutual exclusion and one booking per session. State the
+  assumptions needed for progress, including a retry by the owner after
+  a crash. Remove an ownership check in a test variant and save the
+  counterexample as a regression test.
+
+### 3. Deliver the first booking lifecycle
+
+- [ ] Implement `pool create` for one room with `--sync none`, the schema 5
+  registry, private session bindings and room markers in test pools.
+  Check canonical paths, independent clones, ownership and permissions.
+- [ ] Implement `book`, `room`, `resume`, `leave` and `retry`. Serialize
+  competing calls from one session. Commit the pending operation, its
+  event and any new binding together. Release the pool writer while Git
+  runs under the room lock. Recheck lease identity in a second transaction.
+  Clear the binding only after a successful return.
+- [ ] Pass the demo and race. Kill the client on either side of each commit
+  and while a Git child still holds the lock. Preserve dirty files, local
+  branches and unpublished commits. Recover with the original session.
+
+### 4. Complete pool management and synchronization
+
+- [ ] Support multiple repositories and rooms, ordered selection, `pool`,
+  `pool register`, `pool expand to`, `pool set-sync` and `pool import`.
+  Test interrupted setup, repeated expansion and read-only previews.
+- [ ] Match [sync policies][pools] for `on-book`, `both` and `none`.
+  Verify the remote, upstream and base before mutations. Fast-forward
+  only to the inspected tip and recheck the result. Test offline returns,
+  changed remotes, diverged history, Git locks and fetch timeouts.
+- [ ] Show that a slow fetch in one room does not block another. Check
+  that an old heartbeat never transfers ownership and a policy change
+  cannot alter an in-flight operation.
+
+### 5. Complete the public CLI
+
+- [ ] Cover `status`, `history`, `doctor` and `instructions`, including
+  fast and watch modes where supported, filters, time zones, sandbox
+  diagnostics, terminal layout, JSON and redirected output.
+- [ ] Implement [maintenance][maintenance] and `maintenance remove`.
+  Require explicit approval and revalidate the reviewed room, full ref
+  and tip under lock. Refuse changed tips, active rooms and unsafe bases.
+- [ ] Run every row in the compatibility table against both clients.
+  Check generated instructions and completions use `git cinch` throughout.
+
+### 6. Qualify on-disk compatibility
+
+- [ ] Test copies of fixtures for schemas 1–5. Verify migrations preserve
+  reservations, history, remote bindings and policies. Reject unsupported
+  schemas without modifying them. Rehearse backup and restore.
+- [ ] Use disposable pools to check both directions of handoff, including
+  session binding, marker identity, lock contention, blocked operations
+  and recovery. Race both binaries for one room and interrupt each client
+  during Git work. Check database integrity and event order after each run.
+- [ ] Document which versions can exchange a pool and whether simultaneous
+  access is supported. Keep shared use unsupported until these tests pass
+  and the locking and migration behavior has been reviewed.
+
+### 7. Publish the comparison and first release
+
+- [ ] Compare the native binaries on the same Linux host with equivalent
+  fixtures. Report cold and incremental build times, peak memory, binary
+  size, and median and 95th percentile latency for booking, return and
+  status at 1, 6 and 24 rooms. Measure Git fetch time separately.
+- [ ] Publish the commands, tool versions, run counts and raw results.
+  Count implementation and proof lines separately. Compare proof coverage,
+  counterexamples, integration failures and time spent resolving them.
+  Report agent usage only where comparable records exist.
+- [ ] Ship installation and removal instructions, agent examples, recovery
+  and compatibility notes, release binaries and checksums. Verify a clean
+  install and uninstall leave the existing `git inn` working.
+
+## Evidence required for each stage
+
+Run the relevant checks in CI, review the diff and retain a regression
+case for each defect. Reject deferred proofs with `--deny-todo` and review
+declared axioms. Run `cinch model inspect` with `--model-fail-on-capped`.
+Record the state bounds, fairness assumptions and explored states.
+
+A completed finite search covers the modeled inputs. Use independent
+process tests for actual Git, SQLite, filesystem and crash behavior.
+Publish remaining differences before claiming compatibility.
+
+[release]: https://github.com/bazer/the-git-inn/releases/tag/v0.8.0
+[baseline]: https://github.com/bazer/the-git-inn/tree/831357f7cad778ad6e586af0617261400cd78b6c
+[automation]: https://github.com/bazer/the-git-inn/blob/v0.8.0/docs/automation.md
+[architecture]: https://github.com/bazer/the-git-inn/blob/v0.8.0/docs/architecture.md
+[laws]: https://github.com/bazer/the-git-inn/blob/v0.8.0/proofs/LAWS.bend
+[compare]: https://github.com/bazer/the-git-inn/blob/v0.8.0/tests/compare.sh
+[pools]: https://github.com/bazer/the-git-inn/blob/v0.8.0/docs/pools.md
+[maintenance]: https://github.com/bazer/the-git-inn/blob/v0.8.0/docs/maintenance.md
+[cinch]: https://github.com/iand675/cinch
+[machine]: https://github.com/iand675/cinch/blob/main/learn/23-state-machines-and-model-checking.md
