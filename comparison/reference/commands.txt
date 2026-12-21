@@ -1,0 +1,61 @@
+git inn [--pool PATH] COMMAND [OPTIONS]
+Use git inn help COMMAND or git inn COMMAND -h for examples.
+  book TASK
+    Book a clean room
+    --repo NAME --session NAME --json
+  room
+    Show your current room
+    --path --session NAME --json
+  resume
+    Resume work and refresh your booking
+    --session NAME --json
+  leave
+    Return your room
+    --session NAME --json
+  retry
+    Complete an interrupted booking or return
+    --session NAME --json
+  status [ROOM]
+    Show room availability and current bookings
+    --fast --stale-minutes N --repo NAME --details --table --json --watch --interval SECONDS --width COLUMNS --color MODE
+  history [ROOM]
+    Show recent activity
+    --owner ID --limit N --before SEQUENCE --include-heartbeats --repo NAME --details --table --json --watch --interval SECONDS --width COLUMNS --color MODE
+  doctor
+    Check pool health
+    --sandbox --session NAME --probe-remote --json
+  pool
+    View and configure the pool
+    --json
+  pool create SOURCE [N]
+    Create one room or N rooms in total
+    --name NAME --time-zone IANA_ID --repo NAME --base-branch BRANCH --remote NAME --sync POLICY --json
+  pool expand to N
+    Grow a repository to N rooms in total
+    --repo NAME --source SOURCE --json
+  pool register PATH
+    Register an existing independent clone
+    --name NAME --repo NAME --base-branch BRANCH --remote NAME --sync POLICY --json
+  pool set-sync POLICY
+    Set when the repository fetches
+    --repo NAME --dry-run --json
+  pool import FILE
+    Preview a Python Repo Pool v1 JSON file
+    --root DIR --legacy-stopped --repo NAME --base-branch BRANCH --remote NAME --sync POLICY --json
+  maintenance
+    Inspect rooms and merged branches
+    --repo NAME --json
+  maintenance remove [ROOM BRANCH]
+    Review merged local branches before removal
+    --dry-run --apply --json
+  instructions
+    Generate instructions for coding agents
+    --repo NAME
+  help [COMMAND]
+    Learn about a command
+  help commands
+    Show all commands and options
+  --version
+    Show the installed version
+    --details
+  maintenance remove ROOM REF TIP [ROOM REF TIP ...] (--dry-run | --apply)

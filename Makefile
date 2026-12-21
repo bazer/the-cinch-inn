@@ -20,7 +20,7 @@ install: bin/git-cinch
 	@test -n "$(PREFIX)" || { echo 'Set PREFIX to a temporary directory.' >&2; exit 2; }
 	install -Dm755 $< "$(PREFIX)/bin/git-cinch"
 
-test: bin/git-cinch .tools/reference/git-inn probes
+test: probes compare
 	python3 tests/cli.py
 
 clean:
@@ -38,3 +38,11 @@ probes: bin/probe
 	.tools/cinch check --deny-todo probes/model.cinch
 	.tools/cinch model inspect probes/model.cinch LockProbe --json --model-fail-on-capped
 	python3 tests/probes.py
+
+.PHONY: compare compare-lifecycle
+compare: bin/git-cinch .tools/reference/git-inn
+	python3 comparison/test_compare.py
+
+# This target should fail until Stage 3 implements pool access.
+compare-lifecycle: bin/git-cinch .tools/reference/git-inn
+	python3 comparison/compare.py ./bin/git-cinch

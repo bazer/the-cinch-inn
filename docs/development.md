@@ -51,3 +51,23 @@ tests. The seed takes `--deny-todo` on `check` and `build`, and
 `--model-fail-on-capped` on `model inspect`. These probes declare no axioms.
 The two project-specific foreign calls in the probe manifest are
 `probe_transactions` and `probe_interrupt`.
+
+## Test without installing host compilers
+
+With rootless Podman, pipe the committed source into a disposable Debian
+container. This keeps Git configuration, local pools and uncommitted changes
+outside the test environment. Debian testing packages change over time.
+The source and parser checksums are still enforced.
+
+```sh
+git archive HEAD | podman run --rm -i docker.io/library/debian:forky-20261123 sh -ec '
+  mkdir /project
+  cd /project
+  tar xf -
+  apt-get update
+  DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    ca-certificates curl git make gcc libc6-dev clang rustc cargo nodejs \
+    python3 libsqlite3-dev util-linux
+  make test
+'
+```

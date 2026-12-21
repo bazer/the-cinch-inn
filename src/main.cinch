@@ -15,6 +15,7 @@ usage = "The Cinch Inn\n\nUsage: git cinch COMMAND\n\n  help [commands]       Sh
 
 data Reply
   | Show: String -> Reply
+  | VersionUsage: Reply
   | Invalid: Reply
 
 dispatch: List String -> Reply
@@ -25,9 +26,10 @@ dispatch args = case args of
            else Invalid
   [cmd, opt] -> if cmd == "--version" && opt == "--details" then
                   Show (string-concat version "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a\nschema unsupported\n")
+                else if cmd == "--version" then VersionUsage
                 else if cmd == "help" && opt == "commands" then Show usage
                 else Invalid
-  _ -> Invalid
+  cmd : _ -> if cmd == "--version" then VersionUsage else Invalid
 
 write-reply: I64 -> String -> Int -> [IO] Int
 write-reply fd text status =
@@ -39,6 +41,7 @@ write-reply fd text status =
 respond: Reply -> [IO] Int
 respond reply = case reply of
   Show text -> write-reply 1 text 0
+  VersionUsage -> write-reply 2 "{\"error\":{\"code\":\"usage\",\"message\":\"Use git cinch --version [--details] on its own.\"}}\n" 2
   Invalid -> write-reply 2 "Use git cinch help for available commands.\n" 2
 
 main: [IO r] Int

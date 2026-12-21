@@ -42,3 +42,10 @@ PATH="$prefix/bin:$PATH" git cinch help
 Only `git-cinch` is installed. No aliases, shell startup files or other
 executables are changed. Tests fetch a private copy of Git Inn 0.8.0.
 See [development notes](docs/development.md) for build details.
+
+## Compare the clients
+
+Run `make compare` to check the shared CLI surface and exercise the booking
+comparison with two independent reference runs. The
+[compatibility table](docs/compatibility.md) lists the supported commands,
+known differences and tests reserved for later stages.
