@@ -6,21 +6,12 @@ import data/option
 import data/string
 import domain/reservation
 import domain/session
-import platform/linux
+import storage/catalog
 import platform/sqlite
 import relation/eq
 
-export Room (..), Reading (..), locate, marker-file, marker-matches, registered, read-booking
+export Reading (..), read-booking
 export write-booking, write-completion
-
-data Room = {
-  root: String,
-  id: String,
-  name: String,
-  path: String,
-  repo: String,
-  base: String,
-}
 
 data Reading = {
   slot: Slot,
@@ -29,42 +20,6 @@ data Reading = {
   started: String,
   updated: String,
 }
-
--- Check the preview metadata through an immutable connection before
--- allowing SQLite to create a WAL, recover a journal or acquire a writer.
-room-query: String
-room-query = string-concat-all [
-  "SELECT c.name,c.path,c.repository,r.base_branch FROM checkouts c ",
-  "JOIN repositories r ON r.name=c.repository JOIN settings p ON p.singleton=1 ",
-  "WHERE p.root=? AND p.id=? AND r.sync_mode='none' AND r.base_branch='main' ",
-  "AND c.name='repo-0' AND (SELECT count(*) FROM checkouts)=1"
-  ]
-
-locate: Db -> String -> String -> [IO] Option Room
-locate db root id = case scalar db "PRAGMA user_version" [] of
-  Some "5" -> case row db room-query [root, id] of
-    Some [name, path, repo, base] ->
-      if path == string-concat root "/repo-0" then
-        Some (Room { root = root, id = id, name = name, path = path, repo = repo, base = base })
-      else None
-    _ -> None
-  _ -> None
-
-registered: Db -> Room -> [IO] Bool
-registered db room = case locate db room.root room.id of
-  Some current -> current.name == room.name && current.path == room.path &&
-                  current.repo == room.repo && current.base == room.base
-  None -> False
-
-marker-file: Room -> String
-marker-file room = string-concat room.path "/.git/repo-pool-bend.db"
-
-marker-matches: Db -> Room -> [IO] Bool
-marker-matches gate room =
-  let sql = "SELECT pool_id,checkout,root FROM binding,location WHERE binding.singleton=1 AND location.singleton=1" in
-  case row gate sql [] of
-    Some [id, name, root] -> id == room.id && root == room.root && name == room.name
-    _ -> False
 
 decimal: Nat -> List Char -> Option Nat
 decimal acc digits = case digits of

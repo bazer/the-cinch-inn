@@ -9,7 +9,7 @@ import platform/linux
 import relation/eq
 
 export Sql (..), initialize
-export Db, same-file, with-db, exec-sql, change-one, row, scalar, begin-write, commit-write
+export Db, same-file, with-db, exec-sql, change-one, row, rows, scalar, begin-write, commit-write
 
 foreign import ccall "inn_open" raw-open: I64 -> I64 -> [IO] I64
 foreign import ccall "inn_prepare" raw-prepare: I64 -> I64 -> [IO] I64
@@ -167,3 +167,29 @@ foreign import ccall "inn_current" raw-current: I64 -> [IO] I64
 same-file: Db -> [IO] Bool
 same-file db = case db of
   Connection conn -> raw-current conn == 1
+
+-- Advance to DONE before returning any result. Partial query results must
+-- never turn a storage error into a smaller inventory.
+collect-rows: I64 -> I64 -> Nat -> List (List String) -> [IO] Option (List (List String))
+collect-rows stmt bound remaining acc = case checked-nat-from-i64 (raw-step stmt bound) of
+  None -> None
+  Some 0 -> Some (reverse acc)
+  Some count ->
+    if remaining > 0 then case columns stmt count [] of
+      None -> None
+      Some fields -> collect-rows stmt bound (nat-sub remaining 1) (fields : acc)
+    else None
+
+rows: Db -> String -> List String -> [IO] Option (List (List String))
+rows db sql args = case db of
+  Connection conn ->
+    let input = c-string sql in
+    case held input (raw-prepare conn (bytes-data input)) of
+      0 -> None
+      stmt -> do
+        bound <- bind-args stmt 0 args
+        -- More than the number of rowids in any single SQLite table.
+        result <- collect-rows stmt bound 18446744073709551616 []
+        case raw-finalize stmt of
+          0 -> result
+          _ -> None

@@ -6,11 +6,9 @@ import fcntl
 import json
 import os
 from pathlib import Path
-import shutil
 import signal
 import sqlite3
 import subprocess
-import tempfile
 from threading import Barrier
 import time
 import unittest
@@ -104,39 +102,6 @@ class RecoveryTest(PoolCase):
         self.assert_registry("claimed", CLAIM, booking["reservation_id"], winner)
         self.assertEqual(self.run_client("leave", session=winner)["status"], "free")
         self.assert_registry("free", CLAIM + RETURN, booking["reservation_id"], winner)
-
-    def kill_at_commit(self, args, index, *, before):
-        # LD_PRELOAD splits paths at spaces and colons. The pool fixture uses
-        # spaces and Unicode, so copy the test library to a private short path.
-        with tempfile.TemporaryDirectory(dir="/tmp") as directory:
-            hook = Path(directory) / "pause.so"
-            shutil.copyfile(CINCH.with_name("pause.so"), hook)
-            env = environment(self.root) | {
-                "LD_PRELOAD": str(hook), "CINCH_TEST_REGISTRY": str(self.registry),
-                "CINCH_TEST_COMMIT": str(index),
-            }
-            if before:
-                env["CINCH_TEST_BEFORE"] = "1"
-            words = [CINCH, "--pool", self.pool, *args, "--session", "alice", "--json"]
-            with subprocess.Popen(words, cwd=self.root, env=env, stdout=subprocess.PIPE,
-                                  stderr=subprocess.PIPE) as client:
-                try:
-                    deadline = time.monotonic() + 15
-                    while time.monotonic() < deadline:
-                        status = os.waitid(os.P_PID, client.pid,
-                                           os.WSTOPPED | os.WEXITED | os.WNOHANG | os.WNOWAIT)
-                        if status is not None:
-                            self.assertEqual((status.si_code, status.si_status),
-                                             (os.CLD_STOPPED, signal.SIGSTOP))
-                            break
-                        time.sleep(0.005)
-                    else:
-                        self.fail("Client did not reach the requested registry commit")
-                finally:
-                    client.kill()
-                    out, err = client.communicate(timeout=10)
-                self.assertEqual(client.returncode, -signal.SIGKILL)
-                self.assertFalse(out or err, "A response escaped before the interruption")
 
     def book_interrupted(self, index, before):
         self.kill_at_commit(["book", "Fix login"], index, before=before)

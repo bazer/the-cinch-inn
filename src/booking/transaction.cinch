@@ -14,8 +14,9 @@ import platform/linux
 import platform/sqlite
 import relation/eq
 import storage/booking
+import storage/catalog
 
-export Context (..), process-request
+export Context (..), process-request, try-candidate
 
 data Context = {
   db: Db,
@@ -196,7 +197,7 @@ run-job ctx job = case job of
 
 needs-check: Context -> Reading -> Bool
 needs-check ctx current = case current.state of
-  Free -> ctx.request.verb == "book"
+  Free -> False
   Held _ phase _ -> case phase of
     Pending Claim -> ctx.request.verb == "retry"
     Blocked Claim -> ctx.request.verb == "retry"
@@ -217,6 +218,9 @@ lookup-room ctx current = case current.slot of
 preflight: Context -> Reading -> [IO] (Int, String)
 preflight ctx current =
   if ctx.request.verb == "room" then lookup-room ctx current
+  else if ctx.request.verb == "book" then case current.slot of
+    Vacant -> stale-binding
+    _ -> run-job ctx (start ctx current (Ineligible Unavailable) "")
   else if ctx.request.verb == "resume" then
     run-job ctx (start ctx current (Ineligible Unavailable) (current-branch ctx.room.path))
   else if needs-check ctx current then
@@ -233,3 +237,18 @@ process-request ctx =
         if git-idle (marker-file ctx.room) then preflight ctx current
         else problem 3 "busy" "Cannot confirm Git has stopped. Inspect the previous operation before retrying."
       else preflight ctx current
+
+-- Nothing has been written when None is returned. Once we start a
+-- transaction or discover a binding, never fall through to a second room.
+try-candidate: Context -> [IO] Option (Int, String)
+try-candidate ctx =
+  if not (still-current ctx) then None
+  else case fresh ctx of
+    None -> Some failure
+    Some current -> case current.slot of
+      Vacant -> case current.state of
+        Held _ _ _ -> None
+        Free -> case ready-room (examine ctx.room.path) ctx.room.base of
+          Ineligible _ -> None
+          Eligible -> Some (run-job ctx (start ctx current Eligible ""))
+      _ -> Some stale-binding

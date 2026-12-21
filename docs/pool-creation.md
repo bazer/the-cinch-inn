@@ -1,4 +1,4 @@
-# Disposable pools in Stage 3A
+# Creating and expanding disposable pools
 
 After `make`, run this example from the repository root on Linux. It uses
 a new private workspace, a separate local bare source and a fresh pool.
@@ -16,27 +16,68 @@ Keep the preview away from working pools.
   git -C seed -c user.name=Demo -c user.email=demo@example.invalid \
       commit -q --allow-empty -m Initial
   git clone -q --bare --no-local seed server.git
-  git cinch --pool "$work/pool" pool create "$work/server.git" 1 --sync none
+  pool="$work/pool"
+  git cinch --pool "$pool" pool create "$work/server.git" 1 --sync none
+  git cinch --pool "$pool" pool expand to 3
+  git cinch --pool "$pool" pool create "$work/server.git" 2 --repo api --sync none
+  git cinch --pool "$pool" pool --json
+  git cinch --pool "$pool" book "Update API" --repo api --session alice
+  git cinch --pool "$pool" leave --session alice
 )
 ```
 
-The JSON result identifies the canonical root, repository `server`,
-base branch `main`, remote `origin` and checkout `repo-0`. See the [booking example](booking.md) to use the room. The example leaves the test workspace in place
-for inspection.
+The first command creates repository `server` with checkout `repo-0`,
+base branch `main` and remote `origin`. The next two commands add two
+more rooms to `server` and two to a separate repository called `api`.
+Both use the same test source. Each clone has independent objects and refs.
+The example leaves the temporary workspace in place for inspection.
+
+## Choosing a repository and a room
+
+`pool` lists the pool name, canonical root, time zone and repository
+settings. Repositories and their rooms appear in name order. With more
+than one repository, specify `--repo NAME` for expansion and new bookings.
+An existing booking takes precedence, so a replay still reaches the
+[original room](booking.md) after the pool grows.
+
+The first eligible room wins in lexical order. For example, `repo-10`
+precedes `repo-2`. A busy marker, a missing clone, a dirty working tree or
+an existing lease makes a candidate ineligible. A session with a pending
+operation must recover it before making a new booking.
+
+## Expanding a repository
+
+`pool create SOURCE [N] --sync none` and `pool expand to N` use a target
+total per repository from 1 through 1000. Creation defaults to one room.
+The count includes held and unavailable rooms. Repeating a target or
+specifying a smaller total leaves all rooms in place. Names are unique
+across the pool. Repeating creation must match the existing source and
+any explicit configuration.
+
+Expansion checks the effective remote of registered rooms against the
+saved source identity. Supply `--source PATH` if no room has the expected
+remote. A different source cannot change the binding. The report lists
+the paths added by this invocation and all registered paths. An unhealthy
+pool can produce a report on stdout and exit 4 even if new clones were
+created successfully. A failed publication reports partial progress on
+stderr. Keep any existing work and inspect the named path before retrying.
 
 ## Scope of the preview
 
 - Supply an explicit destination. Its parent must exist below `/tmp`.
   After resolving symlinks, every directory between `/tmp` and the
   destination must belong to the caller and disallow group and other
-  writes. Existing destinations, including symlinks, are refused. The
-  client checks ancestors for pool metadata and Git repositories.
-- Use a trusted local bare source under `/tmp` with a commit on `main`.
-  The repository name comes from the resolved source directory without
-  the final `.git`. It must start with an ASCII letter or digit and use
-  only ASCII letters, digits, periods, underscores and hyphens.
-- Only a count of 1 and explicit `--sync none` are supported. Output is
-  JSON with or without the trailing `--json`. A failed clone exits 4 and
+  writes. Use a new destination or a registry created by this preview.
+  The client checks ancestors for pool metadata and Git repositories.
+- Use a trusted local bare source under `/tmp` with a commit on `main`
+  or the branch passed to `--base-branch`. Avoid newlines, `?` and `#`
+  in source paths. The repository name defaults to the resolved source
+  directory without the final `.git`. Repository and remote names start
+  with an ASCII letter or digit and use only ASCII letters, digits,
+  periods, underscores and hyphens.
+- Creation accepts `--repo`, `--remote`, `--base-branch`, `--name` (pool
+  name) and `--time-zone` (system zoneinfo name). Pass `--sync none`.
+  Output is JSON with or without `--json`. A failed clone exits 4 and
   omits the source and Git diagnostics. A refused destination exits 2.
 - These limits keep development fixtures separate. Opening an existing
   pool with another client remains unsupported pending Stage 6.
@@ -63,9 +104,23 @@ The directory becomes visible at the requested destination in one
 `renameat2(RENAME_NOREPLACE)` after both databases close. Concurrent
 creators cannot overwrite the winner. Ordinary setup failures remove
 only the caller's staging directory. A killed process may leave a
-private sibling ending in `.cinch-<id>`. Interrupted setup and recovery
-are part of Stage 4. Atomic publication does not guarantee persistence
-through power loss.
+private sibling ending in `.cinch-<id>`. Repeating creation either starts
+a fresh private tree or continues from the first published room.
+
+[Additional clones](../src/pool/publish.cinch) are staged under the
+metadata directory. A writer on `rooms.db` serializes growth. The pool
+writer is free while Git runs. Before renaming each clone, the client
+commits a receipt in `pending_rooms`. It identifies the room, repository,
+device and inode numbers of the clone, Git directory and marker, plus
+a publication nonce and the observed commit. Retrying can find that
+clone on either side of the rename. The client checks the receipt and
+marker before running Git on the published path, then verifies the
+source, local state, base and commit. Registration and receipt removal
+commit together. Conflicting paths are preserved. Private staging trees
+left without a receipt are never automatically reused or removed.
+
+These checks cover process death on a local Linux filesystem. Atomic
+publication does not guarantee persistence through power loss.
 
 ## Trust boundary and tests
 
@@ -82,4 +137,8 @@ Run `make compare` for the [process tests](../comparison/test_create.py).
 They compare the public response and both database schemas with independent
 reference fixtures, check permissions, verify Git objects offline, race
 two creators, exercise session constraints on an in-memory copy, and
-check failure paths. Neither client opens a pool made by the other.
+check failure paths. Run `make test-pools` for [selection races](../comparison/test_selection.py)
+and [expansion tests](../comparison/test_expand.py), including simultaneous
+requests for the same target, process death at publication boundaries,
+changed clones, missing rooms and independent objects. Neither client
+opens a pool made by the other.

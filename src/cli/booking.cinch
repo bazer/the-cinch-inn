@@ -7,6 +7,7 @@ import domain/reservation
 import platform/git
 import relation/eq
 import storage/booking
+import storage/catalog
 
 export problem, usage-error, failure, unavailable, stale-binding, busy, unknown-pool
 export no-checkout, conflict, no-session, pending, blocked, not-ready, problem-name

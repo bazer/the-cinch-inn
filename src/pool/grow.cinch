@@ -1,0 +1,115 @@
+import cli/booking
+import cli/pool
+import cli/repository
+import data/bool
+import data/list
+import data/nat
+import data/option
+import data/result
+import data/string
+import platform/linux
+import platform/sqlite
+import pool/publish
+import pool/report
+import relation/eq
+import storage/catalog
+
+export extend-pool, expand-pool
+
+data Expansion = {
+  pool: Registry,
+  db: Db,
+  repo: Repository,
+  source: String,
+  wanted: Nat,
+}
+
+-- Counts are per repository. Room names and paths are unique pool-wide.
+-- Every skipped index consumes at least one of the registered names or paths.
+grow: Nat -> Expansion -> Nat -> Nat -> List String -> [IO] PoolReply
+grow fuel job count index added =
+  if count >= job.wanted then growth-report job.pool job.db job.repo (reverse added)
+  else if fuel > 0 then
+    let name = string-concat "repo-" (string-from-nat index) in
+    let path = string-concat-all [job.pool.root, "/", name] in
+    let sql = "SELECT EXISTS(SELECT 1 FROM checkouts WHERE name=? OR path=?)" in
+    case scalar job.db sql [name, path] of
+      Some "1" -> grow (nat-sub fuel 1) job count (nat-add index 1) added
+      Some "0" -> case add-room job.pool job.db job.repo name path job.source of
+        Err (code, message) -> partial-error path count (reverse added) code message
+        Ok created -> grow (nat-sub fuel 1) job (nat-add count 1) (nat-add index 1) (created : added)
+      _ -> broken
+  else diagnostic busy
+
+provision: Registry -> Db -> Repository -> String -> Nat -> Nat -> List String -> [IO] PoolReply
+provision pool db repo source wanted count added =
+  let job = Expansion { pool = pool, db = db, repo = repo, source = source, wanted = wanted } in
+  case rows db "SELECT name FROM checkouts" [] of
+    None -> broken
+    Some all-rooms -> grow (nat-add wanted (nat-mul 2 (list-length all-rooms))) job count 0 added
+
+mismatch: PoolReply
+mismatch = diagnostic (problem 2 "remote_mismatch" "Source does not match the repository binding.")
+
+find-source: Registry -> Db -> Repository -> List String -> [IO] Option String
+find-source pool db repo names = case names of
+  [] -> None
+  first : rest -> case locate db pool first of
+    None -> find-source pool db repo rest
+    Some room ->
+      if not (usable-marker room) then find-source pool db repo rest
+      else case verified-source room.path repo of
+        None -> find-source pool db repo rest
+        Some source -> Some source
+
+expand-existing: Options -> Registry -> Db -> Repository -> [IO] PoolReply
+expand-existing opts pool db repo = case room-names db repo.name of
+  None -> broken
+  Some names ->
+    let count = list-length names in
+    if count >= opts.total then growth-report pool db repo []
+    else if repo.identity == "" then diagnostic (problem 2 "source_unbound" "No registered remote identity. Use pool create for a new repository.")
+    else if opts.source == "" then case find-source pool db repo names of
+      None -> diagnostic (problem 2 "source_required" "No safe clone source found. Supply --source matching the registered remote.")
+      Some source -> provision pool db repo source opts.total count []
+    else case canonical opts.source of
+      None -> mismatch
+      Some source ->
+        if not (string-has-prefix "/tmp/" source && source-digest source == repo.identity) then mismatch
+        else provision pool db repo source opts.total count []
+
+expand-pool: Options -> Registry -> Db -> [IO] PoolReply
+expand-pool opts pool db = case choose-repo db opts.repo of
+  Err reply -> diagnostic reply
+  Ok name -> case repository db name of
+    None -> broken
+    Some repo -> expand-existing opts pool db repo
+
+extend-repo: Options -> Registry -> Db -> Repository -> List String -> [IO] PoolReply
+extend-repo opts pool db repo added =
+  let sql = "INSERT INTO repositories(name,base_branch,remote,remote_identity,sync_mode) VALUES(?,?,?,?,?)" in
+  let fields = [repo.name, repo.base, repo.remote, repo.identity, repo.policy] in
+  case repo-names db of
+    None -> broken
+    Some names ->
+      if not (elem repo.name names) then
+        if not (change-one db sql fields) then broken
+        else provision pool db repo opts.source opts.total 0 added
+      else case repository db repo.name of
+        None -> broken
+        Some saved ->
+          if not (saved.base == default-text opts.base saved.base &&
+                  saved.remote == default-text opts.remote saved.remote && saved.policy == opts.sync) then
+            diagnostic (problem 2 "repo_exists" "Different repository settings. Check git cinch pool and omit conflicting options.")
+          else if not (saved.identity == repo.identity) then mismatch
+          else case room-names db repo.name of
+            None -> broken
+            Some rooms -> provision pool db saved opts.source opts.total (list-length rooms) added
+
+extend-pool: Options -> Repository -> List String -> Registry -> Db -> [IO] PoolReply
+extend-pool opts repo added pool db = case row db "SELECT name,time_zone FROM settings" [] of
+  Some [label, zone] ->
+    if label == default-text opts.label label && zone == default-text opts.zone zone then
+      extend-repo opts pool db repo added
+    else diagnostic (usage-error "Pool already initialized with different settings.")
+  _ -> broken

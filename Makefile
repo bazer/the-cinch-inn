@@ -13,7 +13,7 @@ toolchain: .tools/cinch
 
 native := bin/linux.o bin/sqlite.o
 application := src/main.cinch src/create.cinch \
-	$(wildcard src/platform/*.cinch src/storage/*.cinch src/domain/*.cinch src/cli/*.cinch src/booking/*.cinch)
+	$(wildcard src/platform/*.cinch src/storage/*.cinch src/domain/*.cinch src/cli/*.cinch src/booking/*.cinch src/pool/*.cinch)
 
 bin/%.o: src/native/%.c Makefile
 	mkdir -p bin
@@ -29,12 +29,17 @@ install: bin/git-cinch
 	@test -n "$(PREFIX)" || { echo 'Set PREFIX to a temporary directory.' >&2; exit 2; }
 	install -Dm755 $< "$(PREFIX)/bin/git-cinch"
 
-test: verify probes compare test-recovery
+test: verify probes compare test-recovery test-pools
 	python3 tests/cli.py
 
 .PHONY: test-recovery
 test-recovery: bin/git-cinch bin/pause.so
 	python3 comparison/test_recovery.py
+
+.PHONY: test-pools
+test-pools: bin/git-cinch bin/pause.so .tools/reference/git-inn
+	python3 comparison/test_selection.py
+	python3 comparison/test_expand.py
 
 # This library is only loaded by the process-death tests.
 bin/pause.so: tests/pause.c Makefile

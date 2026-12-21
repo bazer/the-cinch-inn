@@ -1,5 +1,6 @@
 import create
 import cli/request
+import cli/pool
 import booking/service
 import data/bool
 import data/list
@@ -14,27 +15,20 @@ version: String
 version = "git-cinch 0.1.0-dev\n"
 
 usage: String
-usage = "The Cinch Inn\n\nUsage: git cinch COMMAND\n\n  help [commands]       Show available commands\n  --version [--details] Show build information\n\n  --pool PATH pool create SOURCE 1 --sync none [--json]\n  --pool PATH book TASK [--repo NAME] [--session NAME] [--json]\n  --pool PATH room [--session NAME] [--path | --json]\n  --pool PATH resume | leave | retry [--session NAME] [--json]\n\nPreview for disposable pools under /tmp only.\n"
+usage = "The Cinch Inn\n\nUsage: git cinch COMMAND\n\n  help [commands]       Show available commands\n  --version [--details] Show build information\n\n  --pool PATH pool [--json]\n  --pool PATH pool create SOURCE [N] --sync none [--repo NAME] [--json]\n  --pool PATH pool expand to N [--repo NAME] [--source SOURCE] [--json]\n  --pool PATH book TASK [--repo NAME] [--session NAME] [--json]\n  --pool PATH room [--session NAME] [--path | --json]\n  --pool PATH resume | leave | retry [--session NAME] [--json]\n\nPreview for disposable pools under /tmp only.\n"
 
 data Reply
   | Show: String -> Reply
   | BookingCommand: String -> String -> List String -> Reply
-  | CreatePool: String -> String -> Reply
+  | PoolCommand: String -> List String -> Reply
   | VersionUsage: Reply
   | Invalid: Reply
 
 pool-command: String -> String -> List String -> Reply
 pool-command root verb args =
   if is-booking verb then BookingCommand root verb args
-  else case args of
-    action : source : count : sync : mode : rest ->
-      if verb == "pool" && action == "create" && count == "1" && sync == "--sync" && mode == "none" then
-        case rest of
-          [] -> CreatePool root source
-          [opt] -> if opt == "--json" then CreatePool root source else Invalid
-          _ -> Invalid
-      else Invalid
-    _ -> Invalid
+  else if verb == "pool" then PoolCommand root args
+  else Invalid
 
 dispatch: List String -> Reply
 dispatch args = case args of
@@ -63,9 +57,8 @@ respond reply = case reply of
   BookingCommand root verb args -> case booking-command root verb args of
     (0, text) -> write-reply 1 text 0
     (code, text) -> write-reply 2 text code
-  CreatePool root remote -> case create-pool root remote of
-    (0, text) -> write-reply 1 text 0
-    (code, text) -> write-reply 2 text code
+  PoolCommand root args -> case manage-pool root args of
+    result -> write-reply (if result.output then 1 else 2) result.text result.status
   Show text -> write-reply 1 text 0
   VersionUsage -> write-reply 2 "{\"error\":{\"code\":\"usage\",\"message\":\"Use git cinch --version [--details] on its own.\"}}\n" 2
   Invalid -> write-reply 2 "Use git cinch help for available commands.\n" 2

@@ -11,15 +11,15 @@ The preview creates [disposable pools](pool-creation.md). Never point it at a li
 | Global selection | `--pool`, `REPO_POOL`, discovery, `--repo` | Invalid pool, ambiguous repository | Explicit pool only. Booking accepts `--repo`. Discovery open |
 | `help`, `help commands` | Text, `-h`, direct `--help` | Unknown topic | Shared help entries compared. Topic help open |
 | `--version` | Text, `--details` | Extra operand, invalid flag | Identity checked separately. Extra operand compared |
-| `pool create` | Source, count, name, zone, repo, branch, remote, sync, JSON | Interrupted setup, invalid source | Both clients, one room with `--sync none`. Schema and output checked |
+| `pool create` | Source, count, name, zone, repo, branch, remote, sync, JSON | Interrupted setup, invalid source | Multiple repositories with `--sync none`. Schema, output and interrupted creation checked |
 | `book` | Task, repo, session, JSON | No room, busy, conflict, failed claim | Both clients, repeat, conflict and no room. Concurrent same-session calls tested |
 | `room` | Session, path, JSON | Missing session, unsafe path, changed binding | Both clients, path and JSON. Marker and binding refusals tested |
 | `resume` | Session, JSON | Missing, changed or pending session | Both clients, heartbeat and branch |
 | `leave` | Session, JSON | Wrong session, dirty room, failed sync | Both clients, wrong session, dirty and clean returns |
 | `retry` | Session, JSON | Busy, pending claim, failed return | Both clients, blocked return. Also tested interrupted transactions and busy Git |
-| `pool` | JSON | Invalid pool | Open |
+| `pool` | JSON | Invalid pool | Ordered multi-repository inventory compared |
 | `pool register` | Path, name, repo, branch, remote, sync, JSON | Duplicate path, linked worktree | Open |
-| `pool expand to` | Count, repo, source, JSON | Interrupted growth, changed source | Open |
+| `pool expand to` | Count, repo, source, JSON | Interrupted growth, changed source | Local sources, idempotent expansion and process death tested |
 | `pool set-sync` | Policy, repo, dry run, JSON | Active rooms, stale configuration | Open |
 | `pool import` | File, root, legacy stopped, repo, branch, remote, sync, JSON | Unsafe import, bad schema | Open |
 | `status` | Room, fast, stale minutes, repo, details, table, JSON, watch, interval, width, color | Bad filter, interrupted watch | Open |
@@ -35,11 +35,12 @@ The reference uses exit 1 for general failures, 2 for usage or configuration,
 130 for interrupted terminal views. Redirected bookings and views default
 to JSON. The [booking tests](booking.md) exercise session precedence.
 Full terminal layouts remain open. The preview requires an explicit
-`--pool` and creates only new disposable pools. It rejects unsupported
+`--pool` and only manages its own disposable pools. It rejects unsupported
 commands with exit 2.
 
 ## Reproduce the comparison
 
+- `make test-pools` exercises [ordered selection and expansion](pool-creation.md).
 - `make compare` verifies the captures, compares pool creation and common commands, and
   runs the reference lifecycle twice in independent fixtures. It deliberately
   changes an ID, event order, error code and exit status to test the comparator.

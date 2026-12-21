@@ -148,7 +148,8 @@ class CreateTest(unittest.TestCase):
 
     def test_reject_unsupported_options_before_creation(self):
         base = ["--pool", str(self.pool), "pool", "create", str(self.source)]
-        for args in [base + ["2", "--sync", "none"], base + ["1", "--sync", "both"],
+        for args in [base + ["0", "--sync", "none"], base + ["1001", "--sync", "none"],
+                     base + ["1", "--sync", "both"],
                      base + ["1"], base[2:] + ["1", "--sync", "none"]]:
             result = invoke(self.root, CINCH, *args)
             self.assertEqual((result.returncode, result.stdout), (2, ""))
@@ -212,8 +213,14 @@ class CreateTest(unittest.TestCase):
         with ThreadPoolExecutor(2) as workers:
             futures = [workers.submit(contender) for _ in range(2)]
             first, second = sorted((f.result() for f in futures), key=lambda r: r.returncode)
-        self.success(first)
-        self.rejected(second)
+        created = self.success(first)["added"]
+        # A competitor that starts after publication sees an existing pool.
+        # It can return idempotently, but cannot create a second room.
+        if second.returncode:
+            self.rejected(second)
+        else:
+            created += self.success(second)["added"]
+        self.assertEqual(created, [str(self.room)])
         self.assertEqual(list(self.root.glob("pool*")), [self.pool])
         with database(self.registry) as db:
             [(pool_id,)] = db.execute("SELECT id FROM settings")

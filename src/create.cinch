@@ -1,8 +1,7 @@
+import cli/booking
+import cli/pool
 import data/bool
-import data/bytes
-import data/char
 import data/list
-import data/nat
 import data/option
 import data/path
 import data/result
@@ -10,98 +9,89 @@ import data/string
 import effect/process
 import platform/git
 import platform/linux
+import platform/sqlite
+import pool/grow
+import pool/publish
+import pool/report
 import relation/eq
+import storage/catalog
 import storage/schema
-import text/hex
-import cli/json
-import text/scan (string-split-on)
 
-export create-pool
+export manage-pool
 
-shell-path: String -> String
-shell-path s = string-concat-all ["'", string-join (string-split-on "'" s) "'\\''", "'"]
+unsafe-root: PoolReply
+unsafe-root = diagnostic (usage-error "Use a new or known preview pool under a private temporary directory in /tmp.")
 
-room-path: String -> String
-room-path root = string-concat root "/repo-0"
+setup-failed: PoolReply
+setup-failed = diagnostic (problem 1 "setup_failed" "Could not initialize pool storage.")
 
-created: Pool -> String
-created pool =
-  let room = quote (room-path pool.root) in
-  let next = string-concat-all ["git cinch --pool ", shell-path pool.root, " book TASK --repo ", pool.repository] in
-  string-concat-all [
-    "{\"repository\":", quote pool.repository, ",\"root\":", quote pool.root,
-    ",\"base_branch\":\"main\",\"sync_mode\":\"none\",\"remote\":\"origin\",\"total\":1,",
-    "\"added\":[", room, "],\"paths\":[", room, "],\"unavailable\":[],\"healthy\":true,",
-    "\"issues\":[],\"next\":", quote next, "}\n"
-  ]
+clone-failed: String -> PoolReply
+clone-failed root = partial-error (string-concat root "/repo-0") 0 [] "clone_failed"
+  "Clone failed. Check source, branch and access, then retry."
 
-data Failure
-  | UnsafeRoot: Failure
-  | BadName: Failure
-  | CloneFailed: String -> Failure
-  | SetupFailed: Failure
+-- Only room management uses this gate. Other sessions can still book
+-- registered rooms during a slow clone.
+serialized: (Registry -> Db -> [IO] PoolReply) -> Registry -> Db -> [IO] PoolReply
+serialized action pool db =
+  let path = string-concat pool.root "/.repo-pool-bend/rooms.db" in
+  with-db path False broken (\gate ->
+    if not (begin-write gate True) then diagnostic busy
+    else if not (matches-registry db pool) then unavailable-pool
+    else action pool db)
 
-failure: Failure -> (Int, String)
-failure reason = case reason of
-  UnsafeRoot -> (2, "{\"error\":{\"code\":\"usage\",\"message\":\"Use a new pool under a private temporary directory in /tmp.\"}}\n")
-  BadName -> (2, "{\"error\":{\"code\":\"usage\",\"message\":\"Invalid repository or checkout name.\"}}\n")
-  CloneFailed root -> (4, string-concat-all [
-    "{\"error\":{\"code\":\"clone_failed\",\"message\":\"Clone failed. Check source, branch and access, then retry.\",",
-    "\"details\":{\"path\":", quote (room-path root), ",\"total\":0,\"added\":[]}}}\n"
-  ])
-  SetupFailed -> (1, "{\"error\":{\"code\":\"setup_failed\",\"message\":\"Could not initialize pool storage.\"}}\n")
-
-name-char: Char -> Bool
-name-char c = is-ascii-alpha-numeric c || c == '.' || c == '_' || c == '-'
-
-valid-name: String -> Bool
-valid-name name = case unpack name of
-  first : rest -> is-ascii-alpha-numeric first && all name-char rest
-  [] -> False
-
-repository-name: String -> String
-repository-name source =
-  let name = path-basename (path-from-string source) in
-  if string-has-suffix ".git" name then string-slice name 0 (saturating-sub (string-length name) 4)
-  else name
-
--- The staging directory was created exclusively by this process. No
--- destination is removed, even if a concurrent creator wins publication.
-discard: String -> Failure -> [IO] (Int, String)
-discard staging reason =
+-- This process exclusively created the unpublished first pool. Only
+-- discard that private staging tree on an ordinary setup error.
+discard: String -> PoolReply -> [IO] PoolReply
+discard staging reply =
   let args = ["-rf", "--one-file-system", "--", staging] in
   case process-run (command (path-from-string "/usr/bin/rm") args) "" of
-    Ok (0, _) -> failure reason
-    _ -> failure SetupFailed
+    Ok (0, _) -> reply
+    _ -> setup-failed
 
-stage: String -> Pool -> String -> String -> [IO] (Int, String)
-stage staging pool source nonce =
-  let room = room-path staging in
-  if not (clone-room room source) then discard staging (CloneFailed pool.root)
-  else if not (create-marker room pool nonce) then discard staging SetupFailed
-  else if not (create-registry staging pool) then discard staging SetupFailed
-  else if not (publish staging pool.root) then discard staging UnsafeRoot
-  else (0, created pool)
+stage: String -> Registry -> Options -> Repository -> String -> [IO] PoolReply
+stage staging pool opts repo nonce =
+  let room = string-concat staging "/repo-0" in
+  let label = default-text opts.label (path-basename (path-from-string pool.root)) in
+  let zone = default-text opts.zone "UTC" in
+  if not (clone-room room opts.source repo.base repo.remote) then discard staging (clone-failed pool.root)
+  else if not (create-marker room pool "repo-0" nonce) then discard staging setup-failed
+  else if not (create-registry staging pool repo label zone) then discard staging setup-failed
+  else if not (publish staging pool.root) then discard staging unsafe-root
+  else with-registry pool.root setup-failed (serialized (extend-pool opts repo [string-concat pool.root "/repo-0"]))
 
-prepare: String -> String -> String -> [IO] (Int, String)
-prepare root source name = case random-id of
-  None -> failure SetupFailed
+prepare: String -> Options -> Repository -> [IO] PoolReply
+prepare root opts repo = case random-id of
+  None -> setup-failed
   Some id -> case random-id of
-    None -> failure SetupFailed
+    None -> setup-failed
     Some nonce ->
       let staging = string-concat-all [root, ".cinch-", id] in
-      let identity = hex-encode (sha256-bytes (string-to-bytes source)) in
-      let pool = Pool { root = root, id = id, repository = name, remoteIdentity = identity } in
-      if private-directory staging then stage staging pool source nonce
-      else failure SetupFailed
+      let pool = Registry { root = root, id = id } in
+      if private-directory staging then stage staging pool opts repo nonce
+      else setup-failed
 
-create-pool: String -> String -> [IO] (Int, String)
-create-pool target remote = case new-target target of
-  None -> failure UnsafeRoot
-  Some root -> case canonical remote of
-    None -> failure (CloneFailed root)
-    Some source ->
-      let name = repository-name source in
-      if not (string-has-prefix "/tmp/" source) then failure (CloneFailed root)
-      else if valid-name name then prepare root source name
-      else failure BadName
+create-pool: String -> Options -> [IO] PoolReply
+create-pool target opts = case canonical opts.source of
+  None -> clone-failed target
+  Some source ->
+    let name = default-text opts.repo (repository-name source) in
+    let normalized = Options { ..opts, source = source } in
+    let repo = Repository { name = name, base = default-text opts.base "main",
+                            remote = default-text opts.remote "origin", policy = opts.sync,
+                            identity = source-digest source } in
+    if not (string-has-prefix "/tmp/" source) || string-has-substring "\n" source ||
+       string-has-substring "\r" source || string-has-substring "#" source || string-has-substring "?" source then clone-failed target
+    else if not (valid-name name) then diagnostic (usage-error "Invalid repository or checkout name.")
+    else if not (valid-branch repo.base) then diagnostic (usage-error "Invalid branch name.")
+    else if not (valid-zone opts.zone) then diagnostic (problem 2 "invalid_time_zone" "Unknown time zone. Check system tzdata.")
+    else case new-target target of
+      Some root -> prepare root normalized repo
+      None -> with-registry target unsafe-root (serialized (extend-pool normalized repo []))
+
+manage-pool: String -> List String -> [IO] PoolReply
+manage-pool target args = case parse-pool args of
+  Err message -> diagnostic (usage-error message)
+  Ok opts ->
+    if opts.action == "create" then create-pool target opts
+    else if opts.action == "expand" then with-registry target unavailable-pool (serialized (expand-pool opts))
+    else with-registry target unavailable-pool inventory

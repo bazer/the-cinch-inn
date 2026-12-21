@@ -104,9 +104,11 @@ release the room. A different task from the winner must return
 
 ### 4. Complete pool management and synchronization
 
-- [ ] Support multiple repositories and rooms, ordered selection, `pool`,
-  `pool register`, `pool expand to`, `pool set-sync` and `pool import`.
-  Test interrupted setup, repeated expansion and read-only previews.
+- [x] Support [multiple repositories and rooms](docs/pool-creation.md),
+  ordered selection, `pool` and `pool expand to`. Test interrupted setup
+  and repeated expansion with `--sync none`.
+- [ ] Complete pool management with `pool register`, `pool set-sync` and
+  `pool import`. Test interrupted setup and read-only previews.
 - [ ] Match [sync policies][pools] for `on-book`, `both` and `none`.
   Verify the remote, upstream and base before mutations. Fast-forward
   only to the inspected tip and recheck the result. Test offline returns,
