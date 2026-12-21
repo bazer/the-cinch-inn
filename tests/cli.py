@@ -41,7 +41,7 @@ class CliTest(unittest.TestCase):
             "inn_open", "inn_prepare", "inn_bind", "inn_execute", "inn_expect", "inn_finalize", "inn_close",
             "inn_realpath", "inn_new_target", "inn_mkdir", "inn_write_new", "inn_publish",
             "inn_random", "inn_preview", "inn_database", "inn_independent", "inn_registration_path", "inn_session_file",
-            "inn_millis", "inn_exists", "inn_step", "inn_column", "inn_changes", "inn_current",
+            "inn_millis", "inn_exists", "inn_legacy_root", "inn_stdout_terminal", "inn_step", "inn_column", "inn_changes", "inn_current",
         })
 
     def test_coexistence(self):

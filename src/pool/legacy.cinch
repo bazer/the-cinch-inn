@@ -1,0 +1,193 @@
+import cli/booking
+import cli/pool
+import data/bool
+import data/list
+import data/option
+import data/path
+import data/result
+import data/string
+import effect/file (fs-lstat, file-stat-is-dir, file-stat-is-symlink)
+import effect/fs (fs-list)
+import platform/git
+import platform/linux
+import platform/sqlite
+import platform/tracking
+import pool/bind (foreign-marker)
+import pool/register (independent-clone)
+import relation/eq
+import storage/catalog
+import storage/legacy (import-failed)
+import storage/schema
+
+export Import (..), inspect-rooms, bind-import, changed-clone
+
+data Import = {
+  pool: Registry,
+  db: Db,
+  repo: Repository,
+  root: String,
+  digest: String,
+}
+
+invalid-name: PoolReply
+invalid-name = diagnostic (usage-error "Invalid repository or checkout name.")
+
+symlink: PoolReply
+symlink = diagnostic (usage-error "Symlinks are not allowed in an import.")
+
+changed-clone: PoolReply
+changed-clone = diagnostic (usage-error "Checkout changed during import.")
+
+bad-root: PoolReply
+bad-root = diagnostic (usage-error "Cannot list legacy checkout root.")
+
+child: String -> String -> String
+child root name = string-concat-all [root, "/", name]
+
+-- Only direct vMaster-* directories are discovered. Other names must
+-- appear in a lease or event. Never follow a link to a different clone.
+discover: Import -> List String -> [IO] Option PoolReply
+discover job names = case names of
+  [] -> None
+  name : rest ->
+    if not (string-has-prefix "vMaster-" name) then discover job rest
+    else case fs-lstat (path-from-string (child job.root name)) of
+      Err _ -> Some bad-root
+      Ok info ->
+        if file-stat-is-symlink info then Some symlink
+        else if not (file-stat-is-dir info) then discover job rest
+        else if not (valid-name name) then Some invalid-name
+        else if not (exec-sql job.db "INSERT OR IGNORE INTO candidates(name) VALUES(?)" [name]) then Some broken
+        else discover job rest
+
+checkout: Import -> String -> String -> Room
+checkout job name path =
+  Room { name = name, path = path, id = job.pool.id, root = job.pool.root, config = job.repo }
+
+fingerprint: String -> [IO] Option String
+fingerprint path =
+  run-clean ["/usr/bin/stat", "-c", "%d:%i", "--", path, string-concat path "/.git"]
+
+-- After a rollback, only the original import may reuse a marker it
+-- published. A previously registered checkout already has a binding.
+ours: Import -> Room -> Db -> [IO] Bool
+ours job room gate =
+  if job.pool.id == "" then False
+  else if not (marker-matches gate room) then False
+  else case scalar job.db "SELECT EXISTS(SELECT 1 FROM checkouts WHERE name=? AND path=?)" [room.name, room.path] of
+    Some "1" -> True
+    Some "0" -> case row gate "SELECT digest,repository,path,base,remote,policy,files FROM import_source" [] of
+      Some [digest, repo, path, base, remote, policy, files] ->
+        if not (digest == job.digest && repo == job.repo.name && path == room.path &&
+                base == job.repo.base && remote == job.repo.remote && policy == job.repo.policy) then False
+        else case fingerprint room.path of
+          Some current -> current == files
+          None -> False
+      _ -> False
+    _ -> False
+
+check-marker: Import -> Room -> [IO] Option PoolReply
+check-marker job room =
+  let file = marker-file room in
+  if exists (string-concat file "-wal") || exists (string-concat file "-journal") ||
+     exists (string-concat file "-shm") then Some foreign-marker
+  else if not (exists file) then None
+  else case fs-lstat (path-from-string file) of
+    Err _ -> Some foreign-marker
+    Ok info ->
+      if file-stat-is-symlink info then Some symlink
+      else if with-db file True False (ours job room) then None
+      else Some foreign-marker
+
+inspect-source: Import -> Room -> String -> [IO] Option PoolReply
+inspect-source job room files =
+  let sql = "UPDATE candidates SET path=?,present=1,files=?,identity=? WHERE name=?" in
+  let save = \identity ->
+        if change-one job.db sql [room.path, files, identity, room.name] then None else Some broken in
+  if job.repo.policy == "none" && job.repo.identity == "" then save ""
+  else case local-source room.path job.repo of
+    None -> Some (diagnostic (problem 2 "remote_missing" "Missing fetch remote."))
+    Some source -> save (source-digest source)
+
+inspect: Import -> Room -> [IO] Option PoolReply
+inspect job room =
+  if not (valid-name room.name) then Some invalid-name
+  else if room.path == room.root then Some changed-clone
+  else if not (exists room.path) then
+    if change-one job.db "UPDATE candidates SET path=?,present=0 WHERE name=?" [room.path, room.name] then None
+    else Some broken
+  else case fs-lstat (path-from-string room.path) of
+    Err _ -> Some changed-clone
+    Ok info ->
+      if file-stat-is-symlink info then Some symlink
+      else if not (independent-clone room.path room.root) then
+        Some (diagnostic (usage-error "Expected an independent checkout outside other pools."))
+      else case check-marker job room of
+        Some issue -> Some issue
+        None -> case fingerprint room.path of
+          None -> Some changed-clone
+          Some files -> inspect-source job room files
+
+inspect-list: Import -> List (List String) -> [IO] Option PoolReply
+inspect-list job names = case names of
+  [] -> None
+  [name] : rest -> case inspect job (checkout job name (child job.root name)) of
+    Some issue -> Some issue
+    None -> inspect-list job rest
+  _ -> Some broken
+
+inspect-rooms: Import -> [IO] Option PoolReply
+inspect-rooms job = case fs-list (path-from-string job.root) of
+  Err _ -> Some bad-root
+  Ok entries -> case discover job entries of
+    Some issue -> Some issue
+    None -> case rows job.db "SELECT name FROM candidates ORDER BY name" [] of
+      None -> Some broken
+      Some names -> inspect-list job names
+
+-- Stage each marker as a complete private SQLite file and publish it
+-- without replacing an existing marker. Interrupted imports can reuse it.
+mark: Import -> Room -> String -> [IO] Bool
+mark job room files =
+  let file = marker-file room in
+  if exists file then True
+  else case random-id of
+    None -> False
+    Some nonce ->
+      let stage = string-concat-all [file, ".cinch-", nonce] in
+      let extra = [
+            Statement (string-concat-all [
+              "CREATE TABLE import_source(digest TEXT NOT NULL,repository TEXT NOT NULL,path TEXT NOT NULL,",
+              "base TEXT NOT NULL,remote TEXT NOT NULL,policy TEXT NOT NULL,files TEXT NOT NULL)"]) [],
+            Statement "INSERT INTO import_source VALUES(?,?,?,?,?,?,?)"
+              [job.digest, job.repo.name, room.path, job.repo.base, job.repo.remote, job.repo.policy, files]] in
+      if not (marker-at stage job.pool room.name extra) then False
+      else publish stage file
+
+same-clone: Room -> String -> [IO] Bool
+same-clone room files =
+  if not (registration-path room.path room.root) then False
+  else case fingerprint room.path of
+    Some current -> current == files
+    None -> False
+
+-- No Git process runs under the registry writer. Keep the marker locks
+-- until the registry, events and digest have committed together.
+bind-import: Import -> List (List String) -> String -> [IO] PoolReply
+bind-import job entries summary = case entries of
+  [] ->
+    if not (same-file job.db) then changed-clone
+    else if commit-write job.db then report 0 summary else import-failed
+  [name, path, ""] : rest ->
+    if exists path then changed-clone else bind-import job rest summary
+  [name, path, files] : rest ->
+    let room = checkout job name path in
+    if not (same-clone room files) then changed-clone
+    else if not (mark job room files) then foreign-marker
+    else with-db (marker-file room) False foreign-marker (\gate ->
+      if not (begin-write gate False) then diagnostic (problem 3 "busy" "Checkout is in use.")
+      else if not (same-file gate) then changed-clone
+      else if not (marker-matches gate room) then foreign-marker
+      else if not (same-clone room files) then changed-clone
+      else bind-import job rest summary)
+  _ -> broken

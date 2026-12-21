@@ -47,6 +47,18 @@ static int trusted_parent(char *parent, const char *pool) {
     }
 }
 
+// Reject a final directory symlink even with trailing slashes.
+int64_t inn_legacy_root(const char *path, const char *pool) {
+    char input[PATH_MAX], resolved[PATH_MAX];
+    size_t n = strlen(path);
+    if (!n || n >= sizeof input) return 0;
+    strcpy(input, path);
+    while (n > 1 && input[n - 1] == '/') input[--n] = '\0';
+    struct stat st;
+    return !lstat(input, &st) && S_ISDIR(st.st_mode) && realpath(input, resolved)
+           && trusted_parent(resolved, pool);
+}
+
 int64_t inn_new_target(const char *path, char *out) {
     char input[PATH_MAX], parent[PATH_MAX];
     if (strlen(path) >= sizeof input) return -1;
@@ -145,6 +157,7 @@ int64_t inn_independent(const char *room) {
     n = snprintf(objects, sizeof objects, "%s/objects", git);
     return n > 0 && n < PATH_MAX && owned_directory(objects) &&
            absent(git, "commondir") && absent(git, "worktrees") &&
+           absent(git, "repo-pool.owner.json") &&
            absent(objects, "info/alternates");
 }
 
@@ -167,6 +180,10 @@ int64_t inn_session_file(const char *path) {
     if (fd < 0 && errno != EEXIST) return 0;
     if (fd >= 0 && close(fd)) return 0;
     return inn_database(path);
+}
+
+int64_t inn_stdout_terminal(void) {
+    return isatty(STDOUT_FILENO);
 }
 
 int64_t inn_millis(void) {

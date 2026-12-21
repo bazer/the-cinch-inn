@@ -1,0 +1,151 @@
+import cli/booking
+import cli/pool
+import data/bool
+import data/bytes
+import data/list
+import data/machine
+import data/option
+import data/path
+import data/result
+import data/string
+import effect/file
+import effect/fs (fs-read)
+import platform/linux
+import platform/sqlite
+import platform/tracking
+import pool/legacy
+import relation/eq
+import storage/catalog
+import storage/legacy
+import storage/schema
+
+export import-file, run-import, preview-new
+
+invalid-path: PoolReply
+invalid-path = diagnostic (usage-error "Expected a checkout directory and a JSON file.")
+
+invalid-file: PoolReply
+invalid-file = invalid-import "Empty or invalid import file."
+
+-- Hash and validate exactly the bytes read here. Never reopen the
+-- legacy document between previewing a fresh pool and applying it.
+import-file: Options -> [IO] Result PoolReply String
+import-file opts =
+  let path = path-from-string opts.source in
+  if not (valid-branch (default-text opts.base "main")) then Err (diagnostic (usage-error "Invalid branch name."))
+  else if not (valid-branch (default-text opts.remote "origin")) then Err (diagnostic (usage-error "Invalid branch name."))
+  else case canonical opts.source of
+    None -> Err invalid-path
+    Some file ->
+      if not (string-has-prefix "/tmp/" file) then Err invalid-path
+      else case fs-lstat path of
+        Err _ -> Err invalid-path
+        Ok info -> case file-stat-kind info of
+          StatFile -> case fs-read path of
+            Err _ -> Err invalid-path
+            Ok bytes ->
+              if 0 <= bytes-find-byte-from bytes 0 (bytes-len-i64 bytes) 0 then Err invalid-file
+              else case string-from-bytes bytes of
+                Some doc -> if doc == "" then Err invalid-file else Ok doc
+                None -> Err invalid-file
+          _ -> Err invalid-path
+
+different: PoolReply
+different = diagnostic (problem 2 "repo_exists" "Repository has different settings.")
+
+target: Options -> Db -> [IO] Result PoolReply Repository
+target opts db = case repo-names db of
+  None -> Err broken
+  Some names ->
+    if elem opts.repo names then case repository db opts.repo of
+      None -> Err broken
+      Some repo ->
+        if not (repo.base == default-text opts.base repo.base && repo.remote == default-text opts.remote repo.remote) then Err different
+        else if not (public-mode repo.policy == public-mode (default-text opts.sync repo.policy)) then Err different
+        else Ok repo
+    else Ok (Repository { name = opts.repo, base = default-text opts.base "main",
+                          remote = default-text opts.remote "origin", policy = default-text opts.sync "on-claim", identity = "" })
+
+conflict: PoolReply
+conflict = diagnostic (problem 2 "import_conflict" "Conflicting checkout name or path.")
+
+validate: Import -> [IO] Option PoolReply
+validate job =
+  let sql = string-concat-all [
+        "SELECT EXISTS(SELECT 1 FROM checkouts WHERE repository=?1 AND (name IN ",
+        "(SELECT checkout FROM events) OR name IN (SELECT checkout FROM leases))),",
+        "EXISTS(SELECT 1 FROM checkouts x JOIN candidates c ON x.name=c.name OR x.path=c.path ",
+        "WHERE x.name<>c.name OR x.path<>c.path OR x.repository<>?1),",
+        "EXISTS(SELECT 1 FROM pending_rooms p WHERE p.repository=?1 OR p.name IN (SELECT name FROM candidates) ",
+        "OR p.head IN (SELECT path FROM candidates)),",
+        "(SELECT count(*) FROM (SELECT identity FROM candidates WHERE identity<>'' UNION ",
+        "SELECT remote_identity FROM repositories WHERE name=?1 AND remote_identity<>''))>1,",
+        "EXISTS(SELECT 1 FROM leases JOIN old_leases USING(token))"] in
+  case row job.db sql [job.repo.name] of
+    Some ["1", _, _, _, _] -> Some (diagnostic (problem 2 "import_not_empty" "Destination already has history or leases."))
+    Some ["0", "1", _, _, _] -> Some conflict
+    Some ["0", "0", "1", _, _] -> Some (diagnostic busy)
+    Some ["0", "0", "0", "1", _] -> Some (diagnostic (problem 2 "remote_mismatch" "Conflicting fetch remotes."))
+    Some ["0", "0", "0", "0", "1"] -> Some (invalid-import "Reservation token already in use.")
+    Some ["0", "0", "0", "0", "0"] -> None
+    _ -> Some broken
+
+ensure-repo: Import -> [IO] Bool
+ensure-repo job =
+  let repo = job.repo in
+  let sql = string-concat-all [
+        "INSERT INTO repositories(name,base_branch,remote,remote_identity,sync_mode) ",
+        "VALUES(?,?,?,coalesce((SELECT identity FROM candidates WHERE present=1 LIMIT 1),''),?) ",
+        "ON CONFLICT(name) DO UPDATE SET remote_identity=excluded.remote_identity ",
+        "WHERE repositories.remote_identity='' AND excluded.remote_identity<>''"] in
+  if not (exec-sql job.db sql [repo.name, repo.base, repo.remote, repo.policy]) then False
+  else case repository job.db repo.name of
+    None -> False
+    Some saved -> case scalar job.db "SELECT coalesce((SELECT identity FROM candidates WHERE present=1 LIMIT 1),?)" [repo.identity] of
+      None -> False
+      Some identity -> saved == Repository { ..repo, identity = identity }
+
+-- BEGIN is deferred while reading clones. SQLite only promotes this
+-- snapshot if no writer has committed since validation began.
+apply-import: Import -> String -> [IO] PoolReply
+apply-import job summary =
+  if not (same-file job.db) then changed-clone
+  else if not (ensure-repo job) then import-failed
+  else if not (save-import job.db job.repo.name job.root job.digest) then import-failed
+  else case rows job.db "SELECT name,path,coalesce(files,'') FROM candidates ORDER BY name" [] of
+    None -> broken
+    Some entries -> bind-import job entries summary
+
+plan-import: Import -> Bool -> Bool -> [IO] PoolReply
+plan-import job dry terminal = case previous-import job.db job.repo.name job.root job.digest dry terminal of
+  Some result -> result
+  None -> case inspect-rooms job of
+    Some issue -> issue
+    None -> case validate job of
+      Some issue -> issue
+      None -> case import-summary job.db job.digest dry of
+        None -> broken
+        Some summary -> case render-import job.db summary terminal of
+          None -> broken
+          Some output -> if dry then report 0 output else apply-import job output
+
+run-import: Options -> String -> Bool -> Registry -> Db -> [IO] PoolReply
+run-import opts doc dry pool db =
+  if not (legacy-root opts.legacyRoot pool.root) then invalid-path
+  else case canonical opts.legacyRoot of
+    None -> invalid-path
+    Some root -> case parse-legacy db doc (not opts.dry) of
+      Some issue -> issue
+      None ->
+        if not (exec-sql db "BEGIN" []) then diagnostic busy
+        else if not (matches-registry db pool) then unavailable-pool
+        else case target opts db of
+          Err issue -> issue
+          Ok repo -> plan-import (Import { pool = pool, db = db, repo = repo, root = root, digest = source-digest doc })
+            dry (not opts.json && stdout-terminal)
+
+preview-new: Options -> String -> String -> [IO] PoolReply
+preview-new opts doc root =
+  let pool = Registry { root = root, id = "" } in
+  with-memory broken (\db ->
+    if memory-registry db pool then run-import opts doc True pool db else broken)

@@ -1,0 +1,180 @@
+import cli/booking
+import cli/pool
+import data/bool
+import data/list
+import data/option
+import data/string
+import platform/linux
+import platform/sqlite
+import relation/eq
+
+export import-failed, render-import, parse-legacy, invalid-import, previous-import, import-summary, save-import
+
+import-failed: PoolReply
+import-failed = diagnostic (problem 1 "sqlite_error" "SQLite failed. Inspect status before retrying.")
+
+invalid-import: String -> PoolReply
+invalid-import message = diagnostic (problem 2 "invalid_import" message)
+
+-- The only SQL fragments supplied to these helpers are column names
+-- below. Bind the input bytes as a value, including any private fields.
+missing: String -> String
+missing key = string-concat-all [
+  "(json_type(j,'$.", key, "') IS NOT 'text' OR trim(j->>'$.", key, "',char(9,10,11,12,13,32))='')"]
+
+timestamp: String -> String
+timestamp key =
+  let value = string-concat-all ["(j->>'$.", key, "')"] in
+  string-concat-all [
+    "CASE WHEN json_type(j,'$.", key, "')='text' AND ", value, " GLOB '????-??-??[T ]??:??:??*' ",
+    "AND date(substr(", value, ",1,10),'+0 days')=substr(", value, ",1,10) ",
+    "THEN CAST(strftime('%s',", value, ")*1000+substr(strftime('%f',", value, "),4) AS INTEGER) END"]
+
+records: List Sql
+records = [
+  Statement (string-concat-all [
+    "CREATE TEMP TABLE old_leases AS SELECT name,j,j->>'$.token' token,j->>'$.state' state,",
+    "coalesce(j->>'$.operation','') op,", timestamp "claimed_at", " started,", timestamp "updated_at",
+    " updated,", timestamp "pulled_at", " pulled FROM (SELECT key name,value j FROM legacy,json_each(doc,'$.leases'))"]) [],
+  Statement (string-concat-all [
+    "CREATE TEMP TABLE old_events AS SELECT pos,j,j->>'$.repo' name,j->>'$.id' id,j->>'$.reservation_id' token,",
+    timestamp "at", " stamp FROM (SELECT key pos,value j FROM legacy,json_each(doc,'$.history'))"]) [],
+  Statement "CREATE TEMP TABLE candidates(name TEXT PRIMARY KEY NOT NULL,path TEXT UNIQUE,identity TEXT,present INTEGER,files TEXT)" [],
+  Statement "INSERT INTO candidates(name) SELECT name FROM old_leases UNION SELECT name FROM old_events WHERE name IS NOT NULL" []
+  ]
+
+valid-leases: String
+valid-leases = string-concat-all [
+  "NOT EXISTS(SELECT 1 FROM old_leases WHERE ", missing "owner", " OR ", missing "token",
+  " OR length(CAST(token AS BLOB))>131063 OR ", missing "task", " OR started IS NULL OR started<0 ",
+  "OR updated IS NULL OR updated<0 OR (coalesce(j->>'$.pulled_at','')<>'' AND pulled IS NULL) ",
+  "OR state IS NULL OR NOT ((state='claiming' AND op='claim') OR (state='releasing' AND op='release') ",
+  "OR (state='claimed' AND op='') OR (state='blocked' AND op IN ('claim','release')))) ",
+  "AND NOT EXISTS(SELECT 1 FROM old_leases GROUP BY token HAVING count(*)>1)"]
+
+valid-events: String
+valid-events = string-concat-all [
+  "NOT EXISTS(SELECT 1 FROM old_events WHERE ", missing "repo", " OR ", missing "owner", " OR ", missing "task",
+  " OR ", missing "reservation_id", " OR ", missing "event", " OR ", missing "id", " OR stamp IS NULL OR stamp<0) ",
+  "AND NOT EXISTS(SELECT 1 FROM old_events GROUP BY id HAVING count(*)>1)"]
+
+checked: Db -> String -> [IO] Bool
+checked db condition = execute-sql db (Expect (string-concat "SELECT 1 WHERE " condition) "1")
+
+validate-doc: Db -> [IO] Option PoolReply
+validate-doc db =
+  if not (checked db "(SELECT json_valid(doc) FROM legacy)") then Some (invalid-import "Expected JSON.")
+  else if not (checked db (string-concat-all [
+    "(SELECT json_type(doc)='object' AND json_type(doc,'$.version')='integer' AND doc->>'$.version'=1 ",
+    "AND json_type(doc,'$.leases')='object' AND coalesce(json_type(doc,'$.history'),'array')='array' FROM legacy)"])) then
+    Some (invalid-import "Expected version 1 with a leases object and optional history array.")
+  else if not (checked db (string-concat-all [
+    "NOT EXISTS(SELECT 1 FROM legacy,json_tree(doc) GROUP BY parent,key HAVING count(*)>1) ",
+    "AND NOT EXISTS(SELECT 1 FROM legacy WHERE instr(replace(doc,char(92,92),''),char(92)||'u0000'))"])) then
+    Some (invalid-import "Duplicate keys or embedded NUL.")
+  else if not (checked db (string-concat-all [
+    "NOT EXISTS(SELECT 1 FROM legacy,json_each(doc,'$.leases') WHERE type<>'object') ",
+    "AND NOT EXISTS(SELECT 1 FROM legacy,json_each(doc,'$.history') WHERE type<>'object')"])) then
+    Some (invalid-import "Expected records.")
+  else None
+
+-- TEMP tables stay in this connection's memory. A preview keeps main
+-- read-only at the SQLite open and filesystem layers, including WAL mode.
+parse-legacy: Db -> String -> Bool -> [IO] Option PoolReply
+parse-legacy db doc stopped =
+  if not (run-statements db [
+    Statement "PRAGMA temp_store=MEMORY" [],
+    Statement "PRAGMA query_only=OFF" [],
+    Statement "CREATE TEMP TABLE legacy(doc TEXT NOT NULL)" [],
+    Statement "INSERT INTO legacy VALUES(?)" [doc]]) then Some broken
+  else case validate-doc db of
+    Some issue -> Some issue
+    None ->
+      if not (run-statements db records) then Some broken
+      else if not (checked db valid-leases) then Some (invalid-import "Invalid lease, time, operation or duplicate token.")
+      else if not (checked db valid-events) then Some (invalid-import "Invalid history record or duplicate event id.")
+      else if not (checked db "NOT EXISTS(SELECT 1 FROM candidates WHERE name='' OR instr(name,char(10)))") then
+        Some (invalid-import "Invalid checkout name.")
+      else if stopped && not (checked db "NOT EXISTS(SELECT 1 FROM old_leases)") then
+        Some (diagnostic (problem 2 "legacy_reservations" "Finish all Python reservations before importing. Run without --legacy-stopped to preview."))
+      else None
+
+flag: Bool -> String
+flag dry = if dry then "true" else "false"
+
+-- Only render the public JSON projection. Room names and reservation
+-- states have already passed the allowlists, including in terminal mode.
+render-import: Db -> String -> Bool -> [IO] Option String
+render-import db summary terminal =
+  if not terminal then Some summary
+  else scalar db (string-concat-all [
+    "WITH report(j) AS (VALUES(?)) SELECT CASE WHEN j->>'already_imported' THEN ",
+    "'Already imported. No changes.'||char(10)||'Rooms: '||(j->>'checkouts') ",
+    "ELSE CASE WHEN j->>'dry_run' THEN 'Import preview. No changes.' ELSE 'Import complete.' END ",
+    "||char(10)||'Rooms: '||coalesce((SELECT group_concat(value, ', ') FROM json_each(j,'$.rooms')), 'none') ",
+    "||char(10)||'Missing clones: '||coalesce((SELECT group_concat(value, ', ') FROM json_each(j,'$.missing')), 'none') ",
+    "||char(10)||'Active reservations: '||coalesce((SELECT group_concat((value->>'room')||' ('||(value->>'state')||')', ', ') ",
+    "FROM json_each(j,'$.reservations')), 'none') END ",
+    "||char(10)||'History events: '||(j->>'events')||char(10)||CASE ",
+    "WHEN j->>'already_imported' OR NOT (j->>'dry_run') THEN 'Check doctor, status and history before booking.' ",
+    "WHEN j->>'leases' THEN 'Finish all reservations with the Python client, then preview again.' ",
+    "ELSE 'Stop all Python writers, back up the final file and preview it again.'||char(10)",
+    "||'Repeat with --legacy-stopped to import.' END FROM report"]) [summary]
+
+previous-import: Db -> String -> String -> String -> Bool -> Bool -> [IO] Option PoolReply
+previous-import db repo root digest dry terminal =
+  let sql = string-concat-all [
+        "SELECT CASE WHEN repository=? AND root=? THEN json_object('sha256',sha256,'checkouts',checkouts,",
+        "'leases',leases,'events',events,'already_imported',json('true'),'dry_run',json(?)) ",
+        "ELSE 'conflict' END FROM imports WHERE sha256=?"] in
+  case rows db sql [repo, root, flag dry, digest] of
+    Some [] -> None
+    Some [["conflict"]] -> Some (diagnostic (problem 2 "import_exists" "This source was imported elsewhere."))
+    Some [[text]] -> case render-import db text terminal of
+      Some output -> Some (report 0 output)
+      None -> Some broken
+    _ -> Some broken
+
+import-summary: Db -> String -> Bool -> [IO] Option String
+import-summary db digest dry =
+  let sql = string-concat-all [
+        "SELECT json_object('sha256',?,'checkouts',(SELECT count(*) FROM candidates),",
+        "'rooms',json((SELECT json_group_array(name) FROM (SELECT name FROM candidates ORDER BY name))),",
+        "'missing',json((SELECT json_group_array(name) FROM (SELECT name FROM candidates WHERE present=0 ORDER BY name))),",
+        "'reservations',json((SELECT json_group_array(json_object('room',name,'state',state)) ",
+        "FROM (SELECT name,state FROM old_leases ORDER BY name))),",
+        "'leases',(SELECT count(*) FROM old_leases),'events',(SELECT count(*) FROM old_events),",
+        "'already_imported',json('false'),'dry_run',json(?))"] in
+  scalar db sql [digest, flag dry]
+
+-- The original public ID can be a private credential. Generate one new
+-- ID per (checkout, old ID) pair and keep original records private.
+save-import: Db -> String -> String -> String -> [IO] Bool
+save-import db repo root digest = case millis of
+  None -> False
+  Some now ->
+    let sql = string-concat-all [
+          "INSERT INTO imports SELECT ?,?,?,?,(SELECT count(*) FROM candidates),0,",
+          "(SELECT count(*) FROM old_events),json_remove(doc,'$.leases','$.history') FROM legacy"] in
+    if not (run-statements db [
+      Statement "INSERT INTO checkouts SELECT name,?,path FROM candidates WHERE true ON CONFLICT(name) DO NOTHING" [repo],
+      Expect (string-concat-all [
+        "SELECT NOT EXISTS(SELECT 1 FROM candidates c LEFT JOIN checkouts x USING(name) ",
+        "WHERE x.path IS NOT c.path)"]) "1",
+      Statement (string-concat-all [
+        "CREATE TEMP TABLE public_ids AS SELECT name,token,lower(hex(randomblob(16))) id ",
+        "FROM (SELECT DISTINCT name,token FROM old_events)"]) [],
+      Statement "CREATE UNIQUE INDEX temp.by_token ON public_ids(name,token)" [],
+      Statement (string-concat-all [
+        "INSERT INTO events(at,kind,checkout,reservation_id,owner,task,operation,source_id,source_json) ",
+        "SELECT stamp,j->>'$.event',name,p.id,j->>'$.owner',j->>'$.task',coalesce(j->>'$.operation',''),e.id,j ",
+        "FROM old_events e JOIN public_ids p USING(name,token) ORDER BY pos"]) [],
+      Expect "SELECT changes()=(SELECT count(*) FROM old_events)" "1"]) then False
+    else if not (change-one db sql [digest, repo, root, string-from-nat now]) then False
+    else case scalar db (string-concat-all [
+      "SELECT count(*) FROM imports WHERE sha256=?1 AND repository=?2 AND root=?3 ",
+      "AND checkouts=(SELECT count(*) FROM candidates) AND leases=0 AND events=(SELECT count(*) FROM old_events) ",
+      "AND NOT EXISTS(SELECT 1 FROM candidates c JOIN checkouts x USING(name) WHERE x.repository<>?2)"])
+      [digest, repo, root] of
+      Some "1" -> True
+      _ -> False

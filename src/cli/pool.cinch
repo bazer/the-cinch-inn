@@ -31,6 +31,7 @@ broken = diagnostic failure
 data Options = {
   action: String,
   source: String,
+  legacyRoot: String,
   total: Nat,
   repo: String,
   base: String,
@@ -43,8 +44,8 @@ data Options = {
 }
 
 initial: String -> Options
-initial action = Options { action = action, source = "", total = 0, repo = "", base = "",
-  remote = "", label = "", zone = "", sync = "", dry = False, json = False }
+initial action = Options { action = action, source = "", legacyRoot = "", total = 0, repo = "", base = "",
+  remote = "", label = "", zone = "", sync = "", dry = action == "import", json = False }
 
 default-text: String -> String -> String
 default-text value fallback = if value == "" then fallback else value
@@ -94,9 +95,14 @@ option opts flag arg =
     if flag == "--source" && opts.source == "" then Some (Options { ..opts, source = arg }) else None
   else if flag == "--base-branch" && opts.base == "" && not (string-has-prefix "-" arg) then Some (Options { ..opts, base = arg })
   else if flag == "--remote" && opts.remote == "" && valid-name arg then Some (Options { ..opts, remote = arg })
-  else if flag == "--name" && opts.label == "" then Some (Options { ..opts, label = arg })
+  else if flag == "--root" && opts.action == "import" && opts.legacyRoot == "" then Some (Options { ..opts, legacyRoot = arg })
+  else if flag == "--name" && opts.label == "" && not (opts.action == "import") then Some (Options { ..opts, label = arg })
   else if flag == "--time-zone" && opts.zone == "" && opts.action == "create" then Some (Options { ..opts, zone = arg })
-  else if flag == "--sync" && opts.sync == "" && arg == "none" then Some (Options { ..opts, sync = arg })
+  else if flag == "--sync" && opts.sync == "" then
+    if arg == "none" then Some (Options { ..opts, sync = arg })
+    else if opts.action == "import" && (arg == "both" || arg == "on-book") then
+      Some (Options { ..opts, sync = if arg == "on-book" then "on-claim" else arg })
+    else None
   else None
 
 invalid: Result String Options
@@ -110,12 +116,20 @@ options opts args = case args of
   [] ->
     if opts.action == "set-sync" then
       if opts.sync == "" then invalid-policy else Ok opts
+    else if opts.action == "import" then
+      if opts.source == "" || opts.legacyRoot == "" || opts.repo == "" then Err "Use pool import FILE --root DIR --repo NAME."
+      else Ok opts
     else if opts.action == "create" && not (opts.sync == "none") then Err "Use --sync none in this preview."
     else if opts.total == 0 then
       if opts.action == "expand" then invalid else Ok (Options { ..opts, total = 1 })
     else Ok opts
+  "--legacy-stopped" : rest ->
+    if not (opts.action == "import") then invalid
+    else if not opts.dry then Err "Duplicate option."
+    else options (Options { ..opts, dry = False }) rest
   "--dry-run" : rest ->
-    if opts.dry then Err "Duplicate option."
+    if opts.action == "import" then Err "Unsupported option. Run git cinch help pool import."
+    else if opts.dry then Err "Duplicate option."
     else if opts.action == "set-sync" then options (Options { ..opts, dry = True }) rest
     else invalid
   "--json" : rest -> if opts.json then Err "Duplicate option." else options (Options { ..opts, json = True }) rest
@@ -125,6 +139,7 @@ options opts args = case args of
       value : more -> case option opts word value of
         None ->
           if word == "--repo" && not (opts.repo == "") then Err "Duplicate option."
+          else if word == "--sync" && opts.action == "import" then Err "Choose --sync on-book, both or none."
           else if opts.action == "set-sync" then Err "Unsupported option. Run git cinch help pool set-sync."
           else invalid
         Some changed -> options changed more
@@ -132,6 +147,8 @@ options opts args = case args of
       if opts.sync == "" && (word == "on-book" || word == "none" || word == "both") then
         options (Options { ..opts, sync = if word == "on-book" then "on-claim" else word }) rest
       else invalid-policy
+    else if opts.action == "import" then
+      if opts.source == "" then options (Options { ..opts, source = word }) rest else invalid
     else if opts.total == 0 && not (opts.action == "register") then case total 0 (unpack word) of
       None -> Err "Choose a total of 1 to 1000 rooms."
       Some n -> options (Options { ..opts, total = n }) rest
@@ -143,6 +160,7 @@ parse-pool args = case args of
   ["--json"] -> Ok (initial "show")
   "expand" : "to" : rest -> options (initial "expand") rest
   "set-sync" : rest -> options (initial "set-sync") rest
+  "import" : rest -> options (initial "import") rest
   "register" : source : rest -> options (Options { ..(initial "register"), source = source }) rest
   "create" : source : rest -> options (Options { ..(initial "create"), source = source }) rest
   _ -> invalid
