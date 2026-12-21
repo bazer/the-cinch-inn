@@ -73,4 +73,5 @@ manifest listed only standard library primitives as declared assumptions.
 See the [Stage 2B evidence](proofs.md) for named proofs, the finite phase
 model and their assumptions. The [concurrency checks](concurrency.md) cover
 interleavings, recovery assumptions and counterexamples.
-Stage 3 will test the adapter assumptions with real processes and disposable pools.
+The [booking tests](booking.md) check the adapter with real processes
+and disposable pools. Crash tests follow in Stage 3C.

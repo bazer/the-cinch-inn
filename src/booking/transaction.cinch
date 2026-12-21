@@ -1,0 +1,235 @@
+import cli/booking
+import cli/json
+import cli/request
+import data/bool
+import data/list
+import data/nat
+import data/option
+import data/string
+import domain/readiness
+import domain/reservation
+import domain/session
+import platform/git
+import platform/linux
+import platform/sqlite
+import relation/eq
+import storage/booking
+
+export Context (..), process-request
+
+data Context = {
+  db: Db,
+  gate: Db,
+  room: Room,
+  caller: SessionKey,
+  request: Request,
+}
+
+-- Only a committed pending operation may cross the Git boundary.
+data Start
+  | Answer: (Int, String) -> Start
+  | DoGit: Binding -> Operation -> Start
+
+still-current: Context -> [IO] Bool
+still-current ctx =
+  if not (same-file ctx.db) then False
+  else if not (same-file ctx.gate) then False
+  else if not (independent ctx.room.path) then False
+  else if not (marker-matches ctx.gate ctx.room) then False
+  else case preview-id ctx.room.root of
+    Some id -> if id == ctx.room.id then registered ctx.db ctx.room else False
+    None -> False
+
+fresh: Context -> [IO] Option Reading
+fresh ctx = read-booking ctx.db ctx.room ctx.caller.session
+
+-- Re-read the actual binding written by the storage adapter. A failed
+-- check leaves the transaction open for rollback on close.
+persist-start: Context -> State -> Event -> String -> [IO] Start
+persist-start ctx state event branch =
+  if not (write-booking ctx.db ctx.room state event "" "") then Answer failure
+  else case fresh ctx of
+    Some current -> case current.slot of
+      Saved live ->
+        if not (current.state == state && verified ctx.caller live) then Answer stale-binding
+        else if not (commit-write ctx.db) then Answer failure
+        else case state of
+          Held _ (Pending op) _ -> DoGit live.binding op
+          Held _ Claimed _ -> Answer (reservation-output ctx.room current (Some branch))
+          _ -> Answer failure
+      _ -> Answer stale-binding
+    None -> Answer failure
+
+claim-room: Context -> Reading -> Bool -> Nat -> String -> String -> [IO] Start
+claim-room ctx current eligible now id token =
+  let key = ReservationKey { id = id, owner = ctx.caller.session, token = token } in
+  let lease = Lease { key = key, task = ctx.request.task, started = now } in
+  let candidate = Candidate { name = ctx.room.name, state = current.state, ready = eligible } in
+  case select-room [candidate] lease of
+    NoCheckout -> Answer no-checkout
+    Stopped _ -> Answer (usage-error "Supply a task for book.")
+    Selected _ state event -> persist-start ctx state event ""
+
+begin-claim: Context -> Reading -> Bool -> Nat -> [IO] Start
+begin-claim ctx current eligible now =
+  let wanted = if ctx.request.repo == "" then ctx.room.repo else ctx.request.repo in
+  case book ctx.caller current.slot wanted ctx.request.task of
+    Reuse -> Answer (reservation-output ctx.room current None)
+    Conflict -> Answer conflict
+    Stale -> Answer stale-binding
+    Interrupted _ -> Answer (pending ctx.room current False)
+    Search ->
+      if not (wanted == ctx.room.repo) then Answer (problem 2 "repo_not_found" "Unknown repository.")
+      else case random-id of
+        None -> Answer failure
+        Some id -> case random-id of
+          None -> Answer failure
+          Some token -> claim-room ctx current eligible now id token
+
+apply-action: Context -> Snapshot -> Action -> Nat -> String -> [IO] Start
+apply-action ctx live action now branch =
+  case act live.state live.binding.key action now of
+    Rejected NotReady -> Answer (not-ready ctx.room Unavailable)
+    Rejected _ -> Answer stale-binding
+    Applied state event -> persist-start ctx state event branch
+
+begin-existing: Context -> Reading -> Snapshot -> Command -> Check -> Nat -> String -> [IO] Start
+begin-existing ctx current live command checked now branch =
+  case plan ctx.caller live command of
+    Denied -> Answer stale-binding
+    NeedsRetry _ -> Answer (pending ctx.room current False)
+    NothingPending -> Answer (problem 3 "nothing_pending" "No operation to retry. Run git cinch resume.")
+    Refresh -> apply-action ctx live Heartbeat now branch
+    ReturnRoom -> apply-action ctx live BeginRelease now ""
+    Recover Release -> apply-action ctx live BeginRelease now ""
+    Recover Claim -> case live.state of
+      Free -> Answer stale-binding
+      Held lease _ _ -> case checked of
+        Ineligible reason -> Answer (not-ready ctx.room reason)
+        Eligible -> apply-action ctx live (ResumeClaim lease.task True) now ""
+
+command-for: String -> Command
+command-for verb = if verb == "resume" then Resume else if verb == "leave" then Leave else Retry
+
+begin-decision: Context -> Reading -> Check -> Nat -> String -> [IO] Start
+begin-decision ctx current checked now branch =
+  if ctx.request.verb == "book" then begin-claim ctx current (checked == Eligible) now
+  else case current.slot of
+    Vacant -> Answer (no-session False)
+    Orphaned -> Answer stale-binding
+    Saved live -> begin-existing ctx current live (command-for ctx.request.verb) checked now branch
+
+same-slot: Slot -> Slot -> Bool
+same-slot original current = case original of
+  Saved old -> case current of
+    Saved live -> old.binding == live.binding
+    _ -> False
+  Vacant -> case current of
+    Vacant -> True
+    _ -> False
+  Orphaned -> False
+
+-- No Git or other subprocess runs under a pool writer transaction.
+start: Context -> Reading -> Check -> String -> [IO] Start
+start ctx before checked branch =
+  if not (begin-write ctx.db True) then Answer busy
+  else if not (still-current ctx) then Answer unavailable
+  else case fresh ctx of
+    None -> Answer failure
+    Some current ->
+      if not (same-slot before.slot current.slot && before.state == current.state) then Answer stale-binding
+      else case millis of
+        None -> Answer failure
+        Some now -> begin-decision ctx current checked now branch
+
+committed: Context -> Binding -> Operation -> Work -> State -> Reading -> [IO] (Int, String)
+committed ctx original op work expected current =
+  if not (expected == current.state) then failure
+  else case current.slot of
+    Vacant -> case current.state of
+      Free -> if commit-write ctx.db then release-output ctx.room work.head else failure
+      _ -> failure
+    Saved live ->
+      if not (verified ctx.caller live && live.binding == original) then stale-binding
+      else if not (commit-write ctx.db) then failure
+      else case work.check of
+        Eligible -> reservation-output ctx.room current None
+        Ineligible reason -> blocked ctx.room op reason (protect original.key.token work.changes)
+    _ -> stale-binding
+
+record: Context -> Binding -> Operation -> Work -> Snapshot -> Nat -> [IO] (Int, String)
+record ctx original op work live now =
+  let outcome = case work.check of
+        Eligible -> Success
+        Ineligible _ -> Failure in
+  let reason = case work.check of
+        Eligible -> ""
+        Ineligible issue -> problem-name issue in
+  let head = if reason == "" then work.head else "" in
+  let result = complete original live op outcome now in
+  case result.decision of
+    Rejected _ -> stale-binding
+    Applied expected _ ->
+      if not (write-completion ctx.db ctx.room live.state result now reason head) then failure
+      else case fresh ctx of
+        None -> failure
+        Some current -> committed ctx original op work expected current
+
+finish-job: Context -> Binding -> Operation -> Work -> [IO] (Int, String)
+finish-job ctx original op work =
+  if not (begin-write ctx.db True) then busy
+  else if not (still-current ctx) then unavailable
+  else case fresh ctx of
+    None -> failure
+    Some current -> case current.slot of
+      Saved live -> case millis of
+        None -> failure
+        Some now -> record ctx original op work live now
+      _ -> stale-binding
+
+run-job: Context -> Start -> [IO] (Int, String)
+run-job ctx job = case job of
+  Answer reply -> reply
+  DoGit original op -> do
+    work <- perform ctx.room.path (marker-file ctx.room) ctx.room.base op
+    finish-job ctx original op work
+
+needs-check: Context -> Reading -> Bool
+needs-check ctx current = case current.state of
+  Free -> ctx.request.verb == "book"
+  Held _ phase _ -> case phase of
+    Pending Claim -> ctx.request.verb == "retry"
+    Blocked Claim -> ctx.request.verb == "retry"
+    _ -> False
+
+lookup-room: Context -> Reading -> [IO] (Int, String)
+lookup-room ctx current = case current.slot of
+  Vacant -> no-session True
+  Orphaned -> stale-binding
+  Saved live ->
+    if not (verified ctx.caller live) then stale-binding
+    else case current.state of
+      Held lease Claimed _ ->
+        if ctx.request.pathOnly then room-output ctx.room True ""
+        else room-output ctx.room False (protect lease.key.token (current-branch ctx.room.path))
+      _ -> pending ctx.room current True
+
+preflight: Context -> Reading -> [IO] (Int, String)
+preflight ctx current =
+  if ctx.request.verb == "room" then lookup-room ctx current
+  else if ctx.request.verb == "resume" then
+    run-job ctx (start ctx current (Ineligible Unavailable) (current-branch ctx.room.path))
+  else if needs-check ctx current then
+    run-job ctx (start ctx current (ready-room (examine ctx.room.path) ctx.room.base) "")
+  else run-job ctx (start ctx current (Ineligible Unavailable) "")
+
+process-request: Context -> [IO] (Int, String)
+process-request ctx =
+  if not (still-current ctx) then unavailable
+  else case fresh ctx of
+    None -> failure
+    Some current ->
+      if ctx.request.verb == "retry" then
+        if git-idle (marker-file ctx.room) then preflight ctx current
+        else problem 3 "busy" "Cannot confirm Git has stopped. Inspect the previous operation before retrying."
+      else preflight ctx current

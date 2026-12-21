@@ -8,6 +8,7 @@ import data/string
 import relation/eq
 import text/hex
 
+export preview-id, database-safe, independent, session-file, millis, exists
 export c-string, held, copy-text
 export new-target, canonical, private-directory, write-new, publish, random-id
 
@@ -78,3 +79,36 @@ random-id =
   case raw-random (bytes-data out) (bytes-len-i64 out) of
     0 -> Some (hex-encode out)
     _ -> None
+
+foreign import ccall "inn_preview" raw-preview: I64 -> I64 -> [IO] I64
+foreign import ccall "inn_database" raw-database: I64 -> [IO] I64
+foreign import ccall "inn_independent" raw-independent: I64 -> [IO] I64
+foreign import ccall "inn_session_file" raw-session-file: I64 -> [IO] I64
+foreign import ccall "inn_millis" raw-millis: [IO] I64
+foreign import ccall "inn_exists" raw-exists: I64 -> [IO] I64
+
+preview-id: String -> [IO] Option String
+preview-id root =
+  let input = c-string root in
+  let out = bytes-new 32 in
+  copy-text out (held input (raw-preview (bytes-data input) (bytes-data out)))
+
+test-path: (I64 -> [IO] I64) -> String -> [IO] Bool
+test-path f path =
+  let input = c-string path in
+  held input (f (bytes-data input)) == 1
+
+database-safe: String -> [IO] Bool
+database-safe path = test-path raw-database path
+
+independent: String -> [IO] Bool
+independent path = test-path raw-independent path
+
+session-file: String -> [IO] Bool
+session-file path = test-path raw-session-file path
+
+exists: String -> [IO] Bool
+exists path = test-path raw-exists path
+
+millis: [IO] Option Nat
+millis = checked-nat-from-i64 raw-millis

@@ -12,7 +12,8 @@ toolchain: .tools/cinch
 	./scripts/reference.sh
 
 native := bin/linux.o bin/sqlite.o
-application := src/main.cinch src/create.cinch $(wildcard src/platform/*.cinch src/storage/*.cinch)
+application := src/main.cinch src/create.cinch \
+	$(wildcard src/platform/*.cinch src/storage/*.cinch src/domain/*.cinch src/cli/*.cinch src/booking/*.cinch)
 
 bin/%.o: src/native/%.c Makefile
 	mkdir -p bin
@@ -67,10 +68,10 @@ probes: bin/probe
 	python3 tests/probes.py
 
 .PHONY: compare compare-lifecycle
-compare: bin/git-cinch .tools/reference/git-inn
+compare: compare-lifecycle
 	python3 comparison/test_compare.py
 	python3 comparison/test_create.py
+	python3 comparison/test_booking.py
 
-# This target should fail until Stage 3 implements pool access.
 compare-lifecycle: bin/git-cinch .tools/reference/git-inn
 	python3 comparison/compare.py ./bin/git-cinch

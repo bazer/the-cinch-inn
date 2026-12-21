@@ -2,13 +2,16 @@ import data/bool
 import data/bytes
 import data/list
 import data/machine
+import data/nat
+import data/option
 import data/string
 import platform/linux
 import relation/eq
 
 export Sql (..), initialize
+export Db, same-file, with-db, exec-sql, change-one, row, scalar, begin-write, commit-write
 
-foreign import ccall "inn_open" raw-open: I64 -> [IO] I64
+foreign import ccall "inn_open" raw-open: I64 -> I64 -> [IO] I64
 foreign import ccall "inn_prepare" raw-prepare: I64 -> I64 -> [IO] I64
 foreign import ccall "inn_bind" raw-bind: I64 -> I64 -> I64 -> [IO] I64
 foreign import ccall "inn_execute" raw-execute: I64 -> I64 -> [IO] I64
@@ -20,15 +23,15 @@ data Sql
   | Statement: String -> List String -> Sql
   | Expect: String -> String -> Sql
 
-bind-and-run: I64 -> I64 -> List String -> [IO] Bool
-bind-and-run stmt bound values = case values of
-  [] -> raw-execute stmt bound == 0
+bind-args: I64 -> I64 -> List String -> [IO] I64
+bind-args stmt bound values = case values of
+  [] -> bound
   value : rest ->
     let text = c-string value in
     let index = wrapping-add-i64 bound 1 in
     case held text (raw-bind stmt index (bytes-data text)) of
-      0 -> bind-and-run stmt index rest
-      _ -> False
+      0 -> bind-args stmt index rest
+      _ -> -1
 
 sql-text: Sql -> String
 sql-text statement = case statement of
@@ -37,7 +40,7 @@ sql-text statement = case statement of
 
 run-statement: I64 -> Sql -> [IO] Bool
 run-statement stmt statement = case statement of
-  Statement _ args -> bind-and-run stmt 0 args
+  Statement _ args -> raw-execute stmt (bind-args stmt 0 args) == 0
   Expect _ expected ->
     let text = c-string expected in
     held text (raw-expect stmt (bytes-data text)) == 0
@@ -64,7 +67,7 @@ initialize: String -> List Sql -> [IO] Bool
 initialize path statements =
   if write-new path "" then
     let input = c-string path in
-    case held input (raw-open (bytes-data input)) of
+    case held input (raw-open (bytes-data input) 0) of
       0 -> False
       db -> do
         ok <- run-all db statements
@@ -72,3 +75,95 @@ initialize path statements =
           0 -> ok
           _ -> False
   else False
+
+foreign import ccall "inn_step" raw-step: I64 -> I64 -> [IO] I64
+foreign import ccall "inn_column" raw-column: I64 -> I64 -> I64 -> I64 -> [IO] I64
+foreign import ccall "inn_changes" raw-changes: I64 -> [IO] I64
+
+data Db
+  | Connection: I64 -> Db
+
+-- Connections never leave the action. Closing also releases any gate or
+-- transaction which was not explicitly committed on the success path.
+with-db: forall a. String -> Bool -> a -> (Db -> [IO] a) -> [IO] a
+with-db path inspect failed action =
+  let input = c-string path in
+  if not (database-safe path) then failed
+  else case held input (raw-open (bytes-data input) (if inspect then 1 else 0)) of
+    0 -> failed
+    conn -> do
+      answer <- action (Connection conn)
+      case raw-close conn of
+        0 -> answer
+        _ -> failed
+
+exec-sql: Db -> String -> List String -> [IO] Bool
+exec-sql db sql args = case db of
+  Connection conn -> execute conn (Statement sql args)
+
+change-one: Db -> String -> List String -> [IO] Bool
+change-one db sql args = case db of
+  Connection conn -> if exec-sql db sql args then raw-changes conn == 1 else False
+
+begin-write: Db -> Bool -> [IO] Bool
+begin-write db wait = case db of
+  Connection conn ->
+    if wait then exec-sql db "BEGIN IMMEDIATE" []
+    else if execute conn (Expect "PRAGMA busy_timeout=0" "0") then exec-sql db "BEGIN IMMEDIATE" []
+    else False
+
+commit-write: Db -> [IO] Bool
+commit-write db = exec-sql db "COMMIT" []
+
+column: I64 -> I64 -> [IO] Option String
+column stmt index = do
+  size <- raw-column stmt index 0 0
+  case checked-nat-from-i64 size of
+    None -> None
+    Some n ->
+      let bytes = bytes-new n in
+      if raw-column stmt index (bytes-data bytes) size == size then string-from-bytes bytes
+      else None
+
+columns: I64 -> Nat -> List String -> [IO] Option (List String)
+columns stmt count values =
+  if count > 0 then
+    case checked-nat-to-i64 (nat-sub count 1) of
+      None -> None
+      Some index -> case column stmt index of
+        None -> None
+        Some value -> columns stmt (nat-sub count 1) (value : values)
+  else Some values
+
+-- Require exactly one row. Missing or extra rows are invalid snapshots.
+single: I64 -> I64 -> [IO] Option (List String)
+single stmt bound = case checked-nat-from-i64 (raw-step stmt bound) of
+  None -> None
+  Some 0 -> None
+  Some count -> case columns stmt count [] of
+    None -> None
+    Some values -> if raw-step stmt bound == 0 then Some values else None
+
+row: Db -> String -> List String -> [IO] Option (List String)
+row db sql args = case db of
+  Connection conn ->
+    let input = c-string sql in
+    case held input (raw-prepare conn (bytes-data input)) of
+      0 -> None
+      stmt -> do
+        bound <- bind-args stmt 0 args
+        result <- single stmt bound
+        case raw-finalize stmt of
+          0 -> result
+          _ -> None
+
+scalar: Db -> String -> List String -> [IO] Option String
+scalar db sql args = case row db sql args of
+  Some [value] -> Some value
+  _ -> None
+
+foreign import ccall "inn_current" raw-current: I64 -> [IO] I64
+
+same-file: Db -> [IO] Bool
+same-file db = case db of
+  Connection conn -> raw-current conn == 1

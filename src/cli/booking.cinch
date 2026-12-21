@@ -1,0 +1,125 @@
+import cli/json
+import data/bool
+import data/option
+import data/string
+import domain/readiness
+import domain/reservation
+import platform/git
+import relation/eq
+import storage/booking
+
+export problem, usage-error, failure, unavailable, stale-binding, busy, unknown-pool
+export no-checkout, conflict, no-session, pending, blocked, not-ready, problem-name
+export room-output, reservation-output, release-output
+
+problem: Int -> String -> String -> (Int, String)
+problem code tag message = (code, string-concat-all [
+  "{\"error\":{\"code\":", quote tag, ",\"message\":", quote message, "}}\n"])
+
+usage-error: String -> (Int, String)
+usage-error message = problem 2 "usage" message
+
+failure: (Int, String)
+failure = problem 1 "storage_error" "Could not complete the pool transaction."
+
+unavailable: (Int, String)
+unavailable = problem 4 "unavailable" "Checkout or pool binding is missing or changed."
+
+unknown-pool: (Int, String)
+unknown-pool = problem 2 "pool_not_found" "Use a disposable pool created by this preview."
+
+stale-binding: (Int, String)
+stale-binding = problem 3 "session_changed" "Session no longer matches the reservation. Inspect status before continuing."
+
+busy: (Int, String)
+busy = problem 3 "busy" "Another operation holds the lock."
+
+conflict: (Int, String)
+conflict = problem 3 "session_conflict" "This session already has another task or repository. Resume it or choose another --session."
+
+no-checkout: (Int, String)
+no-checkout = problem 3 "no_checkout" "No new reservation was made. Inspect git cinch status --details and wait for a ready checkout."
+
+no-session: Bool -> (Int, String)
+no-session room =
+  if room then problem 3 "no_session" "No booking for this session. Check the pool and --session."
+  else problem 3 "no_session" "No booking for this session. Check the pool and --session or run git cinch book."
+
+room-output: Room -> Bool -> String -> (Int, String)
+room-output room path-only branch =
+  if path-only then (0, string-concat room.path "\n")
+  else (0, string-concat-all [
+    "{\"checkout\":", quote room.name, ",\"path\":", quote room.path, ",\"repository\":", quote room.repo,
+    ",\"branch\":", optional-text branch, ",\"base\":", quote room.base, ",\"state\":\"claimed\"}\n"])
+
+reservation: Room -> Reading -> Option String -> String
+reservation room current branch = case current.state of
+  Free -> "null"
+  Held lease phase _ -> case encode-phase phase of
+    (status, op) ->
+      let extra = case branch of
+            None -> ""
+            Some name -> string-concat ",\"branch\":" (optional-text (protect lease.key.token name)) in
+      string-concat-all [
+        "{\"checkout\":", quote room.name, ",\"path\":", quote room.path,
+        ",\"reservation_id\":", quote lease.key.id, ",\"owner\":", quote lease.key.owner,
+        ",\"task\":", quote (protect lease.key.token lease.task), ",\"state\":", quote status, ",\"operation\":", quote op,
+        ",\"error\":", optional-text (protect lease.key.token current.error), ",\"pulled_at\":null,\"claimed_at\":", quote current.started,
+        ",\"updated_at\":", quote current.updated, extra, "}"]
+
+reservation-output: Room -> Reading -> Option String -> (Int, String)
+reservation-output room current branch = (0, string-concat (reservation room current branch) "\n")
+
+release-output: Room -> String -> (Int, String)
+release-output room head = (0, string-concat-all [
+  "{\"checkout\":", quote room.name, ",\"path\":", quote room.path,
+  ",\"status\":\"free\",\"branch\":", quote room.base, ",\"head\":", quote head, "}\n"])
+
+pending: Room -> Reading -> Bool -> (Int, String)
+pending room current lookup =
+  let next = "Inspect git cinch status --details. Confirm the previous operation stopped and resolve the cause before git cinch retry." in
+  if lookup then problem 4 "session_pending" "Reservation retained. Inspect status before retrying."
+  else (4, string-concat-all [
+    "{\"error\":{\"code\":\"session_pending\",\"message\":",
+    quote (string-concat-all [room.name, ": Reservation retained. ", next]),
+    ",\"details\":{\"reservation\":", reservation room current None, ",\"checkout\":", quote room.name,
+    ",\"next\":", quote next, ",\"reservation_active\":true,\"changes\":null}}}\n"])
+
+problem-name: Problem -> String
+problem-name reason = case reason of
+  DirtyCheckout -> "dirty_checkout"
+  GitInProgress -> "git_in_progress"
+  DetachedHead -> "detached_head"
+  MissingCommit -> "missing_commit"
+  WrongBranch -> "wrong_branch"
+  SwitchFailed -> "switch_failed"
+  Unavailable -> "unavailable"
+  Busy -> "busy"
+  _ -> "git_failed"
+
+advice: Problem -> String
+advice reason = case reason of
+  DirtyCheckout -> "Save your changes on a task branch and check git status."
+  WrongBranch -> "Check the working tree and return to the base branch when safe."
+  GitInProgress -> "Finish the current Git operation first."
+  _ -> "Inspect git cinch status --details and resolve the reported problem."
+
+not-ready: Room -> Problem -> (Int, String)
+not-ready room reason =
+  let next = advice reason in
+  (4, string-concat-all [
+    "{\"error\":{\"code\":\"not_ready\",\"message\":",
+    quote (string-concat-all [room.name, ": Checkout is not ready. Inspect status. ", next]),
+    ",\"details\":{\"reason\":", quote (problem-name reason), ",\"checkout\":", quote room.name,
+    ",\"next\":", quote next, ",\"reservation_active\":true,\"changes\":null}}}\n"])
+
+blocked: Room -> Operation -> Problem -> String -> (Int, String)
+blocked room op reason changes =
+  let code = if op == Release then "release_blocked" else "claim_blocked" in
+  let summary = if op == Release then ": Return blocked. " else ": Booking blocked. " in
+  let next = string-concat (advice reason) " Confirm the previous Git process has stopped. Run git cinch retry." in
+  (4, string-concat-all [
+    "{\"error\":{\"code\":", quote code, ",\"message\":",
+    quote (string-concat-all [room.name, summary, "Reservation retained. ", next]),
+    ",\"details\":{\"reason\":", quote (problem-name reason), ",\"checkout\":", quote room.name,
+    ",\"next\":", quote next, ",\"reservation_active\":true,\"changes\":", optional-text changes, "}}}\n"])

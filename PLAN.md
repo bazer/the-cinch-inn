@@ -92,9 +92,9 @@ release the room. A different task from the winner must return
   `--sync none`, the schema 5 registry, private session bindings and room
   markers in test pools.
   Check canonical paths, independent clones, ownership and permissions.
-- [ ] Implement `book`, `room`, `resume`, `leave` and `retry`. Serialize
-  competing calls from one session. Commit the pending operation, its
-  event and any new binding together. Release the pool writer while Git
+- [x] Implement [`book`, `room`, `resume`, `leave` and `retry`](docs/booking.md).
+  Serialize competing calls from one session. Commit the pending operation,
+  its event and any new binding together. Release the pool writer while Git
   runs under the room lock. Recheck lease identity in a second transaction.
   Clear the binding only after a successful return.
 - [ ] Pass the demo and race. Kill the client on either side of each commit

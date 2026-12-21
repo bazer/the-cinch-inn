@@ -1,0 +1,74 @@
+import data/bool
+import data/char
+import data/list
+import data/option
+import data/result
+import data/string
+import effect/env
+import relation/eq
+
+export Request (..), parse-request, is-booking
+
+data Request = {
+  verb: String,
+  task: String,
+  repo: String,
+  session: String,
+  pathOnly: Bool,
+  json: Bool,
+}
+
+is-booking: String -> Bool
+is-booking verb = verb == "book" || verb == "room" || verb == "resume" || verb == "leave" || verb == "retry"
+
+present: String -> Bool
+present text = any (\c -> not (is-ascii-space c)) (unpack text)
+
+bad-option: String
+bad-option = "Invalid option. Run git cinch help."
+
+options: Request -> List String -> Result String Request
+options req args = case args of
+  [] -> if req.verb == "book" && not (present req.task) then Err "Expected git cinch book TASK. Run git cinch help book."
+        else Ok req
+  arg : rest ->
+    if (arg == "--json" && req.pathOnly) || (arg == "--path" && req.json) then
+      Err "Choose either --path or --json."
+    else if (arg == "--json" && req.json) || (arg == "--path" && req.pathOnly) ||
+            (arg == "--session" && not (req.session == "")) || (arg == "--repo" && not (req.repo == "")) then
+      Err "Duplicate option."
+    else if arg == "--json" then
+      options (Request { ..req, json = True }) rest
+    else if arg == "--path" && req.verb == "room" then
+      options (Request { ..req, pathOnly = True }) rest
+    else if arg == "--session" || arg == "--repo" then
+      case rest of
+        [] -> Err bad-option
+        value : more ->
+          if not (present value) || string-has-prefix "--" value then Err "Expected a non-empty option value."
+          else if arg == "--session" && req.session == "" then options (Request { ..req, session = value }) more
+          else if arg == "--repo" && req.repo == "" && req.verb == "book" then options (Request { ..req, repo = value }) more
+          else Err bad-option
+    else if req.verb == "book" && req.task == "" && not (string-has-prefix "--" arg) then
+      options (Request { ..req, task = arg }) rest
+    else Err bad-option
+
+env-text: String -> [IO] String
+env-text key = case env-get-or key "" of
+  Ok value -> value
+  Err _ -> ""
+
+parse-request: String -> List String -> [IO] Result String Request
+parse-request verb args =
+  let initial = Request { verb = verb, task = "", repo = "", session = "", pathOnly = False, json = False } in
+  case options initial args of
+    Err message -> Err message
+    Ok req ->
+      if present req.session then Ok req
+      else case env-text "CODEX_THREAD_ID" of
+        thread ->
+          if present thread then Ok (Request { ..req, session = thread })
+          else case env-text "GIT_INN_SESSION" of
+            fallback ->
+              if present fallback then Ok (Request { ..req, session = fallback })
+              else Err "Supply --session NAME or set CODEX_THREAD_ID or GIT_INN_SESSION."

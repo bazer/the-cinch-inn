@@ -1,0 +1,187 @@
+import data/bool
+import data/char
+import data/list
+import data/nat
+import data/option
+import data/string
+import domain/reservation
+import domain/session
+import platform/linux
+import platform/sqlite
+import relation/eq
+
+export Room (..), Reading (..), locate, marker-file, marker-matches, registered, read-booking
+export write-booking, write-completion
+
+data Room = {
+  root: String,
+  id: String,
+  name: String,
+  path: String,
+  repo: String,
+  base: String,
+}
+
+data Reading = {
+  slot: Slot,
+  state: State,
+  error: String,
+  started: String,
+  updated: String,
+}
+
+-- Check the preview metadata through an immutable connection before
+-- allowing SQLite to create a WAL, recover a journal or acquire a writer.
+room-query: String
+room-query = string-concat-all [
+  "SELECT c.name,c.path,c.repository,r.base_branch FROM checkouts c ",
+  "JOIN repositories r ON r.name=c.repository JOIN settings p ON p.singleton=1 ",
+  "WHERE p.root=? AND p.id=? AND r.sync_mode='none' AND r.base_branch='main' ",
+  "AND c.name='repo-0' AND (SELECT count(*) FROM checkouts)=1"
+  ]
+
+locate: Db -> String -> String -> [IO] Option Room
+locate db root id = case scalar db "PRAGMA user_version" [] of
+  Some "5" -> case row db room-query [root, id] of
+    Some [name, path, repo, base] ->
+      if path == string-concat root "/repo-0" then
+        Some (Room { root = root, id = id, name = name, path = path, repo = repo, base = base })
+      else None
+    _ -> None
+  _ -> None
+
+registered: Db -> Room -> [IO] Bool
+registered db room = case locate db room.root room.id of
+  Some current -> current.name == room.name && current.path == room.path &&
+                  current.repo == room.repo && current.base == room.base
+  None -> False
+
+marker-file: Room -> String
+marker-file room = string-concat room.path "/.git/repo-pool-bend.db"
+
+marker-matches: Db -> Room -> [IO] Bool
+marker-matches gate room =
+  let sql = "SELECT pool_id,checkout,root FROM binding,location WHERE binding.singleton=1 AND location.singleton=1" in
+  case row gate sql [] of
+    Some [id, name, root] -> id == room.id && root == room.root && name == room.name
+    _ -> False
+
+decimal: Nat -> List Char -> Option Nat
+decimal acc digits = case digits of
+  [] -> Some acc
+  first : rest -> case digit-value first of
+    None -> None
+    Some n -> decimal (nat-add (nat-mul 10 acc) n) rest
+
+decode-lease: List String -> Option State
+decode-lease fields = case fields of
+  ["", "", "", "", "", "", "", ""] -> Some Free
+  [id, owner, token, task, start, update, status, op] ->
+    if id == "" || token == "" || owner == "" || start == "" || update == "" then None
+    else case decode-phase status op of
+      None -> None
+      Some phase -> case decimal 0 (unpack start) of
+        None -> None
+        Some at -> case decimal 0 (unpack update) of
+          None -> None
+          Some last ->
+            let key = ReservationKey { id = id, owner = owner, token = token } in
+            let lease = Lease { key = key, task = task, started = at } in
+            Some (Held lease phase last)
+  _ -> None
+
+decode-slot: Room -> String -> State -> List String -> Slot
+decode-slot room session state fields = case fields of
+  ["", "", "", "", "", "", ""] -> case state of
+    Free -> Vacant
+    Held lease _ _ -> if lease.key.owner == session then Orphaned else Vacant
+  [pool, root, repo, name, id, owner, token] ->
+    let key = ReservationKey { id = id, owner = owner, token = token } in
+    let caller = SessionKey { session = session, pool = root } in
+    let binding = Binding { session = caller, repo = repo, checkout = name, key = key } in
+    if pool == room.id then
+      Saved (Snapshot { binding = binding, repo = room.repo, checkout = room.name, state = state })
+    else Orphaned
+  _ -> Orphaned
+
+-- Read the caller's slot independently of the checkout's lease. An absent
+-- binding cannot authorize a session by owner name alone.
+booking-query: String
+booking-query = string-concat-all [
+  "SELECT coalesce(l.reservation_id,''),coalesce(l.owner,''),coalesce(l.token,''),",
+  "coalesce(l.task,''),coalesce(l.claimed_at,''),coalesce(l.updated_at,''),",
+  "coalesce(l.state,''),coalesce(l.operation,''),coalesce(l.error,''),",
+  "coalesce(strftime('%Y-%m-%dT%H:%M:%fZ',l.claimed_at/1000.0,'unixepoch'),''),",
+  "coalesce(strftime('%Y-%m-%dT%H:%M:%fZ',l.updated_at/1000.0,'unixepoch'),''),",
+  "coalesce(s.pool_id,''),coalesce(s.root,''),coalesce(s.repository,''),",
+  "coalesce(s.checkout,''),coalesce(s.reservation_id,''),coalesce(s.owner,''),coalesce(s.token,'') ",
+  "FROM checkouts c LEFT JOIN leases l ON l.checkout=c.name ",
+  "LEFT JOIN sessions s ON s.session=? WHERE c.name=?"
+  ]
+
+read-booking: Db -> Room -> String -> [IO] Option Reading
+read-booking db room session = case row db booking-query [session, room.name] of
+  Some (id : owner : token : task : start : update : status : op : error : since : last : saved) ->
+    case decode-lease [id, owner, token, task, start, update, status, op] of
+      None -> None
+      Some state ->
+        let slot = decode-slot room session state saved in
+        Some (Reading { slot = slot, state = state, error = error, started = since, updated = last })
+  _ -> None
+
+event-name: Event -> String
+event-name event = case event of
+  ClaimStarted -> "claim_started"
+  ClaimResumed -> "claim_resumed"
+  ClaimFinished -> "claimed"
+  HeartbeatRecorded -> "heartbeat"
+  ReleaseStarted -> "release_started"
+  Released -> "released"
+  Failed _ -> "blocked"
+
+journal: Db -> Room -> Lease -> Event -> Nat -> String -> String -> String -> [IO] Bool
+journal db room lease event now operation problem head =
+  let sql = "INSERT INTO events(at,kind,checkout,reservation_id,owner,task,operation,error,head) VALUES(?,?,?,?,?,?,?,?,?)" in
+  change-one db sql [string-from-nat now, event-name event, room.name, lease.key.id, lease.key.owner,
+                     lease.task, operation, problem, head]
+
+insert-claim: Db -> Room -> Lease -> String -> String -> [IO] Bool
+insert-claim db room lease status op =
+  let key = lease.key in
+  let at = string-from-nat lease.started in
+  let insert = "INSERT INTO leases(checkout,reservation_id,owner,token,task,claimed_at,updated_at,state,operation) VALUES(?,?,?,?,?,?,?,?,?)" in
+  let bind = "INSERT INTO sessions(session,pool_id,root,repository,checkout,reservation_id,owner,token) VALUES(?,?,?,?,?,?,?,?)" in
+  if change-one db insert [room.name, key.id, key.owner, key.token, lease.task, at, at, status, op] then
+    change-one db bind [key.owner, room.id, room.root, room.repo, room.name, key.id, key.owner, key.token]
+  else False
+
+save-lease: Db -> Room -> Lease -> Nat -> Event -> String -> String -> String -> [IO] Bool
+save-lease db room lease now event status op problem = case event of
+  ClaimStarted -> insert-claim db room lease status op
+  _ ->
+    let sql = "UPDATE leases SET state=?,operation=?,updated_at=?,error=? WHERE checkout=? AND reservation_id=? AND owner=? AND token=?" in
+    change-one db sql [status, op, string-from-nat now, problem, room.name, lease.key.id, lease.key.owner, lease.key.token]
+
+-- These writes are always inside the same pool writer transaction.
+write-booking: Db -> Room -> State -> Event -> String -> String -> [IO] Bool
+write-booking db room state event problem head = case state of
+  Free -> False
+  Held lease phase now -> case encode-phase phase of
+    (status, op) ->
+      if save-lease db room lease now event status op problem then
+        journal db room lease event now op problem head
+      else False
+
+write-completion: Db -> Room -> State -> Completion -> Nat -> String -> String -> [IO] Bool
+write-completion db room before result now problem head = case result.decision of
+  Rejected _ -> False
+  Applied state event -> case result.binding of
+    Some _ -> write-booking db room state event problem head
+    None -> case before of
+      Held lease (Pending Release) _ ->
+        let sql = "DELETE FROM leases WHERE checkout=? AND reservation_id=? AND owner=? AND token=?" in
+        if not (event == Released && state == Free) then False
+        else if change-one db sql [room.name, lease.key.id, lease.key.owner, lease.key.token] then
+          journal db room lease event now "release" "" head
+        else False
+      _ -> False

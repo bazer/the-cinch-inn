@@ -21,9 +21,7 @@ Keep the preview away from working pools.
 ```
 
 The JSON result identifies the canonical root, repository `server`,
-base branch `main`, remote `origin` and checkout `repo-0`. The suggested
-booking command is part of the 0.8.0 response format. Stage 3B will
-implement that command. The example leaves the test workspace in place
+base branch `main`, remote `origin` and checkout `repo-0`. See the [booking example](booking.md) to use the room. The example leaves the test workspace in place
 for inspection.
 
 ## Scope of the preview

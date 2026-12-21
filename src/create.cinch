@@ -13,15 +13,10 @@ import platform/linux
 import relation/eq
 import storage/schema
 import text/hex
-import text/json/value (json-quote)
+import cli/json
 import text/scan (string-split-on)
 
 export create-pool
-
-quote: String -> String
-quote s = case string-from-bytes (json-quote s False) of
-  Some text -> text
-  None -> "null"
 
 shell-path: String -> String
 shell-path s = string-concat-all ["'", string-join (string-split-on "'" s) "'\\''", "'"]
