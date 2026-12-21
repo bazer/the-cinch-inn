@@ -64,6 +64,34 @@ saving the work and retrying. Another test puts ignored local data in
 the way of a tracked base file. The return must block until the owner
 moves that data to safety.
 
-These tests cover process death on a local filesystem. Power loss, network
-filesystems, simultaneous access by different clients and remote fetches
-are outside this test suite.
+## Concurrent fetches
+
+Run `make test-sync` for the [fetch races](../comparison/test_fetch_race.py).
+The tests run Git Inn 0.8.0 and Cinch in separate disposable pools with
+`--sync both`. A wrapper pauses the first room's local upload service.
+The test waits for a signal from the wrapper before starting the other
+client. It releases the wrapper only after the second booking and return
+have finished. Deadlines detect hangs.
+
+During both a claim and a return in the first room, the registry writer
+must be available, the first marker locked and the pending reservation
+visible. A policy preview or change must fail with `repo_busy`. A second
+session must be able to book and return the other room in that repository.
+Publishing a commit before unblocking the first fetch checks which tip
+the first client actually used. The tests verify event order and database
+integrity.
+
+A separate case ages a claimed lease. The owner gets `session_stale`
+on lookup, another session cannot take the room and only the owner can
+refresh the heartbeat. A heartbeat leaves the last fetch time intact.
+
+Two Cinch cases interrupt the protocol. Killing the booking client while
+the server is paused releases the SQLite lock. The surviving Git operation
+must still block retry until it exits. Changing the stored policy directly
+during fetch simulates a writer that ignores the locks. The stale client
+must leave the base and pending reservation untouched. Restoring the
+original settings lets the owner retry.
+
+The tests cover process death on a local filesystem. Power loss, network
+filesystems, network transports and simultaneous access by different pool
+managers remain outside this suite.

@@ -13,7 +13,7 @@ The preview creates [disposable pools](pool-creation.md). Never point it at a li
 | `--version` | Text, `--details` | Extra operand, invalid flag | Identity checked separately. Extra operand compared |
 | `pool create` | Source, count, name, zone, repo, branch, remote, sync, JSON | Interrupted setup, invalid source | All three policies. Multiple repositories, schema, output and interrupted creation checked |
 | `book` | Task, repo, session, JSON | No room, busy, conflict, failed claim | Both clients, repeat, conflict, failed fetch and no room. Concurrent same-session calls tested |
-| `room` | Session, path, JSON | Missing session, unsafe path, changed binding | Both clients, path and JSON. Marker and binding refusals tested |
+| `room` | Session, path, JSON | Missing session, unsafe path, changed binding | Both clients, path, JSON and stale heartbeat. Marker and binding refusals tested |
 | `resume` | Session, JSON | Missing, changed or pending session | Both clients, heartbeat and branch |
 | `leave` | Session, JSON | Wrong session, dirty room, failed sync | Both clients, wrong session, dirty, clean and offline returns |
 | `retry` | Session, JSON | Busy, pending claim, failed return | Both clients, blocked claim and return. Also tested interrupted transactions and busy Git |
@@ -40,7 +40,8 @@ commands with exit 2.
 
 ## Reproduce the comparison
 
-- `make test-sync` compares both automatic [sync policies](policy.md) in separate
+- `make test-sync` compares both automatic [sync policies](policy.md),
+  [slow fetches](recovery.md#concurrent-fetches) and stale lookups in separate
   pools. Network transport is disabled in this preview.
 - `make test-pools` exercises [selection, registration and expansion](pool-creation.md),
   [policy changes](policy.md) and [legacy import](import.md).

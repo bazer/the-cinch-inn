@@ -55,8 +55,10 @@ rooms. After starting a claim, all retries stay on that room.
 
 All five commands return JSON by
 default. `room --path` prints only the absolute path and a newline.
-`room` leaves the heartbeat unchanged. `resume` records a heartbeat
-and reports the current branch.
+`room` leaves the heartbeat unchanged. After more than one hour without
+a heartbeat it returns `session_stale` (exit 3) and withholds the path.
+Verify that you own the session and use `resume` to record a heartbeat
+and see the current branch. The room remains reserved throughout.
 
 ### Recover a blocked return
 

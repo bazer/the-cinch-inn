@@ -24,9 +24,10 @@ rejection carries a reason. `next-state` preserves the old state and
 | Heartbeat | Held room | Same lease and phase with a new update time, `HeartbeatRecorded` |
 
 Every change to a held room requires the original reservation ID, owner and
-token. Age only affects the stale indicator. A room remains reserved even
-when its last update is older than the threshold. In schema 5, a free room
-has no reservation row. An invalid phase and operation pair fails decoding.
+token. Age can block a path lookup until the owner resumes the session.
+The room stays reserved even when its last update is older than the
+threshold. In schema 5, a free room has no reservation row.
+An invalid phase and operation pair fails decoding.
 
 For automatic selection, the adapter filters by repository and sorts by
 checkout name. `select-room` skips reserved and unready candidates. A

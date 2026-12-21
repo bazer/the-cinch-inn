@@ -16,6 +16,8 @@ from compare import CINCH, environment, invoke, seed
 
 
 class PoolCase(unittest.TestCase):
+    client = CINCH
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="cinch ✓ ", dir="/tmp")
         self.addCleanup(tmp.cleanup)
@@ -30,7 +32,7 @@ class PoolCase(unittest.TestCase):
                         session=None)
 
     def run_client(self, *args, session="alice", env=None, code=0, error=None):
-        words = [CINCH, "--pool", str(self.pool), *args]
+        words = [self.client, "--pool", str(self.pool), *args]
         if session is not None:
             words += ["--session", session]
         result = subprocess.run(words, cwd=self.root, env=environment(self.root) | (env or {}),
@@ -64,7 +66,7 @@ class PoolCase(unittest.TestCase):
             if before:
                 env["CINCH_TEST_BEFORE"] = "1"
             session = [] if args[0] == "pool" else ["--session", "alice"]
-            words = [CINCH, "--pool", self.pool, *args, *session, "--json"]
+            words = [self.client, "--pool", self.pool, *args, *session, "--json"]
             with subprocess.Popen(words, cwd=self.root, env=env, stdout=subprocess.PIPE,
                                   stderr=subprocess.PIPE) as client:
                 try:
