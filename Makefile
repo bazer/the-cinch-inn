@@ -37,6 +37,10 @@ install: bin/git-cinch
 test: verify probes compare test-recovery test-pools test-sync
 	python3 tests/cli.py
 
+.PHONY: test-completions
+test-completions: bin/git-cinch
+	bash tests/completions.sh
+
 .PHONY: test-recovery
 test-recovery: bin/git-cinch bin/pause.so
 	python3 comparison/test_recovery.py

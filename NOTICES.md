@@ -1,7 +1,8 @@
 # Third-party notices
 
-The command and option wording in [the CLI catalog](src/cli/catalog.cinch)
-is adapted from [The Git Inn 0.8.0](https://github.com/bazer/the-git-inn/tree/v0.8.0).
+The command and option wording in [the CLI catalog](src/cli/catalog.cinch),
+[shell completions](completions), [shell tests](tests/completions.sh) and
+[completion checks](tests/completions.py) are adapted from [The Git Inn 0.8.0](https://github.com/bazer/the-git-inn/tree/v0.8.0).
 Its license follows.
 
 ```text
