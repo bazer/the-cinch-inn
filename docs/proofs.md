@@ -113,6 +113,6 @@ reference helper lemmas `reject_base` and `reject_tip`.
   change from Reserved to NotReady on takeover failed compilation.
 - Public status and history token projections are open until the query
   builders exist. The [Stage 3B tests](booking.md) cover Git, the stored
-  session slot, transaction rollback and stale completions. Process death
-  requires Stage 3C tests. The [Stage 2C models](concurrency.md) check
+  session slot, transaction rollback and stale completions.
+  The [Stage 3C tests](recovery.md) cover process death. The [Stage 2C models](concurrency.md) check
   concurrent interleavings over finite inputs.

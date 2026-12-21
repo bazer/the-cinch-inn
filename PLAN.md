@@ -32,9 +32,9 @@ against a disposable local repository.
 
 ## First working demo
 
-These commands describe the target behavior once stages 1–3 are complete.
-The test harness supplies a fresh directory and a local bare remote with a
-commit on `main`.
+Run the [complete example](docs/booking.md) or `make test-recovery`.
+The tests supply a fresh directory and a local bare remote with a commit
+on `main`.
 
 ```sh
 git cinch --pool "$pool" pool create "$remote" 1 --sync none
@@ -97,9 +97,10 @@ release the room. A different task from the winner must return
   its event and any new binding together. Release the pool writer while Git
   runs under the room lock. Recheck lease identity in a second transaction.
   Clear the binding only after a successful return.
-- [ ] Pass the demo and race. Kill the client on either side of each commit
-  and while a Git child still holds the lock. Preserve dirty files, local
-  branches and unpublished commits. Recover with the original session.
+- [x] Pass the [demo and race](docs/recovery.md). Kill the client on either
+  side of each commit and while a Git child still holds the lock. Preserve
+  dirty files, local branches and unpublished commits. Recover with the
+  original session.
 
 ### 4. Complete pool management and synchronization
 

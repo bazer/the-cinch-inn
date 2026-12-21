@@ -107,7 +107,7 @@ the SQLite marker lock, the independent Git lock and availability of the
 pool writer. It then changes the reservation ID in both live rows, retaining
 the owner and token. The returning client must reject its stale result.
 
-Stage 3C covers process death at commit boundaries and during a Git child,
-as well as two different sessions racing for the last room. Other sync
+The [recovery tests](recovery.md) cover process death at commit boundaries,
+a surviving Git child and two sessions racing for the last room. Other sync
 policies, multi-room pools, discovery, status and history remain later
 stages. Some error messages mention commands that are still in development.
