@@ -12,7 +12,7 @@ import data/string
 import relation/eq
 import text/json/value (json-indent-bytes)
 
-export DisplayRow (..), safe, block, clip, render-table, pretty
+export DisplayRow (..), safe, block, clip, render-table, pretty, style, wrap-line
 
 data DisplayRow = {
   key: String,
@@ -60,6 +60,19 @@ clip text width =
     let bs = string-to-bytes text in
     let end = prefix bs (bytes-len bs) 0 (saturating-sub width 1) in
     string-concat (grapheme-slice bs 0 end) "…"
+
+wrap: Bytes -> Nat -> Nat -> Nat -> List String -> List String
+wrap bs width fuel pos acc =
+  if pos >= bytes-len bs || fuel == 0 then reverse acc
+  else
+    let end = prefix bs (bytes-len bs) pos width in
+    if end <= pos then reverse acc
+    else wrap bs width (saturating-sub fuel 1) end (grapheme-slice bs pos end : acc)
+
+wrap-line: Nat -> String -> List String
+wrap-line width line =
+  if line == "" then [""]
+  else wrap (string-to-bytes (safe line)) width (string-byte-length line) 0 []
 
 cell: String -> Nat -> String
 cell text width =

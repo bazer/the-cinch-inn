@@ -1,0 +1,80 @@
+import algebra/arithmetic
+import data/bool
+import data/list
+import data/nat
+import data/option
+import data/string
+import relation/eq
+import terminal/display
+import text/scan (string-split-on)
+
+export Cursor (..), Page (..), live, focus, navigate, visible, wrapped
+
+data Cursor = { anchor: String, details: Bool, opened: String, scroll: Nat }
+data Page = { entries: List DisplayRow, position: Nat, cursor: Cursor }
+
+live: Bool -> Cursor
+live details = Cursor { anchor = "", details = details, opened = "", scroll = 0 }
+
+key-at: List DisplayRow -> Nat -> String
+key-at entries i = case nth i entries of
+  None -> ""
+  Some entry -> entry.key
+
+-- Empty anchor follows the newest entry. End is a one-shot request.
+-- Pin the actual event identity on arrival, even if it is the only row.
+focus: Cursor -> List DisplayRow -> Option Page
+focus cursor entries =
+  if cursor.anchor == "" || not (cursor.opened == "") then
+    Some (Page { cursor = cursor, position = 0, entries = entries })
+  else if cursor.anchor == "end" then
+    let i = saturating-sub (list-length entries) 1 in
+    let pinned = Cursor { ..cursor, anchor = key-at entries i } in
+    Some (Page { cursor = pinned, position = i, entries = entries })
+  else case find-index (\entry -> entry.key == cursor.anchor) entries of
+    Some i -> Some (Page { cursor = cursor, position = i, entries = entries })
+    None -> None
+
+visible: Page -> Nat -> List DisplayRow
+visible page size =
+  let start = saturating-sub page.position (nat-div size 2) in
+  take size (drop start page.entries)
+
+wrapped: String -> Nat -> List String
+wrapped opened width = concat-map (wrap-line width) (string-split-on "\n" opened)
+
+end-key: String -> Bool
+end-key key = key == "\u{1b}[F" || key == "\u{1b}OF"
+
+move: String -> Nat -> Nat -> Nat -> Nat
+move key index size bound =
+  let next = if key == "\u{1b}[A" then saturating-sub index 1
+             else if key == "\u{1b}[B" then index + 1
+             else if key == "\u{1b}[5~" then saturating-sub index size
+             else if key == "\u{1b}[6~" then index + size
+             else if key == "\u{1b}[H" || key == "\u{1b}OH" then 0
+             else if end-key key then bound
+             else index in
+  if next > bound then bound else next
+
+navigate: Bool -> Page -> Nat -> String -> Nat -> Option Cursor
+navigate history page size key last-line =
+  let cursor = page.cursor in
+  let enter = key == "\n" || key == "\r" in
+  if key == "l" then Some (live cursor.details)
+  else if key == "" then Some cursor
+  else if key == "\u{1b}" || (enter && not (cursor.opened == "")) then
+    Some (Cursor { ..cursor, opened = "", scroll = 0 })
+  else if not (cursor.opened == "") then
+    Some (Cursor { ..cursor, scroll = move key cursor.scroll size last-line })
+  else if key == "d" then Some (Cursor { ..cursor, details = not cursor.details })
+  else if enter then case nth page.position page.entries of
+    None -> Some cursor
+    Some entry -> case pretty entry.json of
+      None -> None
+      Some text -> Some (Cursor { ..cursor, anchor = entry.key, opened = text, scroll = 0 })
+  else
+    let i = move key page.position size (saturating-sub (list-length page.entries) 1) in
+    let anchor = if history && end-key key then "end"
+                 else if i == 0 then "" else key-at page.entries i in
+    Some (Cursor { ..cursor, anchor = anchor })
