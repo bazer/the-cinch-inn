@@ -8,7 +8,7 @@ import platform/sqlite
 import relation/eq
 
 export Registry (..), Repository (..), Room (..), with-registry, with-preview-registry, matches-registry, public-mode
-export repo-names, room-names, repository, locate, marker-file, marker-matches, registered, usable-marker
+export names, repo-names, room-names, repository, locate, marker-file, marker-matches, registered, usable-marker
 
 data Registry = { root: String, id: String }
 

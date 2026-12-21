@@ -1,0 +1,75 @@
+import data/bool
+import data/list
+import data/option
+import data/string
+import domain/readiness
+import platform/git
+import platform/linux
+import platform/sqlite
+import platform/tracking
+import relation/eq
+import storage/catalog
+import text/scan (string-chomp)
+
+export Inspection (..), probe-room
+
+data Inspection = {
+  snapshot: GitSnapshot,
+  upstream: String,
+  files: String,
+}
+
+ref: String -> String -> [IO] String
+ref path name = case revision path name of
+  None -> ""
+  Some commit -> commit
+
+changes: Room -> Bool -> Check -> [IO] String
+changes room details local =
+  if not (details && local == Ineligible DirtyCheckout) then ""
+  else case git-output ["-C", room.path, "-c", "core.quotePath=false", "status", "--porcelain=v1",
+                          "--untracked-files=all", "--ignore-submodules=none"] of
+    Some output -> string-chomp output
+    None -> ""
+
+missing: Problem -> Inspection
+missing issue =
+  let snapshot = GitSnapshot { local = Ineligible issue, tracking = Eligible, branch = "",
+                                 head = "", baseHead = "", tip = "", ahead = "", behind = "" } in
+  Inspection { snapshot = snapshot, upstream = "", files = "" }
+
+-- Booking can stop at the first local failure. Status also reports
+-- the branch, commits and tracking information for an occupied room.
+inspect: Room -> Bool -> Work -> [IO] Inspection
+inspect room details work =
+  let repo = room.config in
+  if work.check == Ineligible Unavailable then missing Unavailable
+  else do
+    branch <- if work.branch == "" then current-branch room.path else work.branch
+    head <- if work.head == "" then ref room.path "HEAD" else work.head
+    base <- if branch == repo.base then head else ref room.path (local-ref repo)
+    files <- changes room details work.check
+    let local = if base == "" && work.check == Eligible then Ineligible MissingCommit else work.check
+    let snapshot = GitSnapshot { local = local, tracking = Eligible, branch = branch, head = head,
+                                 baseHead = base, tip = "", ahead = "", behind = "" }
+    case repo.policy of
+      "none" -> Inspection { snapshot = snapshot, upstream = "", files = files }
+      _ -> case inspect-tracking room.path repo of
+        refs ->
+          let tracked = GitSnapshot { ..snapshot, tracking = refs.check, tip = refs.tip, ahead = refs.ahead,
+                                      behind = refs.behind } in
+          let upstream = if refs.tip == "" then "" else tracking-ref repo in
+          Inspection { snapshot = tracked, upstream = upstream, files = files }
+
+marker: Room -> Db -> [IO] Check
+marker room gate = case scalar gate "SELECT count(*) FROM binding" [] of
+  None -> Ineligible BindingIncomplete
+  Some "0" -> Ineligible BindingIncomplete
+  Some _ -> if marker-matches gate room then Eligible else Ineligible BindingChanged
+
+probe-room: Room -> Bool -> [IO] Inspection
+probe-room room details =
+  if not (registration-path room.path room.root) then missing Unavailable
+  else case with-db (marker-file room) True (Ineligible Unavailable) (marker room) of
+    Ineligible issue -> missing issue
+    Eligible -> inspect room details (examine room.path)

@@ -13,6 +13,7 @@ a [disposable pool](docs/pool-creation.md) with one or more repositories,
 independent clones and local bare sources. The default [sync policy](docs/policy.md)
 fetches on booking. Choose `both` to fetch again on return or `none` to
 work locally. You can also [import a disposable Python pool](docs/import.md).
+Inspect [status and history](docs/views.md) in JSON.
 Keep the preview away from live pools.
 See the [roadmap](PLAN.md) for crash testing and compatibility criteria.
 
@@ -60,7 +61,7 @@ from a real two-minute fetch timeout. All these targets run under `make test`.
 ## Compare the clients
 
 Run `make compare-lifecycle` to compare a complete booking and return
-with Git Inn 0.8.0. Run `make compare` for pool creation, rollback,
-locking and the rest of the comparison suite. The
+including its event history with Git Inn 0.8.0. Run `make compare` for pool
+creation, rollback, locking and the rest of the comparison suite. The
 [compatibility table](docs/compatibility.md) lists the supported commands,
 known differences and tests reserved for later stages.

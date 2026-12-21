@@ -1,0 +1,146 @@
+import cli/pool (valid-name)
+import data/bool
+import data/char
+import data/list
+import data/machine
+import data/nat
+import data/option
+import data/result
+import data/string
+import relation/eq
+
+export View (..), parse-view
+
+data View = {
+  history: Bool,
+  room: String,
+  repo: String,
+  owner: String,
+  details: Bool,
+  beats: Bool,
+  limit: Nat,
+  cursor: String,
+  minutes: Nat,
+  fast: Bool,
+}
+
+data Argument = { key: String, value: String }
+
+value: List Argument -> String -> String -> String
+value options key fallback = case options of
+  [] -> fallback
+  first : rest -> if first.key == key then first.value else value rest key fallback
+
+has: List Argument -> String -> Bool
+has options key = not (value options key "" == "")
+
+significant: List Char -> List Char
+significant chars = case chars of
+  [] -> []
+  first : rest -> if first == '0' then significant rest else chars
+
+decimal: Nat -> List Char -> Nat
+decimal acc digits = case digits of
+  [] -> acc
+  first : rest -> case digit-value first of
+    None -> acc
+    Some n -> decimal (nat-add (nat-mul 10 acc) n) rest
+
+number: String -> Result String Nat
+number raw =
+  let digits = unpack raw in
+  if raw == "" || not (all is-ascii-digit digits) then Err "Expected an unsigned integer."
+  else
+    let clean = significant digits in
+    if list-length clean > 10 then Err "Numeric option out of range."
+    else
+      let n = decimal 0 clean in
+      if n > 4294967295 then Err "Numeric option out of range." else Ok n
+
+-- Keep the cursor in decimal through validation and SQLite binding.
+-- Unlike the count options it can reach the largest signed 64-bit ID.
+sequence: String -> Result String String
+sequence raw =
+  if raw == "" then Ok ""
+  else
+    let digits = significant (unpack raw) in
+    let size = list-length digits in
+    let text = pack digits in
+    if size == 0 || size > 19 || not (all is-ascii-digit digits) ||
+       (size == 19 && lt-i64 0 (string-compare text "9223372036854775807")) then
+      Err "Expected a positive SQLite sequence number."
+    else Ok text
+
+filters: Bool -> String -> List Argument -> Result String View
+filters history room args = case number (value args "--stale-minutes" "60") of
+  Err message -> Err message
+  Ok 0 -> Err "--stale-minutes must be positive."
+  Ok minutes -> case number (value args "--limit" "30") of
+    Err message -> Err message
+    Ok limit -> case sequence (value args "--before" "") of
+      Err message -> Err message
+      Ok cursor ->
+        Ok (View { history = history, room = room, repo = value args "--repo" "",
+                   owner = value args "--owner" "", beats = has args "--include-heartbeats",
+                   details = has args "--details", limit = limit, cursor = cursor,
+                   minutes = minutes, fast = has args "--fast" })
+
+format: Bool -> String -> List Argument -> Result String View
+format history room args =
+  let json = has args "--json" in
+  let watch = has args "--watch" in
+  let table = has args "--table" in
+  let color = value args "--color" "auto" in
+  if (json && (table || watch)) || (table && watch) then Err "Choose one output format."
+  else if not watch && has args "--interval" then Err "--interval requires --watch."
+  else if watch then Err "Watch requires an interactive terminal."
+  else if not (elem color ["auto", "always", "never"]) then Err "Unknown color mode."
+  else case number (value args "--width" "512") of
+    Err message -> Err message
+    Ok width ->
+      if width < 40 || width > 4096 then Err "Expected width 40 to 4096."
+      else if not json && (table || has args "--width" || has args "--color") then
+        Err "Only JSON output is available in this preview."
+      else filters history room args
+
+valid-filter: String -> Bool
+valid-filter name = name == "" || (valid-name name && not (name == "auto") && string-length name <= 100)
+
+validate: Bool -> List String -> List Argument -> Result String View
+validate history words args =
+  let command = if history then "history" else "status" in
+  let common = ["--json", "--details", "--table", "--watch", "--interval", "--width", "--color", "--repo"] in
+  let extra = if history then ["--before", "--limit", "--owner", "--include-heartbeats"]
+              else ["--fast", "--stale-minutes"] in
+  let bad-shape = string-concat-all ["Expected git cinch ", command, " [ROOM]. Run git cinch help ", command, "."] in
+  let room = case words of
+        [one] -> one
+        _ -> "" in
+  if not (all (\opt -> elem opt.key common || elem opt.key extra) args) then
+    Err (string-concat-all ["Unsupported option. Run git cinch help ", command, "."])
+  else if list-length words > 1 || (not (is-empty words) && all is-ascii-space (unpack room)) then Err bad-shape
+  else if not (valid-filter room && valid-filter (value args "--repo" "")) then Err "Invalid repository or checkout name."
+  else format history room args
+
+arguments: Bool -> List String -> List Argument -> List String -> Result String View
+arguments history words args rest = case rest of
+  [] -> validate history words args
+  key : tail ->
+    let switches = ["--json", "--details", "--table", "--watch", "--fast", "--include-heartbeats",
+                    "--path", "--sandbox", "--probe-remote", "--dry-run", "--apply", "--legacy-stopped"] in
+    let values = ["--repo", "--owner", "--before", "--limit", "--stale-minutes", "--interval",
+                  "--width", "--color", "--session", "--source", "--name", "--base-branch", "--remote",
+                  "--sync", "--root", "--time-zone"] in
+    if not (string-has-prefix "-" key) then arguments history (key : words) args tail
+    else if has args key || key == "--pool" then Err "Duplicate option."
+    else if elem key switches then arguments history words (Argument { key = key, value = "1" } : args) tail
+    else if not (elem key values) then Err "Unknown option. Run git cinch help commands."
+    else case tail of
+      [] -> Err "Missing option value."
+      arg : more ->
+        if all is-ascii-space (unpack arg) || string-has-prefix "--" arg || arg == "-h" then
+          Err "Expected a non-empty option value."
+        else arguments history words (Argument { key = key, value = arg } : args) more
+
+parse-view: Bool -> List String -> Result String View
+parse-view history args = arguments history [] [] args
