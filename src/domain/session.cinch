@@ -35,15 +35,32 @@ data Slot
   | Orphaned: Slot
   | Saved: Snapshot -> Slot
 
-verified: SessionKey -> Snapshot -> Bool
-verified caller snapshot =
+same-pool: SessionKey -> Snapshot -> Bool
+same-pool caller snapshot = caller.pool == snapshot.binding.session.pool
+
+same-name: SessionKey -> Snapshot -> Bool
+same-name caller snapshot = caller.session == snapshot.binding.session.session
+
+both: Bool -> Bool -> Bool
+both left right = case left of
+  False -> False
+  True -> right
+
+same-session: SessionKey -> Snapshot -> Bool
+same-session caller snapshot = both (same-pool caller snapshot) (same-name caller snapshot)
+
+current: Snapshot -> Bool
+current snapshot =
   let saved = snapshot.binding in
   case snapshot.state of
     Free -> False
     Held lease _ _ ->
-      caller == saved.session && caller.session == saved.key.owner &&
+      saved.session.session == saved.key.owner &&
       saved.repo == snapshot.repo && saved.checkout == snapshot.checkout &&
       saved.key == lease.key
+
+verified: SessionKey -> Snapshot -> Bool
+verified caller snapshot = both (same-session caller snapshot) (current snapshot)
 
 data Booking
   | Search: Booking
@@ -53,20 +70,30 @@ data Booking
   | Stale: Booking
   deriving (Eq)
 
+identical: Snapshot -> String -> String -> Bool
+identical snapshot repo task = case snapshot.state of
+  Free -> False
+  Held lease _ _ -> snapshot.repo == repo && lease.task == task
+
+repeat-booking: Bool -> Bool -> State -> Booking
+repeat-booking allowed same state = case state of
+  Free -> Stale
+  Held _ phase _ -> case allowed of
+    False -> Stale
+    True -> case same of
+      False -> Conflict
+      True -> case phase of
+        Claimed -> Reuse
+        Pending op -> Interrupted op
+        Blocked op -> Interrupted op
+
 -- Vacant requires absence of both a binding and an owned reservation.
 book: SessionKey -> Slot -> String -> String -> Booking
 book caller slot repo task = case slot of
   Vacant -> Search
   Orphaned -> Stale
-  Saved snapshot -> case snapshot.state of
-    Free -> Stale
-    Held lease phase _ ->
-      if not (verified caller snapshot) then Stale
-      else if not (snapshot.repo == repo && lease.task == task) then Conflict
-      else case phase of
-        Claimed -> Reuse
-        Pending op -> Interrupted op
-        Blocked op -> Interrupted op
+  Saved snapshot -> repeat-booking (verified caller snapshot)
+    (identical snapshot repo task) snapshot.state
 
 data Command
   | Resume: Command
@@ -87,10 +114,10 @@ interrupted command op = case command of
   Retry -> Recover op
   _ -> NeedsRetry op
 
-plan: SessionKey -> Snapshot -> Command -> Plan
-plan caller snapshot command =
-  if not (verified caller snapshot) then Denied
-  else case snapshot.state of
+dispatch: Bool -> State -> Command -> Plan
+dispatch allowed state command = case allowed of
+  False -> Denied
+  True -> case state of
     Free -> Denied
     Held _ phase _ -> case phase of
       Pending op -> interrupted command op
@@ -100,20 +127,150 @@ plan caller snapshot command =
         Leave -> ReturnRoom
         Retry -> NothingPending
 
+plan: SessionKey -> Snapshot -> Command -> Plan
+plan caller snapshot command = dispatch (verified caller snapshot) snapshot.state command
+
 data Completion = {
   decision: Decision,
   binding: Option Binding,
 } deriving (Eq)
 
+unchanged: Binding -> Snapshot -> Bool
+unchanged original live = original == live.binding
+
+authorized: Binding -> Snapshot -> Bool
+authorized original live = verified original.session live
+
+finish-live: Binding -> Snapshot -> Operation -> Outcome -> Nat -> Decision
+finish-live original live op outcome now = act live.state original.key (Finish op outcome) now
+
+-- Every committed release deletes precisely the checked binding.
+data BindingChange
+  | Keep: Binding -> BindingChange
+  | Remove: Binding -> BindingChange
+
+binding-change: Binding -> Decision -> BindingChange
+binding-change binding decision = case decision of
+  Applied Free Released -> Remove binding
+  _ -> Keep binding
+
+retain: BindingChange -> Option Binding
+retain change = case change of
+  Keep binding -> Some binding
+  Remove _ -> None
+
+commit: Snapshot -> Decision -> Completion
+commit live decision = Completion { decision = decision, binding = retain (binding-change live.binding decision) }
+
+finalize: Bool -> Binding -> Snapshot -> Operation -> Outcome -> Nat -> Completion
+finalize allowed original live op outcome now = case allowed of
+  False -> commit live (Rejected NotOwner)
+  True -> commit live (finish-live original live op outcome now)
+
 -- Finish against a fresh snapshot with the binding retained before Git ran.
 -- Persist all three changes (room, event and binding) atomically.
 complete: Binding -> Snapshot -> Operation -> Outcome -> Nat -> Completion
 complete original live op outcome now =
-  let decision =
-        if original == live.binding && verified original.session live
-        then act live.state original.key (Finish op outcome) now
-        else Rejected NotOwner in
-  let binding = case decision of
-        Applied Free Released -> None
-        _ -> Some live.binding in
-  Completion { decision = decision, binding = binding }
+  finalize (both (unchanged original live) (authorized original live))
+    original live op outcome now
+
+-- Session identity and dispatch
+proof wrong-pool: (caller: SessionKey) -> (live: Snapshot) ->
+  (h: Eq (same-pool caller live) False) -> Eq (same-session caller live) False
+wrong-pool caller live h = by rewrite [h]
+
+proof different-name: (pool: Bool) -> Eq (both pool False) False
+different-name pool = case pool of
+  True -> refl
+  False -> refl
+
+proof wrong-session-name: (caller: SessionKey) -> (live: Snapshot) ->
+  (pool: Bool) -> (p: Eq (same-pool caller live) pool) ->
+  (h: Eq (same-name caller live) False) -> Eq (same-session caller live) False
+wrong-session-name caller live pool p h = case pool of
+  False -> by rewrite [p]
+  True -> by rewrite [p, h]
+
+proof foreign-session: (caller: SessionKey) -> (live: Snapshot) -> (cmd: Command) ->
+  (h: Eq (same-session caller live) False) -> Eq (plan caller live cmd) Denied
+foreign-session caller live cmd h = by rewrite [h]
+
+proof stale-reservation: (caller: SessionKey) -> (live: Snapshot) -> (cmd: Command) ->
+  (h: Eq (verified caller live) False) -> Eq (plan caller live cmd) Denied
+stale-reservation caller live cmd h = by rewrite [h]
+
+data SearchPolicy
+  | AllowSearch: SearchPolicy
+  | NoSearch: SearchPolicy
+
+spec searches: Booking -> SearchPolicy
+searches choice = case choice of
+  Search -> AllowSearch
+  Reuse -> NoSearch
+  Conflict -> NoSearch
+  Interrupted _ -> NoSearch
+  Stale -> NoSearch
+
+proof no-second-search: (allowed: Bool) -> (same: Bool) -> (state: State) ->
+  Eq (searches (repeat-booking allowed same state)) NoSearch
+no-second-search allowed same state = case state of
+  Free -> refl
+  Held _ phase _ -> case allowed of
+    False -> refl
+    True -> case same of
+      False -> refl
+      True -> case phase of
+        Claimed -> refl
+        Pending _ -> refl
+        Blocked _ -> refl
+
+proof saved-stops-booking: (caller: SessionKey) -> (live: Snapshot) ->
+  (repo: String) -> (task: String) -> (allowed: Bool) -> (same: Bool) -> (state: State) ->
+  (a: Eq (verified caller live) allowed) -> (s: Eq (identical live repo task) same) ->
+  (r: Eq live.state state) ->
+  Eq (book caller (Saved live) repo task) (repeat-booking allowed same state)
+saved-stops-booking caller live repo task allowed same state a s r =
+  by rewrite [a, s, r]
+
+proof identical-booking: (lease: Lease) -> (updated: Nat) ->
+  Eq (repeat-booking True True (Held lease Claimed updated)) Reuse
+identical-booking lease updated = refl
+
+proof reuse-claimed: (caller: SessionKey) -> (live: Snapshot) ->
+  (repo: String) -> (task: String) -> (lease: Lease) -> (updated: Nat) ->
+  (a: Eq (verified caller live) True) -> (s: Eq (identical live repo task) True) ->
+  (r: Eq live.state (Held lease Claimed updated)) ->
+  Eq (book caller (Saved live) repo task) Reuse
+reuse-claimed caller live repo task lease updated a s r = by rewrite [a, s, r]
+
+-- Completion and the lifetime of the private session binding.
+proof completion: (original: Binding) -> (live: Snapshot) -> (op: Operation) ->
+  (result: Outcome) -> (now: Nat) -> (u: Eq (unchanged original live) True) ->
+  (a: Eq (authorized original live) True) ->
+  Eq (complete original live op result now)
+     (commit live (finish-live original live op result now))
+completion original live op result now u a = by rewrite [u, a]
+
+proof foreign-completion: (original: Binding) -> (live: Snapshot) -> (op: Operation) ->
+  (result: Outcome) -> (now: Nat) -> (h: Eq (unchanged original live) False) ->
+  Eq (complete original live op result now) (commit live (Rejected NotOwner))
+foreign-completion original live op result now h = by rewrite [h]
+
+proof stale-completion: (original: Binding) -> (live: Snapshot) -> (op: Operation) ->
+  (result: Outcome) -> (now: Nat) -> (u: Eq (unchanged original live) True) ->
+  (a: Eq (authorized original live) False) ->
+  Eq (complete original live op result now) (commit live (Rejected NotOwner))
+stale-completion original live op result now u a = by rewrite [u, a]
+
+proof binding-lifetime: (binding: Binding) -> (lease: Lease) -> (phase: Phase) ->
+  (updated: Nat) -> (event: Event) ->
+  Eq (binding-change binding (Applied (Held lease phase updated) event)) (Keep binding)
+binding-lifetime binding lease phase updated event = refl
+
+proof rejected-keeps-binding: (binding: Binding) -> (reason: Rejection) ->
+  Eq (binding-change binding (Rejected reason)) (Keep binding)
+rejected-keeps-binding binding reason = refl
+
+proof release-clears-binding: (binding: Binding) ->
+  Eq (binding-change binding (Applied Free Released)) (Remove binding)
+release-clears-binding binding = refl

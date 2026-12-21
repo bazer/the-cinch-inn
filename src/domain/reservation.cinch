@@ -100,35 +100,95 @@ valid lease =
   nonblank lease.key.id && nonblank lease.key.owner &&
   nonblank lease.key.token && nonblank lease.task
 
-claim: State -> Lease -> Bool -> Decision
-claim state lease ready = case state of
-  Held _ _ _ -> Rejected Reserved
-  Free -> if not (valid lease) then Rejected InvalidLease
-          else if not ready then Rejected NotReady
-          else Applied (Held lease (Pending Claim) lease.started) ClaimStarted
+start: Lease -> Bool -> Bool -> Decision
+start lease ready is-valid = case is-valid of
+  False -> Rejected InvalidLease
+  True -> case ready of
+    False -> Rejected NotReady
+    True -> Applied (Held lease (Pending Claim) lease.started) ClaimStarted
 
--- The caller retains the key from the start of the operation, including
--- across Git work outside the transaction. Recheck it against live state.
+try-claim: State -> Lease -> Bool -> Bool -> Decision
+try-claim state lease ready is-valid = case state of
+  Held _ _ _ -> Rejected Reserved
+  Free -> start lease ready is-valid
+
+claim: State -> Lease -> Bool -> Decision
+claim state lease ready = try-claim state lease ready (valid lease)
+
+-- Keep the comparisons at the boundary. The decision below is total over
+-- the comparison results, including a reused token with a different ID.
+same-owner: Lease -> ReservationKey -> Bool
+same-owner lease key = lease.key.owner == key.owner
+
+same-token: Lease -> ReservationKey -> Bool
+same-token lease key = lease.key.token == key.token
+
+same-id: Lease -> ReservationKey -> Bool
+same-id lease key = lease.key.id == key.id
+
+same-task: Lease -> String -> Bool
+same-task lease task = lease.task == task
+
+credentials: Bool -> Bool -> Bool -> Bool
+credentials owner token id = case owner of
+  False -> False
+  True -> case token of
+    False -> False
+    True -> id
+
+matches: Lease -> ReservationKey -> Bool
+matches lease key = credentials (same-owner lease key) (same-token lease key) (same-id lease key)
+
+restart: Lease -> Nat -> Bool -> Decision
+restart lease now ready = case ready of
+  False -> Rejected NotReady
+  True -> Applied (Held lease (Pending Claim) now) ClaimResumed
+
+resume-claim: Lease -> Phase -> Nat -> Bool -> Bool -> Decision
+resume-claim lease phase now same ready = case same of
+  False -> Rejected CannotResume
+  True -> case phase of
+    Pending Claim -> restart lease now ready
+    Blocked Claim -> restart lease now ready
+    _ -> Rejected CannotResume
+
+finish-pending: Lease -> Nat -> Operation -> Outcome -> Decision
+finish-pending lease now op outcome = case outcome of
+  Failure -> Applied (Held lease (Blocked op) now) (Failed op)
+  Success -> case op of
+    Claim -> Applied (Held lease Claimed now) ClaimFinished
+    Release -> Applied Free Released
+
+finish: Lease -> Phase -> Nat -> Operation -> Outcome -> Decision
+finish lease phase now op outcome = case phase of
+  Pending Claim -> case op of
+    Claim -> finish-pending lease now Claim outcome
+    Release -> Rejected UnexpectedResult
+  Pending Release -> case op of
+    Claim -> Rejected UnexpectedResult
+    Release -> finish-pending lease now Release outcome
+  Blocked _ -> Rejected UnexpectedResult
+  Claimed -> Rejected UnexpectedResult
+
+task-matches: Lease -> Action -> Bool
+task-matches lease action = case action of
+  ResumeClaim task _ -> same-task lease task
+  _ -> True
+
+guard-action: Bool -> Lease -> Phase -> Action -> Nat -> Bool -> Decision
+guard-action allowed lease phase action now same = case allowed of
+  False -> Rejected NotOwner
+  True -> case action of
+    Heartbeat -> Applied (Held lease phase now) HeartbeatRecorded
+    ResumeClaim _ ready -> resume-claim lease phase now same ready
+    BeginRelease -> Applied (Held lease (Pending Release) now) ReleaseStarted
+    Finish op outcome -> finish lease phase now op outcome
+
+-- Carry the original key across Git work and recheck it against live state.
 act: State -> ReservationKey -> Action -> Nat -> Decision
 act state key action now = case state of
   Free -> Rejected NotOwner
-  Held lease phase _ ->
-    if not (key == lease.key) then Rejected NotOwner
-    else case action of
-      Heartbeat -> Applied (Held lease phase now) HeartbeatRecorded
-      ResumeClaim task ready ->
-        if not (phase == Pending Claim || phase == Blocked Claim) || not (lease.task == task)
-        then Rejected CannotResume
-        else if not ready then Rejected NotReady
-        else Applied (Held lease (Pending Claim) now) ClaimResumed
-      BeginRelease -> Applied (Held lease (Pending Release) now) ReleaseStarted
-      Finish op outcome ->
-        if not (phase == Pending op) then Rejected UnexpectedResult
-        else case outcome of
-          Failure -> Applied (Held lease (Blocked op) now) (Failed op)
-          Success -> case op of
-            Claim -> Applied (Held lease Claimed now) ClaimFinished
-            Release -> Applied Free Released
+  Held lease phase _ -> guard-action (matches lease key) lease phase action now (task-matches lease action)
 
 data Candidate = {
   name: String,
@@ -143,14 +203,18 @@ data Selection
   deriving (Eq)
 
 -- Preserve the registry order. Only skips before a claim may fall through.
+select-with: List Candidate -> Lease -> Bool -> Selection
+select-with candidates lease is-valid = case candidates of
+  Nil -> NoCheckout
+  Cons room rest -> case room of
+    Candidate name before ready -> case try-claim before lease ready is-valid of
+      Applied state event -> Selected name state event
+      Rejected Reserved -> select-with rest lease is-valid
+      Rejected NotReady -> select-with rest lease is-valid
+      Rejected reason -> Stopped reason
+
 select-room: List Candidate -> Lease -> Selection
-select-room candidates lease = case candidates of
-  [] -> NoCheckout
-  room : rest -> case claim room.state lease room.ready of
-    Applied state event -> Selected room.name state event
-    Rejected Reserved -> select-room rest lease
-    Rejected NotReady -> select-room rest lease
-    Rejected reason -> Stopped reason
+select-room candidates lease = select-with candidates lease (valid lease)
 
 -- Schema 5 represents Free by the absence of a reservation row.
 encode-phase: Phase -> (String, String)
@@ -169,3 +233,289 @@ decode-phase status operation =
   else if status == "blocked" && operation == "claim" then Some (Blocked Claim)
   else if status == "blocked" && operation == "release" then Some (Blocked Release)
   else None
+
+-- Reservation laws
+proof no-takeover: (lease: Lease) -> (phase: Phase) -> (updated: Nat) ->
+  (other: Lease) -> (ready: Bool) ->
+  Eq (claim (Held lease phase updated) other ready) (Rejected Reserved)
+no-takeover lease phase updated other ready = refl
+
+proof rejection-preserves-state: (before: State) -> (reason: Rejection) ->
+  Eq (next-state before (Rejected reason)) before
+rejection-preserves-state before reason = refl
+
+proof free-rejects-actions: (key: ReservationKey) -> (action: Action) -> (now: Nat) ->
+  Eq (act Free key action now) (Rejected NotOwner)
+free-rejects-actions key action now = refl
+
+proof accepted-event: (state: State) -> (event: Event) ->
+  Eq (history-event (Applied state event)) (Some event)
+accepted-event state event = refl
+
+proof start-claim: (lease: Lease) -> (h: Eq (valid lease) True) ->
+  Eq (claim Free lease True) (Applied (Held lease (Pending Claim) lease.started) ClaimStarted)
+start-claim lease h = by rewrite [h]
+
+proof unready-cannot-start: (lease: Lease) -> (h: Eq (valid lease) True) ->
+  Eq (claim Free lease False) (Rejected NotReady)
+unready-cannot-start lease h = by rewrite [h]
+
+proof invalid-lease-rejected: (lease: Lease) -> (ready: Bool) -> (h: Eq (valid lease) False) ->
+  Eq (claim Free lease ready) (Rejected InvalidLease)
+invalid-lease-rejected lease ready h = by rewrite [h]
+
+spec rejected-event: Rejection -> Option Event
+rejected-event _ = None
+
+proof no-rejected-event: (reason: Rejection) ->
+  Eq (history-event (Rejected reason)) (rejected-event reason)
+no-rejected-event reason = refl
+
+proof wrong-owner: (lease: Lease) -> (phase: Phase) -> (updated: Nat) ->
+  (key: ReservationKey) -> (action: Action) -> (now: Nat) ->
+  (h: Eq (same-owner lease key) False) ->
+  Eq (act (Held lease phase updated) key action now) (Rejected NotOwner)
+wrong-owner lease phase updated key action now h = by rewrite [h]
+
+proof wrong-token: (lease: Lease) -> (phase: Phase) -> (updated: Nat) ->
+  (key: ReservationKey) -> (action: Action) -> (now: Nat) ->
+  (owner: Bool) -> (o: Eq (same-owner lease key) owner) ->
+  (h: Eq (same-token lease key) False) ->
+  Eq (act (Held lease phase updated) key action now) (Rejected NotOwner)
+wrong-token lease phase updated key action now owner o h = case owner of
+  True -> by rewrite [o, h]
+  False -> by rewrite [o]
+
+proof heartbeat-only-refreshes-time: (lease: Lease) -> (phase: Phase) ->
+  (updated: Nat) -> (key: ReservationKey) -> (now: Nat) ->
+  (h: Eq (matches lease key) True) ->
+  Eq (act (Held lease phase updated) key Heartbeat now)
+     (Applied (Held lease phase now) HeartbeatRecorded)
+heartbeat-only-refreshes-time lease phase updated key now h = by rewrite [h]
+
+proof begin-release: (lease: Lease) -> (phase: Phase) -> (updated: Nat) ->
+  (key: ReservationKey) -> (now: Nat) -> (h: Eq (matches lease key) True) ->
+  Eq (act (Held lease phase updated) key BeginRelease now)
+     (Applied (Held lease (Pending Release) now) ReleaseStarted)
+begin-release lease phase updated key now h = by rewrite [h]
+
+proof claim-succeeds: (lease: Lease) -> (updated: Nat) -> (key: ReservationKey) ->
+  (now: Nat) -> (h: Eq (matches lease key) True) ->
+  Eq (act (Held lease (Pending Claim) updated) key (Finish Claim Success) now)
+     (Applied (Held lease Claimed now) ClaimFinished)
+claim-succeeds lease updated key now h = by rewrite [h]
+
+proof release-succeeds: (lease: Lease) -> (updated: Nat) -> (key: ReservationKey) ->
+  (now: Nat) -> (h: Eq (matches lease key) True) ->
+  Eq (act (Held lease (Pending Release) updated) key (Finish Release Success) now)
+     (Applied Free Released)
+release-succeeds lease updated key now h = by rewrite [h]
+
+proof failure-retains-lease: (lease: Lease) -> (op: Operation) -> (updated: Nat) ->
+  (key: ReservationKey) -> (now: Nat) -> (h: Eq (matches lease key) True) ->
+  Eq (act (Held lease (Pending op) updated) key (Finish op Failure) now)
+     (Applied (Held lease (Blocked op) now) (Failed op))
+failure-retains-lease lease op updated key now h = case op of
+  Claim -> by rewrite [h]
+  Release -> by rewrite [h]
+
+proof resume-after-crash: (lease: Lease) -> (updated: Nat) -> (key: ReservationKey) ->
+  (task: String) -> (now: Nat) -> (h: Eq (matches lease key) True) ->
+  (t: Eq (same-task lease task) True) ->
+  Eq (act (Held lease (Pending Claim) updated) key (ResumeClaim task True) now)
+     (Applied (Held lease (Pending Claim) now) ClaimResumed)
+resume-after-crash lease updated key task now h t = by rewrite [h, t]
+
+proof resume-after-failure: (lease: Lease) -> (updated: Nat) -> (key: ReservationKey) ->
+  (task: String) -> (now: Nat) -> (h: Eq (matches lease key) True) ->
+  (t: Eq (same-task lease task) True) ->
+  Eq (act (Held lease (Blocked Claim) updated) key (ResumeClaim task True) now)
+     (Applied (Held lease (Pending Claim) now) ClaimResumed)
+resume-after-failure lease updated key task now h t = by rewrite [h, t]
+
+proof wrong-task: (lease: Lease) -> (phase: Phase) -> (updated: Nat) ->
+  (key: ReservationKey) -> (task: String) -> (ready: Bool) -> (now: Nat) ->
+  (h: Eq (matches lease key) True) -> (t: Eq (same-task lease task) False) ->
+  Eq (act (Held lease phase updated) key (ResumeClaim task ready) now)
+     (Rejected CannotResume)
+wrong-task lease phase updated key task ready now h t = by rewrite [h, t]
+
+spec opposite: Operation -> Operation
+opposite op = case op of
+  Claim -> Release
+  Release -> Claim
+
+proof wrong-completion-rejected: (lease: Lease) -> (pending: Operation) ->
+  (now: Nat) -> (result: Outcome) ->
+  Eq (finish lease (Pending pending) now (opposite pending) result) (Rejected UnexpectedResult)
+wrong-completion-rejected lease pending now result = case pending of
+  Claim -> refl
+  Release -> refl
+
+proof blocked-needs-retry: (lease: Lease) -> (blocked: Operation) -> (now: Nat) ->
+  (op: Operation) -> (result: Outcome) ->
+  Eq (finish lease (Blocked blocked) now op result) (Rejected UnexpectedResult)
+blocked-needs-retry lease blocked now op result = refl
+
+proof duplicate-completion-rejected: (lease: Lease) -> (now: Nat) ->
+  (op: Operation) -> (result: Outcome) ->
+  Eq (finish lease Claimed now op result) (Rejected UnexpectedResult)
+duplicate-completion-rejected lease now op result = refl
+
+-- A prefix can mix occupied and unready rooms in any order.
+data Skipped
+  | Occupied: String -> Lease -> Phase -> Nat -> Bool -> Skipped
+  | Unready: String -> Skipped
+
+spec prefix: List Skipped -> List Candidate -> List Candidate
+prefix skipped rest = case skipped of
+  Nil -> rest
+  Cons room tail -> case room of
+    Occupied name lease phase updated ready ->
+      Cons (Candidate name (Held lease phase updated) ready) (prefix tail rest)
+    Unready name -> Cons (Candidate name Free False) (prefix tail rest)
+
+proof auto-stops-at-first-ready: (name: String) -> (rest: List Candidate) ->
+  (lease: Lease) -> (h: Eq (valid lease) True) ->
+  Eq (select-room (Cons (Candidate name Free True) rest) lease)
+     (Selected name (Held lease (Pending Claim) lease.started) ClaimStarted)
+auto-stops-at-first-ready name rest lease h = by rewrite [h]
+
+proof skip-valid: (skipped: List Skipped) -> (rest: List Candidate) -> (lease: Lease) ->
+  Eq (select-with (prefix skipped rest) lease True) (select-with rest lease True)
+skip-valid skipped rest lease = case skipped of
+  Nil -> refl
+  Cons room tail -> case room of
+    Occupied name held phase updated ready -> skip-valid tail rest lease
+    Unready name -> skip-valid tail rest lease
+
+proof auto-skips-unavailable: (skipped: List Skipped) -> (rest: List Candidate) ->
+  (lease: Lease) -> (h: Eq (valid lease) True) ->
+  Eq (select-room (prefix skipped rest) lease) (select-room rest lease)
+auto-skips-unavailable skipped rest lease h = by rewrite [h, skip-valid skipped rest lease]
+
+proof auto-exhausted: (skipped: List Skipped) -> (lease: Lease) ->
+  (h: Eq (valid lease) True) ->
+  Eq (select-room (prefix skipped Nil) lease) NoCheckout
+auto-exhausted skipped lease h = auto-skips-unavailable skipped Nil lease h
+
+-- Independently characterize the only action that can remove a lease.
+data LeaseIdentity
+  | Retained: Lease -> LeaseIdentity
+  | Removed: Lease -> LeaseIdentity
+
+spec identity-of: Lease -> State -> LeaseIdentity
+identity-of before state = case state of
+  Free -> Removed before
+  Held lease _ _ -> Retained lease
+
+spec expected-lease: Lease -> Bool -> Phase -> Action -> LeaseIdentity
+expected-lease lease allowed phase action = case allowed of
+  False -> Retained lease
+  True -> case action of
+    Finish Release Success -> case phase of
+      Pending Release -> Removed lease
+      _ -> Retained lease
+    _ -> Retained lease
+
+proof retry-retains: (lease: Lease) -> (phase: Phase) -> (updated: Nat) ->
+  (now: Nat) -> (same: Bool) -> (ready: Bool) ->
+  Eq (identity-of lease (next-state (Held lease phase updated)
+      (resume-claim lease phase now same ready))) (Retained lease)
+retry-retains lease phase updated now same ready = case same of
+  False -> refl
+  True -> case phase of
+    Claimed -> refl
+    Pending op -> case op of
+      Release -> refl
+      Claim -> case ready of
+        True -> refl
+        False -> refl
+    Blocked op -> case op of
+      Release -> refl
+      Claim -> case ready of
+        True -> refl
+        False -> refl
+
+proof finish-retains: (lease: Lease) -> (phase: Phase) -> (updated: Nat) ->
+  (now: Nat) -> (op: Operation) -> (result: Outcome) ->
+  Eq (identity-of lease (next-state (Held lease phase updated)
+      (finish lease phase now op result))) (expected-lease lease True phase (Finish op result))
+finish-retains lease phase updated now op result = case op of
+  Claim -> case phase of
+    Claimed -> refl
+    Blocked _ -> refl
+    Pending pending -> case pending of
+      Release -> refl
+      Claim -> case result of
+        Success -> refl
+        Failure -> refl
+  Release -> case result of
+    Success -> case phase of
+      Claimed -> refl
+      Blocked _ -> refl
+      Pending pending -> case pending of
+        Claim -> refl
+        Release -> refl
+    Failure -> case phase of
+      Claimed -> refl
+      Blocked _ -> refl
+      Pending pending -> case pending of
+        Claim -> refl
+        Release -> refl
+
+proof lease-lifetime: (lease: Lease) -> (phase: Phase) -> (updated: Nat) ->
+  (action: Action) -> (now: Nat) -> (allowed: Bool) -> (same: Bool) ->
+  Eq (identity-of lease (next-state (Held lease phase updated)
+      (guard-action allowed lease phase action now same)))
+     (expected-lease lease allowed phase action)
+lease-lifetime lease phase updated action now allowed same = case allowed of
+  False -> refl
+  True -> case action of
+    Heartbeat -> refl
+    BeginRelease -> refl
+    ResumeClaim task ready -> retry-retains lease phase updated now same ready
+    Finish op result -> finish-retains lease phase updated now op result
+
+proof wrong-id: (lease: Lease) -> (phase: Phase) -> (updated: Nat) ->
+  (key: ReservationKey) -> (action: Action) -> (now: Nat) ->
+  (owner: Bool) -> (token: Bool) ->
+  (o: Eq (same-owner lease key) owner) -> (t: Eq (same-token lease key) token) ->
+  (h: Eq (same-id lease key) False) ->
+  Eq (act (Held lease phase updated) key action now) (Rejected NotOwner)
+wrong-id lease phase updated key action now owner token o t h = case owner of
+  False -> by rewrite [o]
+  True -> case token of
+    False -> by rewrite [o, t]
+    True -> by rewrite [o, t, h]
+
+proof act-on-held: (lease: Lease) -> (phase: Phase) -> (updated: Nat) ->
+  (key: ReservationKey) -> (action: Action) -> (now: Nat) ->
+  (allowed: Bool) -> (same: Bool) ->
+  (a: Eq (matches lease key) allowed) -> (t: Eq (task-matches lease action) same) ->
+  Eq (act (Held lease phase updated) key action now)
+     (guard-action allowed lease phase action now same)
+act-on-held lease phase updated key action now allowed same a t = by rewrite [a, t]
+
+-- Pin history independently of the state updates.
+proof retry-journal: (lease: Lease) -> (now: Nat) ->
+  Eq (history-event (restart lease now True)) (Some ClaimResumed)
+retry-journal lease now = refl
+
+proof retry-unready: (lease: Lease) -> (now: Nat) ->
+  Eq (history-event (restart lease now False)) (rejected-event NotReady)
+retry-unready lease now = refl
+
+proof claim-journal: (lease: Lease) -> (now: Nat) ->
+  Eq (history-event (finish lease (Pending Claim) now Claim Success)) (Some ClaimFinished)
+claim-journal lease now = refl
+
+proof release-journal: (lease: Lease) -> (now: Nat) ->
+  Eq (history-event (finish lease (Pending Release) now Release Success)) (Some Released)
+release-journal lease now = refl
+
+proof failure-journal: (lease: Lease) -> (now: Nat) -> (op: Operation) ->
+  Eq (history-event (finish lease (Pending op) now op Failure)) (Some (Failed op))
+failure-journal lease now op = case op of
+  Claim -> refl
+  Release -> refl

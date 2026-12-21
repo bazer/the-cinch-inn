@@ -74,9 +74,9 @@ release the room. A different task from the winner must return
 - [x] Keep [reservation decisions](docs/reservations.md) in pure Cinch
   functions. Feed them snapshots and return a decision, next state and
   history event. Keep Git, SQLite, clocks and randomness in adapters.
-- [ ] Map the [24 reservation laws][laws] and the [session and Git
-  properties][architecture] to named Cinch proofs. Track each as proved,
-  model-checked, tested or open. Preserve the distinction in reports.
+- [x] Map the [24 reservation laws][laws] and the [session and Git
+  properties][architecture] to named Cinch proofs. [Track each](docs/proofs.md)
+  as proved, model-checked, tested or open. Preserve the distinction in reports.
 - [ ] Reuse the transition functions in a finite [Cinch machine][machine].
   Start with two sessions and one room. Explore lost replies, contention,
   stale heartbeats, interrupted claims and returns, retries and late

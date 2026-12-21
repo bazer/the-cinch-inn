@@ -1,0 +1,33 @@
+-- Enumerate the five values of Phase. These edges enumerate data, not
+-- legal room transitions. The native tests also pin the actual spellings.
+import data/bool
+import data/option
+import data/string
+import domain/reservation
+import relation/eq
+
+begin-claim: Phase -> Option Phase
+begin-claim _ = Some (Pending Claim)
+
+begin-release: Phase -> Option Phase
+begin-release _ = Some (Pending Release)
+
+block-claim: Phase -> Option Phase
+block-claim _ = Some (Blocked Claim)
+
+block-release: Phase -> Option Phase
+block-release _ = Some (Blocked Release)
+
+machine PhaseCodec
+  state = Phase
+  init = Claimed
+  actions = [begin-claim, begin-release, block-claim, block-release]
+
+#[invariant(PhaseCodec)]
+phase-roundtrip: Phase -> Bool
+phase-roundtrip phase =
+  let (status, op) = encode-phase phase in
+  decode-phase status op == Some phase
+
+main: Int
+main = 0
