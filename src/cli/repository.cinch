@@ -1,0 +1,20 @@
+import cli/booking
+import data/list
+import data/option
+import data/result
+import data/string
+import platform/sqlite
+import relation/eq
+import storage/catalog
+
+export choose-repo
+
+choose-repo: Db -> String -> [IO] Result (Int, String) String
+choose-repo db requested = case repo-names db of
+  None -> Err failure
+  Some names ->
+    if requested == "" then case names of
+      [one] -> Ok one
+      _ -> Err (problem 2 "repo_required" (string-concat "Choose --repo NAME from: " (string-join names ", ")))
+    else if elem requested names then Ok requested
+    else Err (problem 2 "repo_not_found" "Unknown repository.")

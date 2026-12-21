@@ -1,6 +1,6 @@
 # Booking a disposable room
 
-Stage 3B supports one independent checkout on `main` with `--sync none`.
+Each room is an independent clone. This preview supports `--sync none`.
 Use a fresh private workspace in `/tmp`. The client checks the preview
 identifier before opening a registry for writes. Keep it away from live
 pools. Cross-client access is still unqualified.
@@ -45,7 +45,14 @@ name wins in this order.
 2. `CODEX_THREAD_ID`
 3. `GIT_INN_SESSION`
 
-`book TASK` accepts `--repo NAME`. All five commands return JSON by
+`book TASK` requires `--repo NAME` for a new reservation when several
+repositories are configured. An existing session takes precedence. An
+identical request with no repository still finds the original booking.
+A conflicting task or repo leaves the reservation intact. New bookings
+try rooms in name order, skipping unavailable, held, dirty and locked
+rooms. After starting a claim, all retries stay on that room.
+
+All five commands return JSON by
 default. `room --path` prints only the absolute path and a newline.
 `room` leaves the heartbeat unchanged. `resume` records a heartbeat
 and reports the current branch.
@@ -109,5 +116,5 @@ the owner and token. The returning client must reject its stale result.
 
 The [recovery tests](recovery.md) cover process death at commit boundaries,
 a surviving Git child and two sessions racing for the last room. Other sync
-policies, multi-room pools, discovery, status and history remain later
+policies, discovery, status and history remain later
 stages. Some error messages mention commands that are still in development.

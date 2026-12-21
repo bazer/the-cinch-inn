@@ -1,5 +1,6 @@
 import booking/transaction
 import cli/booking
+import cli/repository
 import cli/request
 import data/bool
 import data/bytes
@@ -11,62 +12,74 @@ import domain/session
 import platform/linux
 import platform/sqlite
 import relation/eq
-import storage/booking
+import storage/catalog
 import text/hex
 
 export booking-command
 
-marker-busy: Request -> (Int, String)
-marker-busy req =
-  if req.verb == "book" then no-checkout
-  else problem 3 "busy" "Another operation is using this checkout."
-
-under-marker: Request -> Room -> Db -> Db -> [IO] (Int, String)
-under-marker req room db gate =
+-- Only a fresh search can skip a candidate. An existing session always
+-- stays on its own checkout, even when its marker cannot be opened.
+attempt: Request -> Room -> Db -> Bool -> Db -> [IO] Option (Int, String)
+attempt req room db searching gate =
   let caller = SessionKey { pool = room.root, session = req.session } in
   let ctx = Context { db = db, gate = gate, room = room, caller = caller, request = req } in
-  if req.verb == "room" then process-request ctx
-  else if begin-write gate False then process-request ctx
-  else marker-busy req
+  if req.verb == "room" then Some (process-request ctx)
+  else if not (begin-write gate False) then
+    if searching then None else Some (problem 3 "busy" "Another operation is using this checkout.")
+  else if searching then try-candidate ctx
+  else Some (process-request ctx)
 
-open-marker: Request -> Room -> Db -> [IO] (Int, String)
-open-marker req room db =
-  let refused = if req.verb == "book" then no-checkout
-                else if req.verb == "room" then problem 4 "binding_invalid" "Cannot verify the checkout and its marker."
-                else unavailable in
-  let marker = marker-file room in
-  if not (independent room.path) then refused
-  else if not (with-db marker True False (\gate -> marker-matches gate room)) then refused
-  else with-db marker False refused (under-marker req room db)
+open-marker: Request -> Room -> Db -> Bool -> [IO] Option (Int, String)
+open-marker req room db searching =
+  let refused = if searching then None
+                else if req.verb == "room" then Some (problem 4 "binding_invalid" "Cannot verify the checkout and its marker.")
+                else Some unavailable in
+  if not (usable-marker room) then refused
+  else with-db (marker-file room) False refused (attempt req room db searching)
 
-under-session: Request -> Room -> Db -> Db -> [IO] (Int, String)
-under-session req room db lock =
-  if begin-write lock True then open-marker req room db
-  else busy
+search: Request -> Registry -> Db -> String -> List String -> [IO] (Int, String)
+search req pool db repo names = case names of
+  [] -> no-checkout
+  name : rest -> case locate db pool name of
+    None -> search req pool db repo rest
+    Some room ->
+      if not (room.repo == repo) then stale-binding
+      else case open-marker req room db True of
+        None -> search req pool db repo rest
+        Some answer -> answer
 
--- Acquire in session, room, registry order. Only the last lock is dropped
+-- Resolve under the session gate, before requiring --repo. Replaying a
+-- request must still work when another repository has since been added.
+route: Request -> Registry -> Db -> [IO] (Int, String)
+route req pool db =
+  let sql = "SELECT coalesce((SELECT checkout FROM sessions WHERE session=?),''),EXISTS(SELECT 1 FROM leases WHERE owner=?)" in
+  case row db sql [req.session, req.session] of
+    Some ["", "1"] -> stale-binding
+    Some ["", "0"] ->
+      if not (req.verb == "book") then no-session (req.verb == "room")
+      else case choose-repo db req.repo of
+        Err reply -> reply
+        Ok repo -> case room-names db repo of
+          None -> failure
+          Some names -> search req pool db repo names
+    Some [name, _] -> case locate db pool name of
+      None -> stale-binding
+      Some room -> case open-marker req room db False of
+        None -> unavailable
+        Some answer -> answer
+    _ -> failure
+
+-- Acquire writers in session, room, registry order. Only the last lock is dropped
 -- and reacquired around Git. A lookup needs no writer lock.
-open-session: Request -> Room -> Db -> [IO] (Int, String)
-open-session req room db =
+open-session: Request -> Registry -> Db -> [IO] (Int, String)
+open-session req pool db =
   let hash = hex-encode (sha256-bytes (string-to-bytes req.session)) in
-  let file = string-concat-all [room.root, "/.repo-pool-bend/session-", hash, ".db"] in
-  if not (registered db room) then unknown-pool
-  else if req.verb == "room" then open-marker req room db
+  let file = string-concat-all [pool.root, "/.repo-pool-bend/session-", hash, ".db"] in
+  if req.verb == "room" then route req pool db
   else if not (session-file file) then unavailable
-  else with-db file False failure (under-session req room db)
-
-open-pool: Request -> String -> String -> [IO] (Int, String)
-open-pool req root id =
-  let file = string-concat root "/.repo-pool-bend/pool.db" in
-  case with-db file True None (\db -> locate db root id) of
-    None -> unknown-pool
-    Some room -> with-db file False unknown-pool (open-session req room)
+  else with-db file False failure (\lock -> if begin-write lock True then route req pool db else busy)
 
 booking-command: String -> String -> List String -> [IO] (Int, String)
 booking-command path verb args = case parse-request verb args of
   Err message -> usage-error message
-  Ok req -> case canonical path of
-    None -> unknown-pool
-    Some root -> case preview-id root of
-      None -> unknown-pool
-      Some id -> open-pool req root id
+  Ok req -> with-registry path unknown-pool (open-session req)

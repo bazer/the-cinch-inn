@@ -1,0 +1,128 @@
+import cli/booking
+import data/bool
+import data/char
+import data/list
+import data/nat
+import data/option
+import data/path
+import data/result
+import data/string
+import platform/git
+import relation/eq
+
+export Options (..), parse-pool, valid-name, default-text, repository-name
+export PoolReply (..), diagnostic, report, unavailable-pool, broken, valid-zone, valid-branch
+
+data PoolReply = { output: Bool, status: Int, text: String }
+
+diagnostic: (Int, String) -> PoolReply
+diagnostic reply = case reply of
+  (code, text) -> PoolReply { output = False, status = code, text = text }
+
+report: Int -> String -> PoolReply
+report code text = PoolReply { output = True, status = code, text = string-concat text "\n" }
+
+unavailable-pool: PoolReply
+unavailable-pool = diagnostic unknown-pool
+
+broken: PoolReply
+broken = diagnostic failure
+
+data Options = {
+  action: String,
+  source: String,
+  total: Nat,
+  repo: String,
+  base: String,
+  remote: String,
+  label: String,
+  zone: String,
+  sync: String,
+  json: Bool,
+}
+
+initial: String -> Options
+initial action = Options { action = action, source = "", total = 0, repo = "", base = "",
+  remote = "", label = "", zone = "", sync = "", json = False }
+
+default-text: String -> String -> String
+default-text value fallback = if value == "" then fallback else value
+
+name-char: Char -> Bool
+name-char c = is-ascii-alpha-numeric c || c == '.' || c == '_' || c == '-'
+
+valid-name: String -> Bool
+valid-name name = case unpack name of
+  first : rest -> is-ascii-alpha-numeric first && all name-char rest
+  [] -> False
+
+repository-name: String -> String
+repository-name source =
+  let name = path-basename (path-from-string source) in
+  if string-has-suffix ".git" name then string-slice name 0 (saturating-sub (string-length name) 4)
+  else name
+
+valid-zone: String -> [IO] Bool
+valid-zone zone =
+  if zone == "" || zone == "UTC" then True
+  else if string-has-prefix "/" zone || string-has-substring ".." zone then False
+  else case run-clean ["/usr/bin/head", "-c", "4", "--", string-concat "/usr/share/zoneinfo/" zone] of
+    Some "TZif" -> True
+    _ -> False
+
+valid-branch: String -> [IO] Bool
+valid-branch name = case git-output ["check-ref-format", "--branch", name] of
+  Some line -> line == string-concat name "\n"
+  None -> False
+
+total: Nat -> List Char -> Option Nat
+total n chars =
+  if n > 1000 then None
+  else case chars of
+    [] -> if n > 0 then Some n else None
+    c : rest -> case digit-value c of
+      None -> None
+      Some d -> total (nat-add (nat-mul 10 n) d) rest
+
+option: Options -> String -> String -> Option Options
+option opts flag arg =
+  if arg == "" || string-has-prefix "--" arg then None
+  else if flag == "--repo" && opts.repo == "" && valid-name arg then Some (Options { ..opts, repo = arg })
+  else if opts.action == "expand" then
+    if flag == "--source" && opts.source == "" then Some (Options { ..opts, source = arg }) else None
+  else if flag == "--base-branch" && opts.base == "" && not (string-has-prefix "-" arg) then Some (Options { ..opts, base = arg })
+  else if flag == "--remote" && opts.remote == "" && valid-name arg then Some (Options { ..opts, remote = arg })
+  else if flag == "--name" && opts.label == "" then Some (Options { ..opts, label = arg })
+  else if flag == "--time-zone" && opts.zone == "" then Some (Options { ..opts, zone = arg })
+  else if flag == "--sync" && opts.sync == "" && arg == "none" then Some (Options { ..opts, sync = arg })
+  else None
+
+invalid: Result String Options
+invalid = Err "Invalid pool options. Run git cinch help."
+
+options: Options -> List String -> Result String Options
+options opts args = case args of
+  [] ->
+    if opts.action == "create" && not (opts.sync == "none") then Err "Use --sync none in this preview."
+    else if opts.total == 0 then
+      if opts.action == "expand" then invalid else Ok (Options { ..opts, total = 1 })
+    else Ok opts
+  "--json" : rest -> if opts.json then invalid else options (Options { ..opts, json = True }) rest
+  word : rest ->
+    if string-has-prefix "--" word then case rest of
+      [] -> invalid
+      value : more -> case option opts word value of
+        None -> invalid
+        Some changed -> options changed more
+    else if opts.total == 0 then case total 0 (unpack word) of
+      None -> Err "Choose a total of 1 to 1000 rooms."
+      Some n -> options (Options { ..opts, total = n }) rest
+    else invalid
+
+parse-pool: List String -> Result String Options
+parse-pool args = case args of
+  [] -> Ok (initial "show")
+  ["--json"] -> Ok (initial "show")
+  "expand" : "to" : rest -> options (initial "expand") rest
+  "create" : source : rest -> options (Options { ..(initial "create"), source = source }) rest
+  _ -> invalid

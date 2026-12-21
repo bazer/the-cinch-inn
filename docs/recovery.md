@@ -27,7 +27,9 @@ on that fixture's registry. It stops the process immediately before the
 selected call or immediately after SQLite reports success. The parent
 requires an observed `SIGSTOP`, sends `SIGKILL` and checks that no reply
 was delivered. Missing the stop or exceeding the deadline fails the test.
-The library is never linked into the client or installed.
+The library is never linked into the client or installed. The separate
+[pool tests](pool-creation.md) also use it to pause the first pool directory
+rename before or after publication.
 
 | Interrupted command | Stop point | Durable state | Next action by the owner |
 | --- | --- | --- | --- |

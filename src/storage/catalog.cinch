@@ -1,0 +1,109 @@
+import data/bool
+import data/list
+import data/option
+import data/string
+import platform/linux
+import platform/sqlite
+import relation/eq
+
+export Registry (..), Repository (..), Room (..), with-registry, matches-registry
+export repo-names, room-names, repository, locate, marker-file, marker-matches, registered, usable-marker
+
+data Registry = { root: String, id: String }
+
+data Repository = {
+  name: String,
+  base: String,
+  remote: String,
+  identity: String,
+  policy: String,
+}
+
+data Room = {
+  root: String,
+  id: String,
+  name: String,
+  path: String,
+  repo: String,
+  base: String,
+}
+
+matches-registry: Db -> Registry -> [IO] Bool
+matches-registry db pool = case scalar db "PRAGMA user_version" [] of
+  Some "5" -> case scalar db "SELECT id FROM settings WHERE singleton=1 AND root=?" [pool.root] of
+    Some id -> id == pool.id
+    None -> False
+  _ -> False
+
+-- Check immutable identity before allowing journal recovery. Read the
+-- actual inventory only through the live connection, including its WAL.
+with-registry: forall a. String -> a -> (Registry -> Db -> [IO] a) -> [IO] a
+with-registry path refused action = case canonical path of
+  None -> refused
+  Some root -> case preview-id root of
+    None -> refused
+    Some id ->
+      let pool = Registry { root = root, id = id } in
+      let file = string-concat root "/.repo-pool-bend/pool.db" in
+      if not (with-db file True False (\db -> matches-registry db pool)) then refused
+      else with-db file False refused (\db -> if matches-registry db pool then action pool db else refused)
+
+names: List (List String) -> List String -> Option (List String)
+names records acc = case records of
+  [] -> Some (reverse acc)
+  [name] : rest -> if name == "" then None else names rest (name : acc)
+  _ -> None
+
+repo-names: Db -> [IO] Option (List String)
+repo-names db = case rows db "SELECT name FROM repositories ORDER BY name" [] of
+  None -> None
+  Some records -> names records []
+
+room-names: Db -> String -> [IO] Option (List String)
+room-names db repo = case rows db "SELECT name FROM checkouts WHERE repository=? ORDER BY name" [repo] of
+  None -> None
+  Some records -> names records []
+
+repository: Db -> String -> [IO] Option Repository
+repository db name =
+  let sql = "SELECT base_branch,remote,remote_identity,sync_mode FROM repositories WHERE name=?" in
+  case row db sql [name] of
+    Some [base, remote, identity, policy] ->
+      Some (Repository { name = name, base = base, remote = remote, identity = identity, policy = policy })
+    _ -> None
+
+locate: Db -> Registry -> String -> [IO] Option Room
+locate db pool name =
+  let sql = string-concat-all [
+        "SELECT c.path,c.repository,r.base_branch FROM checkouts c JOIN repositories r ON r.name=c.repository ",
+        "WHERE c.name=? AND r.sync_mode='none'"] in
+  case row db sql [name] of
+    Some [path, repo, base] ->
+      if path == string-concat-all [pool.root, "/", name] && not (string-has-substring "/" name) &&
+         not (name == "." || name == ".." || name == "") then
+        Some (Room { root = pool.root, id = pool.id, name = name, path = path, repo = repo, base = base })
+      else None
+    _ -> None
+
+registered: Db -> Room -> [IO] Bool
+registered db room =
+  let pool = Registry { root = room.root, id = room.id } in
+  if not (matches-registry db pool) then False
+  else case locate db pool room.name of
+    Some current -> current.path == room.path && current.repo == room.repo && current.base == room.base
+    None -> False
+
+marker-file: Room -> String
+marker-file room = string-concat room.path "/.git/repo-pool-bend.db"
+
+marker-matches: Db -> Room -> [IO] Bool
+marker-matches gate room =
+  let sql = "SELECT pool_id,checkout,root FROM binding,location WHERE binding.singleton=1 AND location.singleton=1" in
+  case row gate sql [] of
+    Some [id, name, root] -> id == room.id && root == room.root && name == room.name
+    _ -> False
+
+usable-marker: Room -> [IO] Bool
+usable-marker room =
+  if not (independent room.path) then False
+  else with-db (marker-file room) True False (\gate -> marker-matches gate room)

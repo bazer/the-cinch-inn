@@ -23,3 +23,16 @@ int sqlite3_step(sqlite3_stmt *stmt) {
     if (rc == SQLITE_DONE && !getenv("CINCH_TEST_BEFORE")) raise(SIGSTOP);
     return rc;
 }
+
+// The first pool is published by a single no-replace directory rename.
+// Filter the destination so Git's internal renames are never interrupted.
+int renameat2(int oldfd, const char *from, int newfd, const char *to, unsigned flags) {
+    int (*move)(int, const char *, int, const char *, unsigned) = dlsym(RTLD_NEXT, "renameat2");
+    if (!move) abort();
+    const char *path = getenv("CINCH_TEST_PUBLISH");
+    if (!path || strcmp(path, to)) return move(oldfd, from, newfd, to, flags);
+    if (getenv("CINCH_TEST_BEFORE")) raise(SIGSTOP);
+    int rc = move(oldfd, from, newfd, to, flags);
+    if (!rc && !getenv("CINCH_TEST_BEFORE")) raise(SIGSTOP);
+    return rc;
+}

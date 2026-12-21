@@ -2,6 +2,10 @@
 
 from contextlib import closing
 import json
+import os
+import shutil
+import signal
+import time
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -13,11 +17,11 @@ from compare import CINCH, environment, invoke, seed
 
 class PoolCase(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory(prefix="cinch #? ✓ ", dir="/tmp")
+        tmp = tempfile.TemporaryDirectory(prefix="cinch ✓ ", dir="/tmp")
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         seed(self.root)
-        self.pool = self.root / "pool"
+        self.pool = self.root / "pool #?"
         self.meta = self.pool / ".repo-pool-bend"
         self.registry = self.meta / "pool.db"
         self.room = self.pool / "repo-0"
@@ -37,6 +41,41 @@ class PoolCase(unittest.TestCase):
         if error:
             self.assertEqual(data["error"]["code"], error)
         return data
+
+    def kill_at_commit(self, args, index, *, before):
+        # LD_PRELOAD splits paths at spaces and colons. The pool fixture uses
+        # spaces and Unicode, so copy the test library to a private short path.
+        self.kill_at_boundary(args, {"CINCH_TEST_REGISTRY": str(self.registry),
+                                     "CINCH_TEST_COMMIT": str(index)}, before)
+
+    def kill_at_boundary(self, args, boundary, before):
+        with tempfile.TemporaryDirectory(dir="/tmp") as directory:
+            hook = Path(directory) / "pause.so"
+            shutil.copyfile(CINCH.with_name("pause.so"), hook)
+            env = environment(self.root) | {"LD_PRELOAD": str(hook)} | boundary
+            if before:
+                env["CINCH_TEST_BEFORE"] = "1"
+            session = [] if args[0] == "pool" else ["--session", "alice"]
+            words = [CINCH, "--pool", self.pool, *args, *session, "--json"]
+            with subprocess.Popen(words, cwd=self.root, env=env, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE) as client:
+                try:
+                    deadline = time.monotonic() + 15
+                    while time.monotonic() < deadline:
+                        status = os.waitid(os.P_PID, client.pid,
+                                           os.WSTOPPED | os.WEXITED | os.WNOHANG | os.WNOWAIT)
+                        if status is not None:
+                            self.assertEqual((status.si_code, status.si_status),
+                                             (os.CLD_STOPPED, signal.SIGSTOP))
+                            break
+                        time.sleep(0.005)
+                    else:
+                        self.fail("Client did not reach the requested publication or commit")
+                finally:
+                    client.kill()
+                    out, err = client.communicate(timeout=10)
+                self.assertEqual(client.returncode, -signal.SIGKILL)
+                self.assertFalse(out or err, "A response escaped before the interruption")
 
     def sql(self, sql, args=()):
         with closing(sqlite3.connect(self.registry)) as db, db:

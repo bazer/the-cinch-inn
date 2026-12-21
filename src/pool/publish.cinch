@@ -1,0 +1,150 @@
+import data/bool
+import data/bytes
+import data/list
+import data/option
+import data/result
+import data/string
+import domain/readiness
+import platform/git
+import platform/linux
+import platform/sqlite
+import relation/eq
+import storage/catalog
+import storage/schema
+import text/hex
+import text/scan (string-chomp)
+
+export add-room, source-digest, verified-source
+
+source-digest: String -> String
+source-digest path = hex-encode (sha256-bytes (string-to-bytes path))
+
+-- Use only the canonical local source whose digest was registered. Do
+-- not expose the effective URL of an edited remote in reports.
+verified-source: String -> Repository -> [IO] Option String
+verified-source path repo = case git-output ["-C", path, "remote", "get-url", "--all", repo.remote] of
+  None -> None
+  Some output ->
+    let url = string-chomp output in
+    if not (string-has-prefix "/tmp/" url) || string-has-substring "\n" url then None
+    else case canonical url of
+      Some source -> if source-digest source == repo.identity then Some source else None
+      None -> None
+
+data Receipt = { files: String, nonce: String, head: String }
+
+data Target = {
+  pool: Registry,
+  db: Db,
+  repo: Repository,
+  name: String,
+  path: String,
+}
+
+conflict: Result (String, String) String
+conflict = Err ("path_conflict", "Room path already exists without a matching publication. Inspect it before retrying.")
+
+changed: Result (String, String) String
+changed = Err ("publication_changed", "Check local work, base and remote at the preserved path before retrying.")
+
+failed: Result (String, String) String
+failed = Err ("stage_failed", "Cannot register staged clone.")
+
+fingerprint: String -> [IO] Option String
+fingerprint path =
+  run-clean ["/usr/bin/stat", "-c", "%d:%i", "--", path, string-concat path "/.git",
+             string-concat path "/.git/repo-pool-bend.db"]
+
+stage-path: Target -> String -> String
+stage-path dest nonce = string-concat-all [dest.pool.root, "/.repo-pool-bend/clone.", nonce]
+
+-- The receipt was committed before the directory rename. Consume that
+-- exact receipt together with registration, while retaining the marker gate.
+register: Target -> Receipt -> Db -> [IO] Result (String, String) String
+register dest receipt gate =
+  let remove = "DELETE FROM pending_rooms WHERE name=? AND repository=? AND files=? AND nonce=? AND head=?" in
+  let insert = "INSERT INTO checkouts(name,repository,path) VALUES(?,?,?)" in
+  if not (begin-write dest.db True) then failed
+  else if not (same-file gate) then conflict
+  else if not (same-file dest.db) then failed
+  else if not (matches-registry dest.db dest.pool) then failed
+  else if not (change-one dest.db remove [dest.name, dest.repo.name, receipt.files, receipt.nonce, receipt.head]) then conflict
+  else if not (change-one dest.db insert [dest.name, dest.repo.name, dest.path]) then failed
+  else if commit-write dest.db then Ok dest.path else failed
+
+verify-head: Target -> Receipt -> Db -> [IO] Result (String, String) String
+verify-head dest receipt gate = case verified-source dest.path dest.repo of
+  None -> changed
+  Some _ -> case examine dest.path of
+    work -> case ready-room work dest.repo.base of
+      Ineligible _ -> changed
+      Eligible ->
+        if not (work.head == receipt.head) then changed
+        else case fingerprint dest.path of
+          Some files -> if files == receipt.files then register dest receipt gate else conflict
+          None -> conflict
+
+verify-marker: Target -> Receipt -> Room -> Db -> [IO] Result (String, String) String
+verify-marker dest receipt room gate =
+  if not (begin-write gate False) then Err ("busy", "Another operation is using this checkout.")
+  else if not (marker-matches gate room) then conflict
+  else case scalar gate "SELECT nonce FROM publication" [] of
+    Some nonce -> if nonce == receipt.nonce then verify-head dest receipt gate else conflict
+    None -> conflict
+
+verify: Target -> Receipt -> [IO] Result (String, String) String
+verify dest receipt =
+  let room = Room { root = dest.pool.root, id = dest.pool.id, name = dest.name,
+                    path = dest.path, repo = dest.repo.name, base = dest.repo.base } in
+  if not (independent dest.path) then conflict
+  else case fingerprint dest.path of
+    Some files ->
+      if not (files == receipt.files) then conflict
+      else with-db (marker-file room) False conflict (verify-marker dest receipt room)
+    None -> conflict
+
+-- Recovery may find the clone on either side of RENAME_NOREPLACE. Never
+-- run Git on a pre-existing directory on the strength of its name alone.
+publish-saved: Target -> Receipt -> [IO] Result (String, String) String
+publish-saved dest receipt =
+  let stage = stage-path dest receipt.nonce in
+  if exists dest.path then verify dest receipt
+  else if not (independent stage) then conflict
+  else case fingerprint stage of
+    None -> conflict
+    Some files ->
+      if not (files == receipt.files) then conflict
+      else if publish stage dest.path then verify dest receipt else conflict
+
+prepare: Target -> String -> String -> [IO] Result (String, String) String
+prepare dest source nonce =
+  let stage = stage-path dest nonce in
+  let sql = "INSERT INTO pending_rooms(name,repository,files,nonce,head) VALUES(?,?,?,?,?)" in
+  if not (clone-room stage source dest.repo.base dest.repo.remote) then
+    Err ("clone_failed", "Clone failed. Check source, branch and access, then retry.")
+  else if not (create-marker stage dest.pool dest.name nonce) then failed
+  else case fingerprint stage of
+    None -> failed
+    Some files -> case examine stage of
+      work -> case ready-room work dest.repo.base of
+        Ineligible _ -> changed
+        Eligible ->
+          let receipt = Receipt { files = files, nonce = nonce, head = work.head } in
+          if not (begin-write dest.db True) then failed
+          else if not (matches-registry dest.db dest.pool) then failed
+          else if not (change-one dest.db sql [dest.name, dest.repo.name, files, nonce, work.head]) then failed
+          else if commit-write dest.db then publish-saved dest receipt else failed
+
+add-room: Registry -> Db -> Repository -> String -> String -> String -> [IO] Result (String, String) String
+add-room pool db repo name path source =
+  let dest = Target { pool = pool, db = db, repo = repo, name = name, path = path } in
+  case rows db "SELECT repository,files,nonce,head FROM pending_rooms WHERE name=?" [name] of
+    Some [] ->
+      if exists path then conflict
+      else case random-id of
+        None -> failed
+        Some nonce -> prepare dest source nonce
+    Some [[owner, files, nonce, head]] ->
+      if not (owner == repo.name && string-length nonce == 32 && not (string-has-substring "/" nonce)) then conflict
+      else publish-saved dest (Receipt { files = files, nonce = nonce, head = head })
+    _ -> failed

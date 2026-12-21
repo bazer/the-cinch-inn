@@ -1,0 +1,90 @@
+import cli/booking
+import cli/json
+import cli/pool
+import data/bool
+import data/list
+import data/nat
+import data/option
+import data/string
+import domain/readiness
+import platform/git
+import platform/sqlite
+import relation/eq
+import storage/catalog
+import text/scan (string-split-on)
+
+export inventory, growth-report, partial-error
+
+-- One query gives the whole inventory a single read snapshot. Only public
+-- columns are projected, never remote identities or reservation data.
+inventory: Registry -> Db -> [IO] PoolReply
+inventory pool db =
+  let sql = string-concat-all [
+        "SELECT json_object('name',s.name,'root',s.root,'time_zone',s.time_zone,'repositories',",
+        "json((SELECT json_group_array(json_object('name',r.name,'base_branch',r.base_branch,'remote',r.remote,",
+        "'sync_mode',CASE r.sync_mode WHEN 'on-claim' THEN 'on-book' WHEN 'ff-only' THEN 'both' ELSE r.sync_mode END,",
+        "'rooms',json((SELECT json_group_array(json_object('name',c.name,'path',c.path)) ",
+        "FROM (SELECT name,path FROM checkouts WHERE repository=r.name ORDER BY name) c)))) ",
+        "FROM (SELECT * FROM repositories ORDER BY name) r))) FROM settings s WHERE s.id=?"] in
+  case scalar db sql [pool.id] of
+    Some text -> report 0 text
+    None -> broken
+
+array: List String -> String
+array values = string-concat-all ["[", string-join (map quote values) ",", "]"]
+
+partial-error: String -> Nat -> List String -> String -> String -> PoolReply
+partial-error path count added code message =
+  diagnostic (4, string-concat-all [
+    "{\"error\":{\"code\":", quote code, ",\"message\":", quote message,
+    ",\"details\":{\"path\":", quote path, ",\"total\":", string-from-nat count,
+    ",\"added\":", array added, "}}}\n"])
+
+data Health = {
+  paths: List String,
+  missing: List String,
+  issues: List String,
+}
+
+reason: Db -> Room -> [IO] String
+reason db room =
+  if not (usable-marker room) then "unavailable"
+  else case scalar db "SELECT EXISTS(SELECT 1 FROM leases WHERE checkout=?)" [room.name] of
+    Some "1" -> ""
+    Some "0" -> case ready-room (examine room.path) room.base of
+      Eligible -> ""
+      Ineligible issue -> problem-name issue
+    _ -> "unavailable"
+
+inspect-all: Registry -> Db -> List String -> Health -> [IO] Option Health
+inspect-all pool db names acc = case names of
+  [] -> Some acc
+  name : rest -> case locate db pool name of
+    None -> None
+    Some room ->
+      let seen = Health { ..acc, paths = room.path : acc.paths } in
+      case reason db room of
+        "" -> inspect-all pool db rest seen
+        issue ->
+          let message = string-concat-all [name, " unavailable ", issue] in
+          inspect-all pool db rest (Health { ..seen, missing = name : acc.missing, issues = message : acc.issues })
+
+shell-path: String -> String
+shell-path s = string-concat-all ["'", string-join (string-split-on "'" s) "'\\''", "'"]
+
+growth-report: Registry -> Db -> Repository -> List String -> [IO] PoolReply
+growth-report pool db repo added = case room-names db repo.name of
+  None -> broken
+  Some names -> case inspect-all pool db (reverse names) (Health { paths = [], missing = [], issues = [] }) of
+    None -> broken
+    Some health ->
+      let ok = is-empty health.issues in
+      let action = if ok then " book TASK --repo " else " status --details --repo " in
+      let next = string-concat-all ["git cinch --pool ", shell-path pool.root, action, repo.name] in
+      report (if ok then 0 else 4) (string-concat-all [
+        "{\"repository\":", quote repo.name, ",\"root\":", quote pool.root,
+        ",\"base_branch\":", quote repo.base, ",\"sync_mode\":", quote repo.policy,
+        ",\"remote\":", quote repo.remote, ",\"total\":", string-from-nat (list-length names),
+        ",\"added\":", array added, ",\"paths\":", array health.paths,
+        ",\"unavailable\":", array health.missing, ",\"healthy\":", if ok then "true" else "false",
+        ",\"issues\":", array health.issues, ",\"next\":", quote next, "}"])

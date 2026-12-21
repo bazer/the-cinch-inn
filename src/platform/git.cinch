@@ -12,7 +12,7 @@ import text/scan (string-chomp, string-split-on, string-drop)
 import platform/linux
 import relation/eq
 
-export clone-room, current-branch, Work (..), examine, ready-room, perform, git-idle
+export run-clean, git-output, clone-room, current-branch, Work (..), examine, ready-room, perform, git-idle
 
 -- The one-shot process API inherits stderr. Use a constant redirection
 -- script, with every Git argument passed as a separate positional word.
@@ -35,25 +35,26 @@ matches args expected = case git-output args of
   Some actual -> actual == expected
   None -> False
 
-verify-room: String -> String -> [IO] Bool
-verify-room room source =
+verify-room: String -> String -> String -> String -> [IO] Bool
+verify-room room source base remote =
   let dir = string-concat room "/.git" in
   case canonical dir of
     Some resolved ->
       if not (resolved == dir) then False
       else if not (matches ["-C", room, "rev-parse", "--show-toplevel"] (string-concat room "\n")) then False
-      else if not (matches ["-C", room, "symbolic-ref", "HEAD"] "refs/heads/main\n") then False
-      else if not (matches ["-C", room, "remote", "get-url", "origin"] (string-concat source "\n")) then False
+      else if not (matches ["-C", room, "symbolic-ref", "HEAD"] (string-concat-all ["refs/heads/", base, "\n"])) then False
+      else if not (matches ["-C", room, "remote", "get-url", remote] (string-concat source "\n")) then False
       else matches ["-C", room, "status", "--porcelain"] ""
     None -> False
 
-clone-room: String -> String -> [IO] Bool
-clone-room room source =
-  let clone = ["clone", "-q", "--no-local", "--branch", "main", "--", source, room] in
+clone-room: String -> String -> String -> String -> [IO] Bool
+clone-room room source base remote =
+  let clone = ["clone", "-q", "--no-local", "--no-recurse-submodules", "--origin", remote,
+               "--branch", base, "--", source, room] in
   if not (matches ["--git-dir", source, "rev-parse", "--is-bare-repository"] "true\n") then False
   else if not (private-directory room) then False
   else if not (matches clone "") then False
-  else verify-room room source
+  else verify-room room source base remote
 
 -- The marker's SQLite gate belongs to the Cinch client. Mutations also
 -- inherit an independent Linux lock through exec, even if the client dies.
