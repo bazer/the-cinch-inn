@@ -123,9 +123,11 @@ release the room. A different task from the winner must return
 
 ### 5. Complete the public CLI
 
-- [ ] Cover `status`, `history`, `doctor` and `instructions`, including
-  fast and watch modes where supported, filters, time zones, sandbox
-  diagnostics, terminal layout, JSON and redirected output.
+- [x] Support [status and history](docs/views.md) in JSON and redirected
+  output, including filters, fast status, details and history pagination.
+- [ ] Add terminal tables, time zones and watch mode for both views.
+- [ ] Cover `doctor` and `instructions`, including sandbox diagnostics,
+  terminal layout, JSON and redirected output where supported.
 - [ ] Implement [maintenance][maintenance] and `maintenance remove`.
   Require explicit approval and revalidate the reviewed room, full ref
   and tip under lock. Refuse changed tips, active rooms and unsafe bases.

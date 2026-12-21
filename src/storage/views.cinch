@@ -1,0 +1,158 @@
+import cli/booking
+import cli/view
+import data/bool
+import data/list
+import data/nat
+import data/option
+import data/result
+import data/string
+import domain/readiness
+import platform/inspection
+import platform/linux
+import platform/sqlite
+import relation/eq
+import storage/catalog
+
+export view-command
+
+flag: Bool -> String
+flag enabled = if enabled then "1" else "0"
+
+-- Assemble public events only. A legacy source ID marks the record but
+-- neither the original ID nor the original document is public.
+events: String
+events = string-concat-all [
+  "SELECT json_group_array(json(item)) FROM (",
+  "SELECT json_object('sequence',e.sequence,'at',strftime('%Y-%m-%dT%H:%M:%fZ',e.at/1000.0,'unixepoch'),",
+  "'event',e.kind,'repository',c.repository,'checkout',e.checkout,'reservation_id',e.reservation_id,",
+  "'owner',e.owner,'task',CASE WHEN instr(e.task,l.token)>0 THEN '[private]' ELSE e.task END,",
+  "'operation',e.operation,'id',CASE WHEN e.source_id IS NOT NULL THEN 'legacy-'||e.sequence END,",
+  "'error',CASE WHEN instr(e.error,l.token)>0 THEN '[private]' ELSE nullif(e.error,'') END,",
+  "'head',CASE WHEN instr(e.head,l.token)>0 THEN NULL ELSE nullif(e.head,'') END) AS item ",
+  "FROM events e JOIN checkouts c ON c.name=e.checkout LEFT JOIN leases l ON l.reservation_id=e.reservation_id ",
+  "WHERE (?1='' OR c.repository=?1) AND (?2='' OR e.checkout=?2) AND (?3='' OR e.owner=?3) ",
+  "AND (?4='1' OR e.kind NOT IN ('claim_started','claim_resumed','release_started')) ",
+  "AND (?5='1' OR e.kind<>'heartbeat') AND (?6='' OR e.sequence<CAST(?6 AS INTEGER)) ",
+  "ORDER BY e.sequence DESC LIMIT ?7)"]
+
+lease-object: String
+lease-object = string-concat-all [
+  "json_object('checkout',l.checkout,'path',c.path,'reservation_id',l.reservation_id,'owner',l.owner,",
+  "'task',CASE WHEN instr(l.task,l.token)>0 THEN '[private]' ELSE l.task END,",
+  "'state',l.state,'operation',l.operation,'error',",
+  "CASE WHEN instr(l.error,l.token)>0 THEN '[private]' ELSE nullif(l.error,'') END,",
+  "'pulled_at',strftime('%Y-%m-%dT%H:%M:%fZ',l.pulled_at/1000.0,'unixepoch'),",
+  "'claimed_at',strftime('%Y-%m-%dT%H:%M:%fZ',l.claimed_at/1000.0,'unixepoch'),",
+  "'updated_at',strftime('%Y-%m-%dT%H:%M:%fZ',l.updated_at/1000.0,'unixepoch'))"]
+
+-- No filesystem, marker or Git checks run in fast mode. A missing
+-- reservation cannot establish that the checkout is safe to book.
+leases: String
+leases = string-concat-all [
+  "SELECT json_group_array(json(item)) FROM (",
+  "SELECT json_object('checkout',c.name,'repository',c.repository,'path',c.path,",
+  "'status',coalesce(l.state,'unreserved'),'lease',json(CASE WHEN l.checkout IS NOT NULL THEN ",
+  lease-object, " END),",
+  "'git',json_object('readiness','unchecked'),",
+  "'stale',json(CASE WHEN ?3-l.updated_at>CAST(?4 AS INTEGER) THEN 'true' ELSE 'false' END)) AS item ",
+  "FROM checkouts c LEFT JOIN leases l ON l.checkout=c.name ",
+  "WHERE (?1='' OR c.repository=?1) AND (?2='' OR c.name=?2) ORDER BY c.name)"]
+
+result: Db -> String -> List String -> [IO] (Int, String)
+result db sql params = case scalar db sql params of
+  None -> failure
+  Some json -> (0, string-concat json "\n")
+
+recent: Db -> View -> [IO] (Int, String)
+recent db view =
+  let total = if view.limit == 0 then "-1" else string-from-nat view.limit in
+  result db events [view.repo, view.room, view.owner, flag view.details, flag view.beats, view.cursor, total]
+
+quick: Db -> View -> [IO] (Int, String)
+quick db view = case millis of
+  None -> failure
+  Some now -> result db leases [view.repo, view.room, string-from-nat now, string-from-nat (nat-mul 60000 view.minutes)]
+
+-- Probe Git without holding a registry transaction. Match the repository
+-- and room again in the same statement that reads the live lease.
+checked: String
+checked = string-concat-all [
+  "SELECT json_object('checkout',c.name,'repository',c.repository,'path',c.path,",
+  "'status',coalesce(l.state,CASE WHEN ?2='' THEN 'free' ELSE 'unavailable' END),",
+  "'lease',json(CASE WHEN l.checkout IS NOT NULL THEN ", lease-object, " END),",
+  "'git',json_object('branch',CASE WHEN instr(?3,l.token)>0 THEN '[private]' ELSE ?3 END,",
+  "'base_branch',r.base_branch,'sync_mode',?4,'remote',r.remote,'head',nullif(?5,''),",
+  "'base_head',nullif(?6,''),'base_upstream',nullif(?7,''),'upstream_head',nullif(?8,''),",
+  "'ahead',cast(nullif(?9,'') AS INTEGER),'behind',cast(nullif(?10,'') AS INTEGER),",
+  "'changes',CASE WHEN instr(?11,l.token)>0 THEN NULL ELSE nullif(?11,'') END),",
+  "'note',CASE WHEN l.checkout IS NOT NULL AND s.session IS NULL THEN 'unverified_session' ELSE nullif(?2,'') END,",
+  "'stale',json(CASE WHEN ?12-l.updated_at>CAST(?13 AS INTEGER) THEN 'true' ELSE 'false' END)) ",
+  "FROM checkouts c JOIN repositories r ON r.name=c.repository LEFT JOIN leases l ON l.checkout=c.name ",
+  "LEFT JOIN sessions s ON s.checkout=c.name AND s.session=l.owner AND s.owner=l.owner AND s.token=l.token ",
+  "AND s.reservation_id=l.reservation_id AND s.repository=c.repository AND s.root=?14 AND s.pool_id=?15 ",
+  "WHERE c.name=?1 AND c.path=?16 AND c.repository=?17 AND r.base_branch=?18 AND r.remote=?19 ",
+  "AND r.remote_identity=?20 AND r.sync_mode=?21 AND EXISTS(SELECT 1 FROM settings WHERE root=?14 AND id=?15)"]
+
+project: Db -> Room -> Nat -> Inspection -> [IO] Option String
+project db room minutes probe =
+  let git = probe.snapshot in
+  let repo = room.config in
+  let issue = case ready git repo.base of
+        Eligible -> ""
+        Ineligible reason -> problem-name reason in
+  case millis of
+    None -> None
+    Some now -> scalar db checked [
+      room.name, issue, git.branch, public-mode repo.policy, git.head, git.baseHead,
+      probe.upstream, git.tip, git.ahead, git.behind, probe.files, string-from-nat now,
+      string-from-nat (nat-mul 60000 minutes), room.root, room.id, room.path,
+      repo.name, repo.base, repo.remote, repo.identity, repo.policy]
+
+rooms: Registry -> Db -> View -> List String -> List String -> [IO] (Int, String)
+rooms pool db view names acc = case names of
+  [] -> (0, string-concat-all ["[", string-join (reverse acc) ",", "]\n"])
+  name : rest -> case locate db pool name of
+    None -> failure
+    Some room ->
+      if not (view.repo == "" || room.config.name == view.repo) then failure
+      else case probe-room room (view.details || not (view.room == "")) of
+        probe -> case project db room view.minutes probe of
+          None -> failure
+          Some json -> rooms pool db view rest (json : acc)
+
+full: Registry -> Db -> View -> [IO] (Int, String)
+full pool db view =
+  let sql = "SELECT name FROM checkouts WHERE (?1='' OR repository=?1) AND (?2='' OR name=?2) ORDER BY name" in
+  case rows db sql [view.repo, view.room] of
+    None -> failure
+    Some records -> case names records [] of
+      None -> failure
+      Some selected -> rooms pool db view selected []
+
+-- History and fast status validate filters and query one snapshot. Full
+-- status releases it before inspecting Git, then reads each lease afresh.
+inspect: View -> Registry -> Db -> [IO] (Int, String)
+inspect view pool db =
+  let select = string-concat-all [
+        "SELECT ?1='' OR EXISTS(SELECT 1 FROM repositories WHERE name=?1),",
+        "?2='' OR EXISTS(SELECT 1 FROM checkouts WHERE name=?2 AND (?1='' OR repository=?1))"] in
+  if not (exec-sql db "PRAGMA query_only=ON" []) then failure
+  else if not (exec-sql db "BEGIN" []) then failure
+  else if not (matches-registry db pool) then unknown-pool
+  else case row db select [view.repo, view.room] of
+    Some ["0", _] ->
+      if not (view.room == "" || view.fast || view.history) then
+        problem 2 "checkout_not_found" "Unknown checkout in the selected repository."
+      else problem 2 "repo_not_found" "Unknown repository."
+    Some ["1", found] ->
+      if view.history then recent db view
+      else if found == "0" then problem 2 "checkout_not_found" "Unknown checkout in the selected repository."
+      else if view.fast then quick db view
+      else if not (exec-sql db "COMMIT" []) then failure
+      else full pool db view
+    _ -> failure
+
+view-command: String -> Bool -> List String -> [IO] (Int, String)
+view-command root history args = case parse-view history args of
+  Err message -> usage-error message
+  Ok view -> with-registry root unknown-pool (inspect view)

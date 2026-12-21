@@ -11,7 +11,7 @@ import storage/catalog
 import text/scan (string-chomp, string-split-on)
 
 export source-digest, verified-source, remote-identity, bound-remote
-export Tracking (..), inspect-tracking, tracking-ref, local-ref
+export Tracking (..), inspect-tracking, tracking-ref, local-ref, revision
 
 source-digest: String -> String
 source-digest path = hex-encode (sha256-bytes (string-to-bytes path))

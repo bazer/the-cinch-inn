@@ -121,5 +121,5 @@ the owner and token. The returning client must reject its stale result.
 The [recovery tests](recovery.md) cover process death at commit boundaries,
 a surviving Git child and two sessions racing for the last room. The
 [synchronization suite](policy.md#booking-and-return) checks both automatic
-policies. Discovery, status and history remain for later stages. Some
-error messages mention commands that are still in development.
+policies. Use [status and history](views.md) to inspect active reservations
+and events. Discovery and terminal views remain for later stages.

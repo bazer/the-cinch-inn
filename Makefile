@@ -94,6 +94,7 @@ compare: compare-lifecycle
 	python3 comparison/test_compare.py
 	python3 comparison/test_create.py
 	python3 comparison/test_booking.py
+	python3 comparison/test_views.py
 
 compare-lifecycle: bin/git-cinch .tools/reference/git-inn
-	python3 comparison/compare.py ./bin/git-cinch
+	python3 comparison/compare.py ./bin/git-cinch --history

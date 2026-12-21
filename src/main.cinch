@@ -2,6 +2,7 @@ import create
 import cli/request
 import cli/pool
 import booking/service
+import storage/views
 import data/bool
 import data/list
 import data/machine
@@ -15,11 +16,12 @@ version: String
 version = "git-cinch 0.1.0-dev\n"
 
 usage: String
-usage = "The Cinch Inn\n\nUsage: git cinch COMMAND\n\n  help [commands]       Show available commands\n  --version [--details] Show build information\n\n  --pool PATH pool [--json]\n  --pool PATH pool create SOURCE [N] [--sync on-book|both|none] [--repo NAME] [--json]\n  --pool PATH pool register PATH [--repo NAME] [--name NAME] [--sync on-book|both|none] [--json]\n  --pool PATH pool import FILE --root DIR --repo NAME [--legacy-stopped] [--base-branch BRANCH] [--remote NAME] [--sync on-book|both|none] [--json]\n  --pool PATH pool set-sync on-book|both|none [--repo NAME] [--dry-run] [--json]\n  --pool PATH pool expand to N [--repo NAME] [--source SOURCE] [--json]\n  --pool PATH book TASK [--repo NAME] [--session NAME] [--json]\n  --pool PATH room [--session NAME] [--path | --json]\n  --pool PATH resume | leave | retry [--session NAME] [--json]\n\nPreview for disposable pools under /tmp only.\n"
+usage = "The Cinch Inn\n\nUsage: git cinch COMMAND\n\n  help [commands]       Show available commands\n  --version [--details] Show build information\n\n  --pool PATH pool [--json]\n  --pool PATH pool create SOURCE [N] [--sync on-book|both|none] [--repo NAME] [--json]\n  --pool PATH pool register PATH [--repo NAME] [--name NAME] [--sync on-book|both|none] [--json]\n  --pool PATH pool import FILE --root DIR --repo NAME [--legacy-stopped] [--base-branch BRANCH] [--remote NAME] [--sync on-book|both|none] [--json]\n  --pool PATH pool set-sync on-book|both|none [--repo NAME] [--dry-run] [--json]\n  --pool PATH pool expand to N [--repo NAME] [--source SOURCE] [--json]\n  --pool PATH book TASK [--repo NAME] [--session NAME] [--json]\n  --pool PATH room [--session NAME] [--path | --json]\n  --pool PATH resume | leave | retry [--session NAME] [--json]\n  --pool PATH history [ROOM] [--repo NAME] [--owner ID] [--limit N] [--before SEQUENCE] [--details] [--include-heartbeats] [--json]\n  --pool PATH status [ROOM] [--fast] [--details] [--repo NAME] [--stale-minutes N] [--json]\n\nPreview for disposable pools under /tmp only.\n"
 
 data Reply
   | Show: String -> Reply
   | BookingCommand: String -> String -> List String -> Reply
+  | ViewCommand: String -> Bool -> List String -> Reply
   | PoolCommand: String -> List String -> Reply
   | VersionUsage: Reply
   | Invalid: Reply
@@ -28,6 +30,7 @@ pool-command: String -> String -> List String -> Reply
 pool-command root verb args =
   if is-booking verb then BookingCommand root verb args
   else if verb == "pool" then PoolCommand root args
+  else if verb == "history" || verb == "status" then ViewCommand root (verb == "history") args
   else Invalid
 
 dispatch: List String -> Reply
@@ -55,6 +58,9 @@ write-reply fd text status =
 respond: Reply -> [IO] Int
 respond reply = case reply of
   BookingCommand root verb args -> case booking-command root verb args of
+    (0, text) -> write-reply 1 text 0
+    (code, text) -> write-reply 2 text code
+  ViewCommand root history args -> case view-command root history args of
     (0, text) -> write-reply 1 text 0
     (code, text) -> write-reply 2 text code
   PoolCommand root args -> case manage-pool root args of
