@@ -86,5 +86,6 @@ action sequence. Compilation failures and capped searches fail the test.
 These are finite checks with one pool, repository and task. The model
 assumes atomic state, binding and event commits, serialization for a session,
 and enforcement of the marker lock. It admits delayed results from only
-the preceding reservation. Actual child lifetime, lock behavior, database
-rollback and preservation of local Git work require Stage 3 process tests.
+the preceding reservation. The [booking](booking.md) and [recovery](recovery.md)
+tests exercise child lifetime, lock behavior, database rollback and
+preservation of local Git work in separate processes.
