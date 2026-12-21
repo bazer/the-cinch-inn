@@ -116,7 +116,8 @@ stderr. Keep any existing work and inspect the named path before retrying.
 
 ## Scope of the preview
 
-- Supply an explicit destination. Its parent must exist below `/tmp`.
+- Use an explicit destination in scripts. See [pool selection](discovery.md)
+  for the default directory. Its parent must exist below `/tmp`.
   After resolving symlinks, every directory between `/tmp` and the
   destination must belong to the caller and disallow group and other
   writes. Use a new destination or a registry created by this preview.

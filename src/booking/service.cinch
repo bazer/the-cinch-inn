@@ -9,6 +9,7 @@ import data/option
 import data/result
 import data/string
 import domain/session
+import pool/discovery
 import platform/linux
 import platform/sqlite
 import relation/eq
@@ -79,7 +80,9 @@ open-session req pool db =
   else if not (session-file file) then unavailable
   else with-db file False failure (\lock -> if begin-write lock True then route req pool db else busy)
 
-booking-command: String -> String -> List String -> [IO] (Int, String)
-booking-command path verb args = case parse-request verb args of
+booking-command: Destination -> String -> List String -> [IO] (Int, String)
+booking-command dest verb args = case parse-request verb args of
   Err message -> usage-error message
-  Ok req -> with-registry path unknown-pool (open-session req)
+  Ok req -> case resolve dest of
+    Err issue -> issue
+    Ok path -> with-registry path unknown-pool (open-session req)

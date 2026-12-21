@@ -1,5 +1,6 @@
 import cli/booking
 import cli/pool
+import cli/options (valid-filter)
 import data/bool
 import data/list
 import data/option
@@ -11,6 +12,7 @@ import platform/git
 import platform/linux
 import platform/sqlite
 import pool/grow
+import pool/discovery
 import pool/migrate
 import platform/tracking
 import pool/report
@@ -84,7 +86,7 @@ create-pool target opts = case canonical opts.source of
                             identity = source-digest source } in
     if not (string-has-prefix "/tmp/" source) || string-has-substring "\n" source ||
        string-has-substring "\r" source || string-has-substring "#" source || string-has-substring "?" source then clone-failed target
-    else if not (valid-name name) then diagnostic (usage-error "Invalid repository or checkout name.")
+    else if name == "" || not (valid-filter name) then diagnostic (usage-error "Invalid repository or checkout name.")
     else if not (valid-branch repo.base) then diagnostic (usage-error "Invalid branch name.")
     else if not (valid-branch repo.remote) then diagnostic (usage-error "Invalid branch name.")
     else if not (valid-zone opts.zone) then diagnostic (problem 2 "invalid_time_zone" "Unknown time zone. Check system tzdata.")
@@ -104,19 +106,21 @@ initialize-empty root action = case random-id of
     else if not (publish staging root) then discard staging unsafe-root
     else with-registry root setup-failed (serialized action)
 
-register-pool: Bool -> String -> Options -> [IO] PoolReply
-register-pool explicit target opts = case canonical opts.source of
+register-pool: Destination -> Options -> [IO] PoolReply
+register-pool dest opts = case canonical opts.source of
   None -> diagnostic (usage-error "Path does not exist.")
   Some source ->
     let normalized = Options { ..opts, source = source } in
-    if not (valid-name (checkout-name normalized)) then diagnostic (usage-error "Invalid repository or checkout name.")
-    else if target == "" then unavailable-pool
-    else case new-target target of
-      Some root -> if not explicit then diagnostic (problem 2 "pool_not_found" "Use --pool PATH to create a pool with pool register.")
-                   else case first-registration normalized root of
-                     Some refused -> refused
-                     None -> initialize-empty root (register-room normalized)
-      None -> with-registry target unsafe-root (serialized (register-room normalized))
+    let name = checkout-name normalized in
+    if name == "" || not (valid-filter name) then diagnostic (usage-error "Invalid repository or checkout name.")
+    else with-target dest (\target ->
+      if target == "" then unavailable-pool
+      else case new-target target of
+        Some root -> if dest.explicit == "" then diagnostic (problem 2 "pool_not_found" "Use --pool PATH to create a pool with pool register.")
+                     else case first-registration normalized root of
+                       Some refused -> refused
+                       None -> initialize-empty root (register-room normalized)
+        None -> with-registry target unsafe-root (serialized (register-room normalized)))
 
 import-pool: Bool -> String -> Options -> [IO] PoolReply
 import-pool explicit target opts = case import-file opts of
@@ -131,14 +135,16 @@ import-pool explicit target opts = case import-file opts of
       if opts.dry then with-preview-registry target unsafe-root (diagnostic busy) (run-import opts doc True)
       else with-registry target unsafe-root (serialized (run-import opts doc False))
 
-manage-pool: Bool -> String -> List String -> [IO] PoolReply
-manage-pool explicit target args = case parse-pool args of
+manage-pool: Destination -> List String -> [IO] PoolReply
+manage-pool dest args = case parse-pool args of
   Err message -> diagnostic (usage-error message)
   Ok opts ->
-    if opts.action == "register" then register-pool explicit target opts
-    else if target == "" then unavailable-pool
-    else if opts.action == "create" then create-pool target opts
-    else if opts.action == "import" then import-pool explicit target opts
-    else if opts.action == "set-sync" then set-sync target opts
-    else if opts.action == "expand" then with-registry target unavailable-pool (serialized (expand-pool opts))
-    else with-registry target unavailable-pool inventory
+    if opts.action == "register" then register-pool dest opts
+    else with-target dest (\target ->
+      let explicit = not (dest.explicit == "") in
+      if target == "" then unavailable-pool
+      else if opts.action == "create" then create-pool target opts
+      else if opts.action == "import" then import-pool explicit target opts
+      else if opts.action == "set-sync" then set-sync target opts
+      else if opts.action == "expand" then with-registry target unavailable-pool (serialized (expand-pool opts))
+      else with-registry target unavailable-pool inventory)

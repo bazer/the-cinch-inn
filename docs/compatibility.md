@@ -9,7 +9,7 @@ The preview creates [disposable pools](pool-creation.md). Never point it at a li
 | Command | Target options and output | Failure cases to cover | Evidence |
 | --- | --- | --- | --- |
 | Global selection | `--pool`, `REPO_POOL`, discovery, `--repo` | Invalid pool, ambiguous repository | [Discovery](discovery.md) compared for options, environment, parent directories and external markers. Booking accepts `--repo` |
-| `help`, `help commands` | Text, `-h`, direct `--help` | Unknown topic | Shared help entries compared. Topic help open |
+| `help`, `help commands` | Text, `-h`, direct `--help` | Unknown topic | [Catalog](../src/cli/catalog.cinch) checked against the capture. [Topic pages and usage diagnostics](../comparison/test_help.py) compared with Git Inn |
 | `--version` | Text, `--details` | Extra operand, invalid flag | Identity checked separately. Extra operand compared |
 | `pool create` | Source, count, name, zone, repo, branch, remote, sync, JSON | Interrupted setup, invalid source | All three policies. Multiple repositories, schema, output and interrupted creation checked |
 | `book` | Task, repo, session, JSON | No room, busy, conflict, failed claim | Both clients, repeat, conflict, failed fetch and no room. Concurrent same-session calls tested |
@@ -34,6 +34,13 @@ The reference uses exit 1 for general failures, 2 for usage or configuration,
 3 for contention or ownership, 4 for Git, recovery or health failures, and
 130 for interrupted terminal views. Redirected bookings and views default
 to JSON. The [booking tests](booking.md) exercise session precedence.
+
+The help comparison checks the full command index, usage lines and
+flag signatures. It also checks that invalid commands such as
+`room --path --json` give usage errors before looking up a pool, even
+when a checkout marker is damaged. Suggestions come from the command catalog and omit
+the rejected input.
+
 Full terminal layouts remain open. The preview only manages its own
 disposable pools. It rejects unsupported commands with exit 2.
 
@@ -61,7 +68,8 @@ and UTC timestamps are mapped within each trace. Only command references
 in instructions and messages change spelling. The harness checks for
 private credentials before reporting a difference.
 
-The executable, build version, compiler metadata, help text and available
-commands differ intentionally at this stage. The preview reports its own
-compiler revision and schema 5. Generated instructions use `git cinch`.
+The executable, build version, compiler metadata and examples in the help
+text differ intentionally at this stage. See the [third-party notices](../NOTICES.md).
+The preview reports its own compiler revision and schema 5. Generated
+instructions use `git cinch`.
 Shell completions must use the same command when implemented.

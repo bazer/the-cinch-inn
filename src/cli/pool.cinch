@@ -111,10 +111,21 @@ invalid = Err "Invalid pool options. Run git cinch help."
 invalid-policy: Result String Options
 invalid-policy = Err "Expected git cinch pool set-sync POLICY. Run git cinch help pool set-sync."
 
+-- Reject private sources before deriving a destination or opening the
+-- pool, even when expansion would leave the current total unchanged.
+unsafe-source: Options -> Bool
+unsafe-source opts =
+  let source = opts.source in
+  elem opts.action ["create", "expand"] && not (source == "") &&
+    (string-has-prefix "-" source || any (\part -> string-has-substring part source) ["?", "#", "\r", "\n"] ||
+     (string-has-substring "://" source && string-has-substring "@" source))
+
 options: Options -> List String -> Result String Options
 options opts args = case args of
   [] ->
-    if opts.action == "set-sync" then
+    if unsafe-source opts then
+      Err "Supply a source without credentials, query or fragment. Use a Git credential helper."
+    else if opts.action == "set-sync" then
       if opts.sync == "" then invalid-policy else Ok opts
     else if opts.action == "import" then
       if opts.source == "" || opts.legacyRoot == "" || opts.repo == "" then Err "Use pool import FILE --root DIR --repo NAME."
@@ -149,7 +160,7 @@ options opts args = case args of
       else invalid-policy
     else if opts.action == "import" then
       if opts.source == "" then options (Options { ..opts, source = word }) rest else invalid
-    else if opts.total == 0 && not (opts.action == "register") then case total 0 (unpack word) of
+    else if opts.total == 0 && not (opts.action == "register") then case (if string-length word > 4 then None else total 0 (unpack word)) of
       None -> Err "Choose a total of 1 to 1000 rooms."
       Some n -> options (Options { ..opts, total = n }) rest
     else invalid

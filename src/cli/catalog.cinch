@@ -1,0 +1,176 @@
+-- Command and option wording adapted from Git Inn 0.8.0. See NOTICES.md.
+import data/bool
+import data/list
+import data/nat
+import data/option
+import data/string
+import relation/eq
+
+export Topic (..), catalog, command-index, overview, page, usage, lookup-topic
+export switches, valued
+
+data Flag = { key: String, operand: String, hint: String }
+
+flag: String -> String -> String -> Flag
+flag key operand hint = Flag { key = key, operand = operand, hint = hint }
+
+flags: List Flag
+flags = [
+  flag "--pool" "PATH" "Select a pool explicitly",
+  flag "--repo" "NAME" "Select a repository",
+  flag "--session" "NAME" "Override CODEX_THREAD_ID and GIT_INN_SESSION",
+  flag "--json" "" "Print a structured result",
+  flag "--path" "" "Print only the verified room path",
+  flag "--details" "" "Include more detail",
+  flag "--watch" "" "Refresh the terminal view",
+  flag "--interval" "SECONDS" "Set the watch interval (default 3)",
+  flag "--width" "COLUMNS" "Set table width (40 to 4096)",
+  flag "--color" "MODE" "Choose auto, always or never",
+  flag "--table" "" "Print a table even when redirected",
+  flag "--owner" "ID" "Filter events by owner",
+  flag "--before" "SEQUENCE" "Select earlier events",
+  flag "--limit" "N" "Show at most N events (0 for all)",
+  flag "--include-heartbeats" "" "Include booking refreshes",
+  flag "--fast" "" "Show reservations without inspecting Git",
+  flag "--stale-minutes" "N" "Flag inactive bookings after N minutes (default 60)",
+  flag "--sandbox" "" "Check the current environment",
+  flag "--probe-remote" "" "Probe remote access with --sandbox",
+  flag "--name" "NAME" "Set the pool or room name",
+  flag "--time-zone" "IANA_ID" "Set the pool time zone (default UTC)",
+  flag "--source" "SOURCE" "Supply the original clone source",
+  flag "--base-branch" "BRANCH" "Set the base branch (default main)",
+  flag "--remote" "NAME" "Set the Git remote (default origin)",
+  flag "--sync" "POLICY" "Choose on-book (default), both or none",
+  flag "--root" "DIR" "Locate the original clones",
+  flag "--legacy-stopped" "" "Confirm the old client is stopped and import",
+  flag "--dry-run" "" "Preview without applying changes",
+  flag "--apply" "" "Remove the exact reviewed selections"]
+
+switches: List String
+switches = "--help" : "-h" : "--version" : map (\f -> f.key) (filter (\f -> f.operand == "") flags)
+
+valued: List String
+valued = map (\f -> f.key) (filter (\f -> not (f.operand == "")) flags)
+
+data Topic = {
+  key: String,
+  args: String,
+  summary: String,
+  options: List String,
+  example: String,
+  hint: String,
+}
+
+topic: String -> String -> String -> List String -> String -> String -> Topic
+topic key args summary opts example hint =
+  Topic { key = key, args = args, summary = summary, options = opts, example = example, hint = hint }
+
+triples: String
+triples = "maintenance remove ROOM REF TIP [ROOM REF TIP ...] (--dry-run | --apply)"
+
+catalog: List Topic
+catalog =
+  let personal = ["--session", "--json"] in
+  let view = ["--repo", "--details", "--table", "--json", "--watch", "--interval", "--width", "--color"] in
+  let repo = ["--repo", "--base-branch", "--remote", "--sync", "--json"] in
+  [
+    topic "book" "TASK" "Book a clean room" ("--repo" : personal) "book \"Fix login\" --repo api"
+      "Repeat the same task after a lost reply. Use a unique session per worker.",
+    topic "room" "" "Show your current room" ("--path" : personal) "room --path"
+      "Check the booking without changing its heartbeat. Choose --path or --json.",
+    topic "resume" "" "Resume work and refresh your booking" personal "resume"
+      "Run this with the same session in a new shell.",
+    topic "leave" "" "Return your room" personal "leave"
+      "Save your work on a task branch first. Check for free in the reply.",
+    topic "retry" "" "Complete an interrupted booking or return" personal "retry"
+      "Fix the cause and check that the previous command and Git have stopped.",
+    topic "status" "[ROOM]" "Show room availability and current bookings" ("--fast" : "--stale-minutes" : view)
+      "status repo-0" "Use --fast to skip Git checks. An unreserved room may be unavailable.",
+    topic "history" "[ROOM]" "Show recent activity" ("--owner" : "--limit" : "--before" : "--include-heartbeats" : view)
+      "history --limit 10" "Show 30 final events by default. Use --limit 0 for all matches.",
+    topic "doctor" "" "Check pool health" ["--sandbox", "--session", "--probe-remote", "--json"]
+      "doctor --sandbox" "Use --probe-remote with --sandbox to check access to the source.",
+    topic "pool" "" "View and configure the pool" ["--json"]
+      "pool" "Show the registered rooms. Run git cinch status for availability.",
+    topic "pool create" "SOURCE [N]" "Create one room or N rooms in total" ("--name" : "--time-zone" : repo)
+      "--pool ./team pool create ./server.git 4" "Use a local bare source. Choose a total of 1 to 1000 rooms.",
+    topic "pool expand" "to N" "Grow a repository to N rooms in total" ["--repo", "--source", "--json"]
+      "pool expand to 6" "The number is the new total. A smaller number leaves all rooms in place.",
+    topic "pool register" "PATH" "Register an existing independent clone" ("--name" : repo)
+      "--pool ./team pool register ./work --repo api" "Specify --pool and --repo for the first registration.",
+    topic "pool set-sync" "POLICY" "Set when the repository fetches" ["--repo", "--dry-run", "--json"]
+      "pool set-sync on-book --dry-run" "Return every room first. Choose on-book, both or none.",
+    topic "pool import" "FILE" "Preview a Python Repo Pool v1 JSON file" ("--root" : "--legacy-stopped" : repo)
+      "--pool ./team pool import ./old/repo-pool.json --root ./old --repo api"
+      "Preview first. Settle bookings and stop Python before using --legacy-stopped.",
+    topic "maintenance" "" "Inspect rooms and merged branches" ["--repo", "--json"]
+      "maintenance" "Review the local report before running maintenance remove.",
+    topic "maintenance remove" "[ROOM BRANCH]" "Review merged local branches before removal" ["--dry-run", "--apply", "--json"]
+      "maintenance remove repo-0 fix/login"
+      (string-concat "Press Enter to cancel. Scripts need the full local ref and exact tip.\n  git cinch " triples),
+    topic "instructions" "" "Generate instructions for coding agents" ["--repo"]
+      "instructions --repo api" "Print Markdown for the chosen repository.",
+    topic "help" "[COMMAND]" "Learn about a command" [] "help pool create" "Choose a command or subcommand.",
+    topic "help commands" "" "Show all commands and options" [] "help commands" "List the complete command syntax.",
+    topic "--version" "" "Show the installed version" ["--details"] "--version --details" "Include the compiler and schema."
+  ]
+
+lookup-topic: String -> Option Topic
+lookup-topic key = find (\entry -> entry.key == key) catalog
+
+pad: Nat -> String -> String
+pad width text = string-concat text (string-repeat (saturating-sub width (string-length text)) " ")
+
+label: String -> String -> String
+label key arg = if arg == "" then key else string-concat-all [key, " ", arg]
+
+usage: Topic -> String
+usage entry = label entry.key entry.args
+
+describe: Bool -> String -> String
+describe full key = case find (\f -> f.key == key) flags of
+  None -> key
+  Some f ->
+    let text = label f.key f.operand in
+    if full then string-concat-all ["\n  ", pad 22 text, f.hint] else text
+
+index-line: Topic -> String
+index-line entry =
+  let args = if is-empty entry.options then "" else string-concat "\n    " (string-join (map (describe False) entry.options) " ") in
+  string-concat-all ["\n  ", usage entry, "\n    ", entry.summary, args]
+
+brief: Topic -> String
+brief entry =
+  let heading = case entry.key of
+        "book" -> "\nYour booking\n"
+        "status" -> "\n\nOverview\n"
+        "pool" -> "\n\nAdministration\n"
+        "help" -> "\n\n"
+        _ -> "\n" in
+  let name = case entry.key of
+        "book" -> "book \"Task\""
+        "help" -> "help COMMAND"
+        other -> other in
+  if string-has-substring " " name && not (elem entry.key ["book", "help", "help commands"]) then ""
+  else string-concat-all [heading, "  ", pad 16 name, entry.summary]
+
+overview: String
+overview = string-concat-all [
+  "The Cinch Inn — Preview for disposable pools under /tmp only.\n",
+  "Usage  git cinch [--pool PATH] COMMAND [OPTIONS]\n",
+  string-concat-all (map brief catalog), "\n"]
+
+command-index: String
+command-index = string-concat-all [
+  "git cinch [--pool PATH] COMMAND [OPTIONS]\nUse git cinch help COMMAND or git cinch COMMAND -h for examples.",
+  string-concat-all (map index-line catalog), "\n  ", triples, "\n"]
+
+page: Topic -> String
+page entry =
+  let prefix = string-concat entry.key " " in
+  let children = filter (\item -> string-has-prefix prefix item.key) catalog in
+  let sub = if elem entry.key ["pool", "maintenance"] then
+              string-concat "\n\nSubcommands" (string-concat-all (map index-line children)) else "" in
+  string-concat-all [
+    "git cinch ", usage entry, "\n\n", entry.summary, "\n", entry.hint, "\n\n  git cinch ", entry.example, sub, "\n",
+    string-concat-all (map (describe True) ("--pool" : entry.options)), "\n"]
