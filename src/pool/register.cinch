@@ -1,0 +1,102 @@
+import cli/booking
+import cli/pool
+import cli/repository
+import data/bool
+import data/list
+import data/option
+import data/path
+import data/result
+import data/string
+import platform/git
+import platform/linux
+import platform/sqlite
+import pool/bind
+import pool/publish
+import relation/eq
+import storage/catalog
+
+export register-room, first-registration, independent-clone, invalid-clone
+
+invalid-clone: PoolReply
+invalid-clone = diagnostic (usage-error "Supply the root of an independent Git clone.")
+
+missing-repo: PoolReply
+missing-repo = diagnostic (problem 2 "repo_required" "Supply --repo NAME for the first repository.")
+
+invalid-base: PoolReply
+invalid-base = diagnostic (problem 2 "base_missing" "Check the local base branch or specify --base-branch for a new repository.")
+
+independent-clone: String -> String -> [IO] Bool
+independent-clone path root =
+  if not (registration-path path root) then False
+  else case git-output ["-C", path, "rev-parse", "--show-toplevel"] of
+    Some top -> top == string-concat path "\n"
+    None -> False
+
+local-base: String -> String -> [IO] Bool
+local-base path base =
+  let ref = string-concat-all ["refs/heads/", base, "^{commit}"] in
+  case git-output ["-C", path, "rev-parse", "--verify", "--end-of-options", ref] of
+    Some _ -> True
+    None -> False
+
+checkout-name: Options -> String
+checkout-name opts = default-text opts.label (path-basename (path-from-string opts.source))
+
+-- Check the caller-supplied clone before publishing an empty preview pool.
+-- The same checks run again under the setup gate before writing a marker.
+first-registration: Options -> String -> [IO] Option PoolReply
+first-registration opts root =
+  let base = default-text opts.base "main" in
+  if not (independent-clone opts.source root) then Some invalid-clone
+  else if not (valid-name (checkout-name opts)) then Some (diagnostic (usage-error "Invalid repository or checkout name."))
+  else if opts.repo == "" then Some missing-repo
+  else if not (opts.sync == "none") then Some (diagnostic (usage-error "Use --sync none in this preview."))
+  else if not (valid-branch base) then Some (diagnostic (usage-error "Invalid branch name."))
+  else if not (local-base opts.source base) then Some invalid-base
+  else if exists (string-concat opts.source "/.git/repo-pool-bend.db") then Some foreign-marker
+  else None
+
+source-matches: String -> Repository -> [IO] Bool
+source-matches path repo =
+  if repo.identity == "" then True
+  else case verified-source path repo of
+    Some _ -> True
+    None -> False
+
+enroll: Options -> Registry -> Db -> Repository -> Bool -> [IO] PoolReply
+enroll opts pool db repo first =
+  let room = Room { root = pool.root, id = pool.id, name = checkout-name opts,
+                    path = opts.source, repo = repo.name, base = repo.base } in
+  if not (valid-name room.name) then diagnostic (usage-error "Invalid repository or checkout name.")
+  else if not (repo.base == default-text opts.base repo.base && repo.remote == default-text opts.remote repo.remote &&
+               repo.policy == default-text opts.sync repo.policy) then
+    diagnostic (problem 2 "repo_exists" "Different repository settings. Check git cinch pool and omit conflicting options.")
+  else if not (repo.policy == "none") then diagnostic (usage-error "Use --sync none in this preview.")
+  else if not (valid-branch repo.base) then diagnostic (usage-error "Invalid branch name.")
+  else if not (local-base room.path room.base) then invalid-base
+  else if not (source-matches room.path repo) then
+    diagnostic (problem 2 "remote_mismatch" "Room has a different fetch remote. Check --repo and the clone.")
+  else bind-existing pool db room repo first
+
+select-registration: Options -> Registry -> Db -> String -> List String -> [IO] PoolReply
+select-registration opts pool db name names =
+  if elem name names then case repository db name of
+    None -> broken
+    Some repo -> enroll opts pool db repo False
+  else
+    let repo = Repository { name = name, base = default-text opts.base "main",
+                            remote = default-text opts.remote "origin", identity = "", policy = opts.sync } in
+    enroll opts pool db repo True
+
+register-room: Options -> Registry -> Db -> [IO] PoolReply
+register-room opts pool db =
+  if not (independent-clone opts.source pool.root) then invalid-clone
+  else case repo-names db of
+    None -> broken
+    Some names ->
+      if not (opts.repo == "") then select-registration opts pool db opts.repo names
+      else if is-empty names then missing-repo
+      else case choose-repo db "" of
+        Err error -> diagnostic error
+        Ok name -> select-registration opts pool db name names

@@ -107,8 +107,10 @@ release the room. A different task from the winner must return
 - [x] Support [multiple repositories and rooms](docs/pool-creation.md),
   ordered selection, `pool` and `pool expand to`. Test interrupted setup
   and repeated expansion with `--sync none`.
-- [ ] Complete pool management with `pool register`, `pool set-sync` and
-  `pool import`. Test interrupted setup and read-only previews.
+- [x] Support [registration](docs/pool-creation.md#registering-an-existing-clone)
+  with `--sync none`, including interrupted setup and competing pools.
+- [ ] Complete pool management with `pool set-sync` and `pool import`.
+  Test interrupted setup and read-only previews.
 - [ ] Match [sync policies][pools] for `on-book`, `both` and `none`.
   Verify the remote, upstream and base before mutations. Fast-forward
   only to the inspected tip and recheck the result. Test offline returns,

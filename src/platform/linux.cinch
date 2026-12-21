@@ -8,7 +8,7 @@ import data/string
 import relation/eq
 import text/hex
 
-export preview-id, database-safe, independent, session-file, millis, exists
+export preview-id, database-safe, independent, registration-path, session-file, millis, exists
 export c-string, held, copy-text
 export new-target, canonical, private-directory, write-new, publish, random-id
 
@@ -83,6 +83,7 @@ random-id =
 foreign import ccall "inn_preview" raw-preview: I64 -> I64 -> [IO] I64
 foreign import ccall "inn_database" raw-database: I64 -> [IO] I64
 foreign import ccall "inn_independent" raw-independent: I64 -> [IO] I64
+foreign import ccall "inn_registration_path" raw-registration-path: I64 -> I64 -> [IO] I64
 foreign import ccall "inn_session_file" raw-session-file: I64 -> [IO] I64
 foreign import ccall "inn_millis" raw-millis: [IO] I64
 foreign import ccall "inn_exists" raw-exists: I64 -> [IO] I64
@@ -103,6 +104,12 @@ database-safe path = test-path raw-database path
 
 independent: String -> [IO] Bool
 independent path = test-path raw-independent path
+
+registration-path: String -> String -> [IO] Bool
+registration-path room pool =
+  let path = c-string room in
+  let root = c-string pool in
+  held path (held root (raw-registration-path (bytes-data path) (bytes-data root))) == 1
 
 session-file: String -> [IO] Bool
 session-file path = test-path raw-session-file path

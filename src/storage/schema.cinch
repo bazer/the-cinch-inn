@@ -5,11 +5,23 @@ import data/string
 import platform/linux
 import platform/sqlite
 
-export create-registry, create-marker
+export create-registry, create-marker, marker-at, first-room, insert-repository
 
 -- Paths in the schema always name the final location, even during setup.
-registry: Registry -> Repository -> String -> String -> List Sql
-registry pool repo name zone = [
+insert-repository: Repository -> Sql
+insert-repository repo =
+  Statement "INSERT INTO repositories(name,base_branch,remote,remote_identity,sync_mode) VALUES(?,?,?,?,?)"
+    [repo.name, repo.base, repo.remote, repo.identity, repo.policy]
+
+first-room: Registry -> Repository -> List Sql
+first-room pool repo = [
+  insert-repository repo,
+  Statement "INSERT INTO checkouts(name,repository,path) VALUES('repo-0',?,?)"
+    [repo.name, string-concat pool.root "/repo-0"]
+  ]
+
+registry: Registry -> List Sql -> String -> String -> List Sql
+registry pool seed name zone = concat [[
   Expect "PRAGMA journal_mode=WAL" "wal",
   Statement "BEGIN IMMEDIATE" [],
   Statement "CREATE TABLE settings(singleton INTEGER PRIMARY KEY CHECK(singleton=1), id TEXT UNIQUE NOT NULL, root TEXT NOT NULL, name TEXT NOT NULL, time_zone TEXT NOT NULL DEFAULT 'UTC')" [],
@@ -39,33 +51,34 @@ registry pool repo name zone = [
     "REFERENCES leases(reservation_id) ON DELETE CASCADE, owner TEXT NOT NULL, token TEXT NOT NULL)"
   ]) [],
   Statement "INSERT INTO settings(singleton,id,root,name,time_zone) VALUES(1,?,?,?,?)"
-    [pool.id, pool.root, name, zone],
-  Statement "INSERT INTO repositories(name,base_branch,remote,remote_identity,sync_mode) VALUES(?,?,?,?,?)"
-    [repo.name, repo.base, repo.remote, repo.identity, repo.policy],
-  Statement "INSERT INTO checkouts(name,repository,path) VALUES('repo-0',?,?)"
-    [repo.name, string-concat pool.root "/repo-0"],
+    [pool.id, pool.root, name, zone]
+  ], seed, [
   Statement "PRAGMA user_version=5" [],
   Statement "COMMIT" []
-  ]
+  ]]
 
-create-registry: String -> Registry -> Repository -> String -> String -> [IO] Bool
-create-registry staging pool repo name zone =
+create-registry: String -> Registry -> List Sql -> String -> String -> [IO] Bool
+create-registry staging pool seed name zone =
   let dir = string-concat staging "/.repo-pool-bend" in
   if not (private-directory dir) then False
   else if not (write-new (string-concat dir "/.gitignore") "*\n") then False
   else if not (write-new (string-concat dir "/rooms.db") "") then False
   else if not (write-new (string-concat dir "/cinch-preview") pool.id) then False
-  else initialize (string-concat dir "/pool.db") (registry pool repo name zone)
+  else initialize (string-concat dir "/pool.db") (registry pool seed name zone)
 
 create-marker: String -> Registry -> String -> String -> [IO] Bool
 create-marker room pool name nonce =
-  initialize (string-concat room "/.git/repo-pool-bend.db") [
+  marker-at (string-concat room "/.git/repo-pool-bend.db") pool name [
+    Statement "CREATE TABLE publication(nonce TEXT NOT NULL)" [],
+    Statement "INSERT INTO publication VALUES(?)" [nonce]
+  ]
+
+marker-at: String -> Registry -> String -> List Sql -> [IO] Bool
+marker-at file pool name extra =
+  initialize file (concat [[
     Statement "BEGIN IMMEDIATE" [],
     Statement "CREATE TABLE binding(singleton INTEGER PRIMARY KEY CHECK(singleton=1),pool_id TEXT NOT NULL,checkout TEXT NOT NULL)" [],
     Statement "CREATE TABLE location(singleton INTEGER PRIMARY KEY CHECK(singleton=1),root TEXT NOT NULL)" [],
-    Statement "CREATE TABLE publication(nonce TEXT NOT NULL)" [],
     Statement "INSERT INTO binding VALUES(1,?,?)" [pool.id, name],
-    Statement "INSERT INTO location VALUES(1,?)" [pool.root],
-    Statement "INSERT INTO publication VALUES(?)" [nonce],
-    Statement "COMMIT" []
-  ]
+    Statement "INSERT INTO location VALUES(1,?)" [pool.root]
+  ], extra, [Statement "COMMIT" []]])

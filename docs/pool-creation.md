@@ -45,6 +45,52 @@ precedes `repo-2`. A busy marker, a missing clone, a dirty working tree or
 an existing lease makes a candidate ineligible. A session with a pending
 operation must recover it before making a new booking.
 
+## Registering an existing clone
+
+To add another clone from the example source, run these commands inside
+the same temporary workspace.
+
+```sh
+git clone -q --no-local "$work/server.git" "$work/external"
+git cinch --pool "$pool" pool register "$work/external" --repo api --name desk
+git cinch --pool "$pool" pool --json
+```
+
+Registration leaves local branches, permissions and files in place. A
+room may be on a task branch or have uncommitted changes. Booking skips
+it until it is ready. The checkout name defaults to the directory name.
+Identical registrations return the same JSON. Reusing the name or path
+for a different room fails.
+
+Use `--repo NAME --sync none` for the first registration in a new pool or
+to add a new local collection. The default local base is `main`. Specify
+`--base-branch` or `--remote` to change those defaults. A collection
+registered this way has no bound source for expansion. To enable growth,
+start with `pool create` and register additional clones of that source.
+The preview verifies the effective fetch remote against the saved digest.
+
+The clone must be in a trusted directory below `/tmp`. The client checks
+ownership and rejects group or other write access, linked worktrees,
+shared object stores using alternates, nested clones and pool metadata
+directories. Existing markers from another pool are never replaced.
+
+### Recovering an interrupted registration
+
+Repeat the exact registration command. [Registration](../src/pool/bind.cinch)
+writes the new marker under a unique temporary name inside the clone's
+Git directory. It records the directory, Git directory and marker identities
+in `pending_rooms`. The `head` column holds the canonical path for this
+operation. Its leading slash distinguishes it from a clone's commit ID.
+This preview-specific convention also reserves the name and path during
+expansion. Do not hand a pool with an unfinished operation to another client.
+
+A no-replace rename publishes the marker. Only one pool can win this
+rename. The client checks the marker under lock before registering the
+checkout and removing its receipt together. A replaced marker or renamed
+clone requires inspection. A crash before the receipt commits can leave
+an unreferenced private marker with a `.cinch-<id>` suffix. The client
+does not reuse these files.
+
 ## Expanding a repository
 
 `pool create SOURCE [N] --sync none` and `pool expand to N` use a target
@@ -137,8 +183,9 @@ Run `make compare` for the [process tests](../comparison/test_create.py).
 They compare the public response and both database schemas with independent
 reference fixtures, check permissions, verify Git objects offline, race
 two creators, exercise session constraints on an in-memory copy, and
-check failure paths. Run `make test-pools` for [selection races](../comparison/test_selection.py)
-and [expansion tests](../comparison/test_expand.py), including simultaneous
+check failure paths. Run `make test-pools` for [registration and recovery](../comparison/test_register.py),
+[selection races](../comparison/test_selection.py) and [expansion tests](../comparison/test_expand.py),
+including simultaneous
 requests for the same target, process death at publication boundaries,
 changed clones, missing rooms and independent objects. Neither client
 opens a pool made by the other.

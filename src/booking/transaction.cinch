@@ -35,7 +35,7 @@ still-current: Context -> [IO] Bool
 still-current ctx =
   if not (same-file ctx.db) then False
   else if not (same-file ctx.gate) then False
-  else if not (independent ctx.room.path) then False
+  else if not (registration-path ctx.room.path ctx.room.root) then False
   else if not (marker-matches ctx.gate ctx.room) then False
   else case preview-id ctx.room.root of
     Some id -> if id == ctx.room.id then registered ctx.db ctx.room else False

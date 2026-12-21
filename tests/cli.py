@@ -40,7 +40,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual({name for name in assumptions["foreign"] if name.startswith("inn_")}, {
             "inn_open", "inn_prepare", "inn_bind", "inn_execute", "inn_expect", "inn_finalize", "inn_close",
             "inn_realpath", "inn_new_target", "inn_mkdir", "inn_write_new", "inn_publish",
-            "inn_random", "inn_preview", "inn_database", "inn_independent", "inn_session_file",
+            "inn_random", "inn_preview", "inn_database", "inn_independent", "inn_registration_path", "inn_session_file",
             "inn_millis", "inn_exists", "inn_step", "inn_column", "inn_changes", "inn_current",
         })
 

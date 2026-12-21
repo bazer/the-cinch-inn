@@ -18,7 +18,7 @@ The preview creates [disposable pools](pool-creation.md). Never point it at a li
 | `leave` | Session, JSON | Wrong session, dirty room, failed sync | Both clients, wrong session, dirty and clean returns |
 | `retry` | Session, JSON | Busy, pending claim, failed return | Both clients, blocked return. Also tested interrupted transactions and busy Git |
 | `pool` | JSON | Invalid pool | Ordered multi-repository inventory compared |
-| `pool register` | Path, name, repo, branch, remote, sync, JSON | Duplicate path, linked worktree | Open |
+| `pool register` | Path, name, repo, branch, remote, sync, JSON | Duplicate path, linked worktree | Both clients with local collections. Interrupted registration and competing pools tested in Cinch |
 | `pool expand to` | Count, repo, source, JSON | Interrupted growth, changed source | Local sources, idempotent expansion and process death tested |
 | `pool set-sync` | Policy, repo, dry run, JSON | Active rooms, stale configuration | Open |
 | `pool import` | File, root, legacy stopped, repo, branch, remote, sync, JSON | Unsafe import, bad schema | Open |

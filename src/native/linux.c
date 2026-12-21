@@ -24,8 +24,7 @@ int64_t inn_realpath(const char *path, char *out) {
     return realpath(path, out) ? (int64_t)strlen(out) : -1;
 }
 
-// Stage 3 accepts only a new directory below a private temporary workspace.
-// Check every resolved ancestor down from /tmp. No existing registry is opened.
+// Check every resolved ancestor down from /tmp before touching a new root.
 static int absent(const char *parent, const char *entry) {
     char probe[PATH_MAX];
     struct stat st;
@@ -33,12 +32,13 @@ static int absent(const char *parent, const char *entry) {
     return n > 0 && n < PATH_MAX && lstat(probe, &st) && errno == ENOENT;
 }
 
-static int trusted_parent(char *parent) {
+static int trusted_parent(char *parent, const char *pool) {
     struct stat st;
     if (strncmp(parent, "/tmp/", 5) != 0) return 0;
     for (;;) {
         if (lstat(parent, &st) || !S_ISDIR(st.st_mode) ||
             st.st_uid != geteuid() || (st.st_mode & 0022)) return 0;
+        if (!strcmp(parent, pool)) return 1;
         if (!absent(parent, ".repo-pool-bend") || !absent(parent, ".git") ||
             (!absent(parent, "HEAD") && !absent(parent, "objects"))) return 0;
         char *slash = strrchr(parent, '/');
@@ -58,7 +58,7 @@ int64_t inn_new_target(const char *path, char *out) {
     if (!realpath(slash ? input : ".", parent)) return -1;
     int n = snprintf(out, PATH_MAX, "%s/%s", parent, leaf);
     struct stat st;
-    if (n < 0 || n >= PATH_MAX || !trusted_parent(parent) ||
+    if (n < 0 || n >= PATH_MAX || !trusted_parent(parent, "") ||
         !lstat(out, &st) || errno != ENOENT) return -1;
     return n;
 }
@@ -120,7 +120,7 @@ int64_t inn_preview(const char *root, char *out) {
     char *slash = strrchr(dir, '/');
     if (!slash) return -1;
     *slash = '\0';
-    if (!trusted_parent(dir)) return -1;
+    if (!trusted_parent(dir, "")) return -1;
     int fd = open(file, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0) return -1;
     char id[33] = {0};
@@ -131,14 +131,34 @@ int64_t inn_preview(const char *root, char *out) {
     return 32;
 }
 
-int64_t inn_independent(const char *room) {
-    char git[PATH_MAX], alternates[PATH_MAX];
-    int n = snprintf(git, sizeof git, "%s/.git", room);
-    if (n < 0 || n >= PATH_MAX || !private_dir(room) || !private_dir(git)) return 0;
-    n = snprintf(alternates, sizeof alternates, "%s/objects/info/alternates", git);
+// Existing clones commonly use 0755. Never change their permissions.
+static int owned_directory(const char *path) {
     struct stat st;
-    return n > 0 && n < PATH_MAX && absent(git, "commondir") &&
-           lstat(alternates, &st) && errno == ENOENT;
+    return !lstat(path, &st) && S_ISDIR(st.st_mode) && st.st_uid == geteuid() &&
+           !(st.st_mode & 0022);
+}
+
+int64_t inn_independent(const char *room) {
+    char git[PATH_MAX], objects[PATH_MAX];
+    int n = snprintf(git, sizeof git, "%s/.git", room);
+    if (n < 0 || n >= PATH_MAX || !owned_directory(room) || !owned_directory(git)) return 0;
+    n = snprintf(objects, sizeof objects, "%s/objects", git);
+    return n > 0 && n < PATH_MAX && owned_directory(objects) &&
+           absent(git, "commondir") && absent(git, "worktrees") &&
+           absent(objects, "info/alternates");
+}
+
+// Only a canonical clone within the temporary workspace may be enrolled.
+// The caller has already checked the target pool's identity separately.
+int64_t inn_registration_path(const char *room, const char *pool) {
+    char parent[PATH_MAX];
+    if (!realpath(room, parent) || strcmp(parent, room) || !strcmp(room, pool) ||
+        strstr(room, "/.repo-pool-bend/") || strstr(room, "/.git/") ||
+        !inn_independent(room) || !absent(room, ".repo-pool-bend")) return 0;
+    char *slash = strrchr(parent, '/');
+    if (!slash) return 0;
+    *slash = '\0';
+    return trusted_parent(parent, pool);
 }
 
 // Retain a stable inode across invocations, including simultaneous creators.

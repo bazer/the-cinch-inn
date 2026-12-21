@@ -8,7 +8,7 @@ import data/string
 import platform/linux
 import relation/eq
 
-export Sql (..), initialize
+export Sql (..), initialize, execute-sql
 export Db, same-file, with-db, exec-sql, change-one, row, rows, scalar, begin-write, commit-write
 
 foreign import ccall "inn_open" raw-open: I64 -> I64 -> [IO] I64
@@ -96,6 +96,10 @@ with-db path inspect failed action =
       case raw-close conn of
         0 -> answer
         _ -> failed
+
+execute-sql: Db -> Sql -> [IO] Bool
+execute-sql db statement = case db of
+  Connection conn -> execute conn statement
 
 exec-sql: Db -> String -> List String -> [IO] Bool
 exec-sql db sql args = case db of
