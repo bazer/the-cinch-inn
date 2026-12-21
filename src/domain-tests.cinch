@@ -1,0 +1,285 @@
+import data/bool
+import data/list
+import data/machine
+import data/nat
+import data/option
+import data/result
+import data/string
+import domain/readiness
+import domain/reservation
+import domain/session
+import prim/sys
+import relation/eq
+
+alice: ReservationKey
+alice = ReservationKey { id = "r1", owner = "alice", token = "secret" }
+
+lease: Lease
+lease = Lease { key = alice, task = "Fix login", started = 10 }
+
+claiming: State
+claiming = Held lease (Pending Claim) 10
+
+claimed: State
+claimed = Held lease Claimed 11
+
+releasing: State
+releasing = Held lease (Pending Release) 13
+
+lifecycle: Bool
+lifecycle =
+  let start = claim Free lease True in
+  let pending = next-state Free start in
+  let finish = act pending alice (Finish Claim Success) 11 in
+  let active = next-state pending finish in
+  let pulse = act active alice Heartbeat 12 in
+  let refreshed = next-state active pulse in
+  let leave = act refreshed alice BeginRelease 13 in
+  let release = act (next-state refreshed leave) alice (Finish Release Success) 14 in
+  start == Applied claiming ClaimStarted &&
+  finish == Applied claimed ClaimFinished &&
+  pulse == Applied (Held lease Claimed 12) HeartbeatRecorded &&
+  leave == Applied releasing ReleaseStarted &&
+  release == Applied Free Released && history-event release == Some Released
+
+invalid: Lease -> Bool
+invalid bad =
+  claim Free bad True == Rejected InvalidLease &&
+  claim Free bad False == Rejected InvalidLease &&
+  claim claimed bad False == Rejected Reserved
+
+validation: Bool
+validation =
+  let padded = Lease { ..lease, task = " å " } in
+  invalid (Lease { ..lease, key = ReservationKey { ..alice, id = "" } }) &&
+  invalid (Lease { ..lease, key = ReservationKey { ..alice, owner = " " } }) &&
+  invalid (Lease { ..lease, key = ReservationKey { ..alice, token = "\t" } }) &&
+  invalid (Lease { ..lease, task = " \t\r\n" }) &&
+  claim Free lease False == Rejected NotReady &&
+  claim Free padded True == Applied (Held padded (Pending Claim) 10) ClaimStarted
+
+advisory-age: Bool
+advisory-age =
+  not (stale Free 20 5) && not (stale claimed 9 5) &&
+  not (stale claimed 16 5) && stale claimed 17 5 &&
+  claim claimed lease True == Rejected Reserved
+
+unauthorized: ReservationKey -> Bool
+unauthorized key =
+  let denied = act releasing key (Finish Release Success) 14 in
+  denied == Rejected NotOwner && next-state releasing denied == releasing &&
+  history-event denied == None &&
+  act claiming key (ResumeClaim lease.task True) 12 == Rejected NotOwner &&
+  act claimed key Heartbeat 12 == Rejected NotOwner &&
+  act claimed key BeginRelease 12 == Rejected NotOwner
+
+ownership: Bool
+ownership =
+  act Free alice Heartbeat 12 == Rejected NotOwner &&
+  unauthorized (ReservationKey { ..alice, id = "r2" }) &&
+  unauthorized (ReservationKey { ..alice, owner = "bob" }) &&
+  unauthorized (ReservationKey { ..alice, token = "other" })
+
+recover-claim: Bool
+recover-claim =
+  let blocked = Held lease (Blocked Claim) 11 in
+  let restart = ResumeClaim lease.task True in
+  act claiming alice (Finish Claim Failure) 11 == Applied blocked (Failed Claim) &&
+  act blocked alice Heartbeat 12 == Applied (Held lease (Blocked Claim) 12) HeartbeatRecorded &&
+  act blocked alice (ResumeClaim "Other" False) 12 == Rejected CannotResume &&
+  act blocked alice (ResumeClaim lease.task False) 12 == Rejected NotReady &&
+  act claimed alice restart 12 == Rejected CannotResume &&
+  act releasing alice restart 12 == Rejected CannotResume &&
+  act claiming alice restart 12 == Applied (Held lease (Pending Claim) 12) ClaimResumed &&
+  act blocked alice restart 12 == Applied (Held lease (Pending Claim) 12) ClaimResumed
+
+unexpected-results: Bool
+unexpected-results =
+  let blocked = Held lease (Blocked Release) 14 in
+  act claiming alice (Finish Release Success) 11 == Rejected UnexpectedResult &&
+  act releasing alice (Finish Claim Failure) 14 == Rejected UnexpectedResult &&
+  act blocked alice (Finish Release Success) 15 == Rejected UnexpectedResult &&
+  act claimed alice (Finish Claim Success) 12 == Rejected UnexpectedResult
+
+selection: Bool
+selection =
+  let busy = Candidate { name = "a", state = claimed, ready = True } in
+  let dirty = Candidate { name = "b", state = Free, ready = False } in
+  let first = Candidate { name = "c", state = Free, ready = True } in
+  let last = Candidate { ..first, name = "d" } in
+  select-room [] lease == NoCheckout &&
+  select-room [busy, dirty] lease == NoCheckout &&
+  select-room [busy, dirty, first, last] lease == Selected "c" claiming ClaimStarted &&
+  select-room [busy, dirty, last] (Lease { ..lease, task = "" }) == Stopped InvalidLease
+
+phase-pair: Phase -> String -> String -> Bool
+phase-pair phase status op =
+  let (s, o) = encode-phase phase in
+  s == status && o == op && decode-phase status op == Some phase
+
+phase-codes: Bool
+phase-codes =
+  phase-pair (Pending Claim) "claiming" "claim" &&
+  phase-pair (Pending Release) "releasing" "release" &&
+  phase-pair Claimed "claimed" "" &&
+  phase-pair (Blocked Claim) "blocked" "claim" &&
+  phase-pair (Blocked Release) "blocked" "release" &&
+  decode-phase "free" "" == None && decode-phase "blocked" "" == None &&
+  decode-phase "claimed" "claim" == None && decode-phase "claiming" "release" == None &&
+  decode-phase "releasing" "claim" == None && decode-phase "other" "release" == None
+
+session: SessionKey
+session = SessionKey { pool = "/pool", session = "alice" }
+
+binding: Binding
+binding = Binding { session = session, repo = "app", checkout = "a", key = alice }
+
+room-view: State -> Snapshot
+room-view state = Snapshot { binding = binding, repo = "app", checkout = "a", state = state }
+
+booking: Bool
+booking =
+  let live = room-view claimed in
+  book session Vacant "app" lease.task == Search &&
+  book session Orphaned "app" lease.task == Stale &&
+  book session (Saved live) "app" lease.task == Reuse &&
+  book session (Saved live) "other" lease.task == Conflict &&
+  book session (Saved live) "app" "Other" == Conflict &&
+  plan session live Resume == Refresh &&
+  plan session live Leave == ReturnRoom &&
+  plan session live Retry == NothingPending
+
+denied: SessionKey -> Snapshot -> Bool
+denied caller live =
+  not (verified caller live) &&
+  book caller (Saved live) "other" "Other" == Stale &&
+  plan caller live Resume == Denied &&
+  plan caller live Leave == Denied &&
+  plan caller live Retry == Denied
+
+mismatches: Bool
+mismatches =
+  let live = room-view claimed in
+  let bob = SessionKey { ..session, session = "bob" } in
+  let wrong = Binding { ..binding, session = bob } in
+  let bad-token = ReservationKey { ..alice, token = "other" } in
+  denied (SessionKey { ..session, pool = "/other" }) live &&
+  denied bob live &&
+  denied bob (Snapshot { ..live, binding = wrong }) &&
+  denied session (Snapshot { ..live, repo = "other" }) &&
+  denied session (Snapshot { ..live, checkout = "b" }) &&
+  denied session (room-view Free) &&
+  denied session (room-view (Held (Lease { ..lease, key = bad-token }) Claimed 11))
+
+interruption: Phase -> Operation -> Bool
+interruption phase op =
+  let live = room-view (Held lease phase 11) in
+  book session (Saved live) "app" lease.task == Interrupted op &&
+  book session (Saved live) "app" "Other" == Conflict &&
+  plan session live Resume == NeedsRetry op &&
+  plan session live Leave == NeedsRetry op &&
+  plan session live Retry == Recover op
+
+retry-plans: Bool
+retry-plans =
+  interruption (Pending Claim) Claim && interruption (Blocked Claim) Claim &&
+  interruption (Pending Release) Release && interruption (Blocked Release) Release
+
+binding-lifetime: Bool
+binding-lifetime =
+  let abandoned = complete binding (room-view claiming) Claim Failure 11 in
+  let blocked = Held lease (Blocked Release) 14 in
+  let failed = complete binding (room-view releasing) Release Failure 14 in
+  let retried = act blocked alice BeginRelease 15 in
+  let live = room-view (next-state blocked retried) in
+  abandoned == Completion {
+    decision = Applied (Held lease (Blocked Claim) 11) (Failed Claim), binding = Some binding,
+  } &&
+  complete binding (room-view claiming) Claim Success 11 ==
+    Completion { decision = Applied claimed ClaimFinished, binding = Some binding } &&
+  failed == Completion { decision = Applied blocked (Failed Release), binding = Some binding } &&
+  retried == Applied (Held lease (Pending Release) 15) ReleaseStarted &&
+  complete binding live Claim Success 16 ==
+    Completion { decision = Rejected UnexpectedResult, binding = Some binding } &&
+  complete binding live Release Success 16 ==
+    Completion { decision = Applied Free Released, binding = None }
+
+-- Even a new lease with the same owner and token must survive the old release.
+late-result: Bool
+late-result =
+  let key = ReservationKey { ..alice, id = "r2" } in
+  let replacement = Binding { ..binding, key = key } in
+  let state = Held (Lease { ..lease, key = key, started = 20 }) (Pending Release) 23 in
+  let saved = room-view state in
+  let current = Snapshot { ..saved, binding = replacement } in
+  let late = complete binding current Release Success 24 in
+  let renamed = Snapshot { ..current, checkout = "other" } in
+  let moved = Binding { ..replacement, checkout = "other" } in
+  let denied-release = Completion { decision = Rejected NotOwner, binding = Some replacement } in
+  complete replacement renamed Release Success 24 == denied-release &&
+  complete moved current Release Success 24 == denied-release &&
+  verified session current &&
+  denied session (room-view state) &&
+  act state alice (Finish Release Success) 24 == Rejected NotOwner &&
+  late == denied-release &&
+  next-state state late.decision == state && history-event late.decision == None
+
+clean: GitSnapshot
+clean = GitSnapshot {
+  local = Eligible, tracking = Eligible, branch = "main",
+  head = "abc", baseHead = "abc", tip = "abc", ahead = "0", behind = "0",
+}
+
+priority: Bool
+priority =
+  let topic = GitSnapshot { ..clean, branch = "topic" } in
+  let moved = GitSnapshot { ..topic, tracking = Ineligible RemoteChanged } in
+  let dirty = GitSnapshot { ..moved, local = Ineligible DirtyCheckout } in
+  ready clean "main" == Eligible &&
+  ready topic "main" == Ineligible WrongBranch &&
+  ready moved "main" == Ineligible RemoteChanged &&
+  ready dirty "main" == Ineligible DirtyCheckout &&
+  verify dirty "main" "def" == Ineligible DirtyCheckout
+
+incomplete: GitSnapshot -> Bool
+incomplete git = verify git "main" "abc" == Ineligible SyncIncomplete
+
+sync-checks: Bool
+sync-checks =
+  verify clean "main" "abc" == Eligible &&
+  verify clean "main" "def" == Ineligible SyncIncomplete &&
+  incomplete (GitSnapshot { ..clean, head = "def" }) &&
+  incomplete (GitSnapshot { ..clean, baseHead = "def" }) &&
+  incomplete (GitSnapshot { ..clean, tip = "def" }) &&
+  incomplete (GitSnapshot { ..clean, ahead = "1" }) &&
+  incomplete (GitSnapshot { ..clean, behind = "1" })
+
+run: List (String, Bool) -> [IO] Int
+run tests = case tests of
+  [] -> 0
+  (name, passed) : rest ->
+    if passed then run rest
+    else
+      let message = string-concat "FAILED: " (string-concat name "\n") in
+      case sys-write 2 (string-to-bytes message) 0 (string-byte-length-i64 message) of
+        Ok _ -> 1
+        Err _ -> 1
+
+main: [IO r] Int
+main = run [
+  ("claim, heartbeat and return", lifecycle),
+  ("lease validation and rejection priority", validation),
+  ("staleness never grants ownership", advisory-age),
+  ("identity and rejection effects", ownership),
+  ("interrupted and blocked claims", recover-claim),
+  ("wrong operation and duplicate completions", unexpected-results),
+  ("ordered candidate selection", selection),
+  ("phase encoding and malformed rows", phase-codes),
+  ("booking replay and conflict", booking),
+  ("stale bindings and mismatched sessions", mismatches),
+  ("pending and blocked session commands", retry-plans),
+  ("binding lifetime through release retry", binding-lifetime),
+  ("late release of a replacement booking", late-result),
+  ("Git readiness priority", priority),
+  ("post-sync verification", sync-checks)
+  ]

@@ -1,0 +1,119 @@
+-- Session inputs are validated and pool paths canonicalized by the adapter.
+import data/bool
+import data/nat
+import data/option
+import data/string
+import domain/reservation
+import relation/eq
+
+export SessionKey (..), Binding (..), Snapshot (..), Slot (..)
+export Booking (..), Command (..), Plan (..), Completion (..)
+export verified, book, plan, complete
+
+data SessionKey = {
+  pool: String,
+  session: String,
+} deriving (Eq)
+
+data Binding = {
+  session: SessionKey,
+  repo: String,
+  checkout: String,
+  key: ReservationKey,
+} deriving (Eq)
+
+-- Read the binding, registry entry and reservation together under lock.
+data Snapshot = {
+  binding: Binding,
+  repo: String,
+  checkout: String,
+  state: State,
+}
+
+data Slot
+  | Vacant: Slot
+  | Orphaned: Slot
+  | Saved: Snapshot -> Slot
+
+verified: SessionKey -> Snapshot -> Bool
+verified caller snapshot =
+  let saved = snapshot.binding in
+  case snapshot.state of
+    Free -> False
+    Held lease _ _ ->
+      caller == saved.session && caller.session == saved.key.owner &&
+      saved.repo == snapshot.repo && saved.checkout == snapshot.checkout &&
+      saved.key == lease.key
+
+data Booking
+  | Search: Booking
+  | Reuse: Booking
+  | Conflict: Booking
+  | Interrupted: Operation -> Booking
+  | Stale: Booking
+  deriving (Eq)
+
+-- Vacant requires absence of both a binding and an owned reservation.
+book: SessionKey -> Slot -> String -> String -> Booking
+book caller slot repo task = case slot of
+  Vacant -> Search
+  Orphaned -> Stale
+  Saved snapshot -> case snapshot.state of
+    Free -> Stale
+    Held lease phase _ ->
+      if not (verified caller snapshot) then Stale
+      else if not (snapshot.repo == repo && lease.task == task) then Conflict
+      else case phase of
+        Claimed -> Reuse
+        Pending op -> Interrupted op
+        Blocked op -> Interrupted op
+
+data Command
+  | Resume: Command
+  | Leave: Command
+  | Retry: Command
+
+data Plan
+  | Denied: Plan
+  | Refresh: Plan
+  | ReturnRoom: Plan
+  | Recover: Operation -> Plan
+  | NeedsRetry: Operation -> Plan
+  | NothingPending: Plan
+  deriving (Eq)
+
+interrupted: Command -> Operation -> Plan
+interrupted command op = case command of
+  Retry -> Recover op
+  _ -> NeedsRetry op
+
+plan: SessionKey -> Snapshot -> Command -> Plan
+plan caller snapshot command =
+  if not (verified caller snapshot) then Denied
+  else case snapshot.state of
+    Free -> Denied
+    Held _ phase _ -> case phase of
+      Pending op -> interrupted command op
+      Blocked op -> interrupted command op
+      Claimed -> case command of
+        Resume -> Refresh
+        Leave -> ReturnRoom
+        Retry -> NothingPending
+
+data Completion = {
+  decision: Decision,
+  binding: Option Binding,
+} deriving (Eq)
+
+-- Finish against a fresh snapshot with the binding retained before Git ran.
+-- Persist all three changes (room, event and binding) atomically.
+complete: Binding -> Snapshot -> Operation -> Outcome -> Nat -> Completion
+complete original live op outcome now =
+  let decision =
+        if original == live.binding && verified original.session live
+        then act live.state original.key (Finish op outcome) now
+        else Rejected NotOwner in
+  let binding = case decision of
+        Applied Free Released -> None
+        _ -> Some live.binding in
+  Completion { decision = decision, binding = binding }
