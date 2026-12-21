@@ -47,6 +47,7 @@ test-pools: bin/git-cinch bin/pause.so .tools/reference/git-inn
 .PHONY: test-sync
 test-sync: bin/git-cinch .tools/reference/git-inn
 	python3 comparison/test_sync.py
+	python3 comparison/test_fetch_race.py
 
 # This library is only loaded by the process-death tests.
 bin/pause.so: tests/pause.c Makefile

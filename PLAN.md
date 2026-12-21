@@ -117,9 +117,9 @@ release the room. A different task from the winner must return
   Verify the remote, upstream and base before mutations. Fast-forward
   only to the inspected tip and recheck the result. Test offline returns,
   changed remotes, diverged history, Git locks and fetch timeouts.
-- [ ] Show that a slow fetch in one room does not block another. Check
-  that an old heartbeat never transfers ownership and a policy change
-  cannot alter an in-flight operation.
+- [x] [Show that a slow fetch](docs/recovery.md#concurrent-fetches) in one
+  room does not block another. Check that an old heartbeat never transfers
+  ownership and a policy change cannot alter an in-flight operation.
 
 ### 5. Complete the public CLI
 

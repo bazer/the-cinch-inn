@@ -218,6 +218,31 @@ needs-check ctx current = case current.state of
     Blocked Claim -> ctx.request.verb == "retry"
     _ -> False
 
+-- Only room lookup uses heartbeat age. The owner can still refresh or
+-- return the lease. A concurrent lookup must check again after Git.
+lookup-age: State -> [IO] Option (Int, String)
+lookup-age state = case millis of
+  None -> Some failure
+  Some now ->
+    if stale state now 3600000 then
+      Some (problem 3 "session_stale" "Stale heartbeat. Verify ownership and run git cinch resume.")
+    else None
+
+checked-room: Context -> Reading -> Lease -> [IO] (Int, String)
+checked-room ctx current lease =
+  if not (ctx.room.config.identity == "") && not (bound-remote ctx.room.path ctx.room.config) then
+    problem 4 "remote_changed" "Cannot verify the registered fetch remote."
+  else case current-branch ctx.room.path of
+    branch ->
+      if not (still-current ctx) then unavailable
+      else case fresh ctx of
+        Some after ->
+          if not (same-slot current.slot after.slot && current.state == after.state) then stale-binding
+          else case lookup-age after.state of
+            Some refused -> refused
+            None -> room-output ctx.room ctx.request.pathOnly (protect lease.key.token branch)
+        None -> failure
+
 lookup-room: Context -> Reading -> [IO] (Int, String)
 lookup-room ctx current = case current.slot of
   Vacant -> no-session True
@@ -225,17 +250,9 @@ lookup-room ctx current = case current.slot of
   Saved live ->
     if not (verified ctx.caller live) then stale-binding
     else case current.state of
-      Held lease Claimed _ ->
-        if not (ctx.room.config.identity == "") && not (bound-remote ctx.room.path ctx.room.config) then
-          problem 4 "remote_changed" "Cannot verify the registered fetch remote."
-        else case current-branch ctx.room.path of
-          branch ->
-            if not (still-current ctx) then unavailable
-            else case fresh ctx of
-              Some after ->
-                if not (same-slot current.slot after.slot && current.state == after.state) then stale-binding
-                else room-output ctx.room ctx.request.pathOnly (protect lease.key.token branch)
-              None -> failure
+      Held lease Claimed _ -> case lookup-age current.state of
+        Some refused -> refused
+        None -> checked-room ctx current lease
       _ -> pending ctx.room current True
 
 preflight: Context -> Reading -> [IO] (Int, String)
