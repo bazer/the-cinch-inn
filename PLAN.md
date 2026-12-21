@@ -71,9 +71,9 @@ release the room. A different task from the winner must return
 
 ### 2. Implement and verify the reservation model
 
-- [ ] Keep decisions in pure Cinch functions. Feed them snapshots and
-  return a decision, next state and history event. Keep Git, SQLite,
-  clocks and randomness in adapters.
+- [x] Keep [reservation decisions](docs/reservations.md) in pure Cinch
+  functions. Feed them snapshots and return a decision, next state and
+  history event. Keep Git, SQLite, clocks and randomness in adapters.
 - [ ] Map the [24 reservation laws][laws] and the [session and Git
   properties][architecture] to named Cinch proofs. Track each as proved,
   model-checked, tested or open. Preserve the distinction in reports.

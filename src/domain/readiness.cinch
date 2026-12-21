@@ -1,0 +1,57 @@
+-- The adapter collects observations and classifies local and tracking errors.
+import data/bool
+import data/string
+import relation/eq
+
+export Problem (..), Check (..), GitSnapshot (..), ready, verify
+
+data Problem
+  | GitInProgress: Problem
+  | DetachedHead: Problem
+  | MissingCommit: Problem
+  | DirtyCheckout: Problem
+  | GitFailed: Problem
+  | UpstreamInvalid: Problem
+  | BaseAhead: Problem
+  | RemoteChanged: Problem
+  | WrongBranch: Problem
+  | SyncIncomplete: Problem
+  | FastForwardFailed: Problem
+  | FetchFailed: Problem
+  | SwitchFailed: Problem
+  | Unavailable: Problem
+  | BindingIncomplete: Problem
+  | BindingChanged: Problem
+  | Busy: Problem
+  deriving (Eq)
+
+data Check
+  | Eligible: Check
+  | Ineligible: Problem -> Check
+  deriving (Eq)
+
+data GitSnapshot = {
+  local: Check,
+  tracking: Check,
+  branch: String,
+  head: String,
+  baseHead: String,
+  tip: String,
+  ahead: String,
+  behind: String,
+}
+
+ready: GitSnapshot -> String -> Check
+ready git base = case git.local of
+  Ineligible issue -> Ineligible issue
+  Eligible -> case git.tracking of
+    Ineligible issue -> Ineligible issue
+    Eligible -> if git.branch == base then Eligible else Ineligible WrongBranch
+
+verify: GitSnapshot -> String -> String -> Check
+verify git base expected = case ready git base of
+  Ineligible issue -> Ineligible issue
+  Eligible ->
+    if git.head == expected && git.baseHead == expected && git.tip == expected &&
+       git.ahead == "0" && git.behind == "0"
+    then Eligible else Ineligible SyncIncomplete

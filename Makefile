@@ -20,8 +20,17 @@ install: bin/git-cinch
 	@test -n "$(PREFIX)" || { echo 'Set PREFIX to a temporary directory.' >&2; exit 2; }
 	install -Dm755 $< "$(PREFIX)/bin/git-cinch"
 
-test: probes compare
+test: test-domain probes compare
 	python3 tests/cli.py
+
+.PHONY: test-domain
+test-domain: bin/domain-tests
+	./bin/domain-tests
+
+bin/domain-tests: src/domain-tests.cinch $(wildcard src/domain/*.cinch) .tools/cinch Makefile
+	mkdir -p bin
+	.tools/cinch build --deny-todo $< -o $@
+	test -x $@ && touch $@
 
 clean:
 	rm -rf bin src/build probes/build build

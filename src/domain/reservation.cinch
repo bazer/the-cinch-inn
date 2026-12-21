@@ -1,0 +1,171 @@
+-- One registered room. Time, credentials and readiness come from the caller.
+import data/bool
+import data/char
+import data/list
+import data/nat
+import data/option
+import data/string
+import relation/eq
+import relation/ord
+
+export ReservationKey (..), Lease (..), Operation (..), Phase (..), State (..)
+export Action (..), Outcome (..), Event (..), Rejection (..), Decision (..)
+export Candidate (..), Selection (..)
+export claim, act, select-room, next-state, history-event, stale
+export encode-phase, decode-phase
+
+data ReservationKey = {
+  id: String,
+  owner: String,
+  token: String,
+} deriving (Eq)
+
+data Lease = {
+  key: ReservationKey,
+  task: String,
+  started: Nat,
+} deriving (Eq)
+
+data Operation
+  | Claim: Operation
+  | Release: Operation
+  deriving (Eq)
+
+data Phase
+  | Pending: Operation -> Phase
+  | Claimed: Phase
+  | Blocked: Operation -> Phase
+  deriving (Eq)
+
+data State
+  | Free: State
+  | Held: Lease -> Phase -> Nat -> State
+  deriving (Eq)
+
+data Outcome
+  | Success: Outcome
+  | Failure: Outcome
+
+data Action
+  | Heartbeat: Action
+  | ResumeClaim: String -> Bool -> Action
+  | BeginRelease: Action
+  | Finish: Operation -> Outcome -> Action
+
+data Event
+  | ClaimStarted: Event
+  | ClaimResumed: Event
+  | ClaimFinished: Event
+  | HeartbeatRecorded: Event
+  | ReleaseStarted: Event
+  | Released: Event
+  | Failed: Operation -> Event
+  deriving (Eq)
+
+data Rejection
+  | InvalidLease: Rejection
+  | Reserved: Rejection
+  | NotReady: Rejection
+  | NotOwner: Rejection
+  | CannotResume: Rejection
+  | UnexpectedResult: Rejection
+  deriving (Eq)
+
+data Decision
+  | Applied: State -> Event -> Decision
+  | Rejected: Rejection -> Decision
+  deriving (Eq)
+
+next-state: State -> Decision -> State
+next-state before decision = case decision of
+  Applied after _ -> after
+  Rejected _ -> before
+
+history-event: Decision -> Option Event
+history-event decision = case decision of
+  Applied _ event -> Some event
+  Rejected _ -> None
+
+-- Advisory only. No transition consults the age of a reservation.
+stale: State -> Nat -> Nat -> Bool
+stale state now threshold = case state of
+  Free -> False
+  Held _ _ updated -> now > updated + threshold
+
+nonblank: String -> Bool
+nonblank text = any (\c -> not (is-ascii-space c)) (unpack text)
+
+valid: Lease -> Bool
+valid lease =
+  nonblank lease.key.id && nonblank lease.key.owner &&
+  nonblank lease.key.token && nonblank lease.task
+
+claim: State -> Lease -> Bool -> Decision
+claim state lease ready = case state of
+  Held _ _ _ -> Rejected Reserved
+  Free -> if not (valid lease) then Rejected InvalidLease
+          else if not ready then Rejected NotReady
+          else Applied (Held lease (Pending Claim) lease.started) ClaimStarted
+
+-- The caller retains the key from the start of the operation, including
+-- across Git work outside the transaction. Recheck it against live state.
+act: State -> ReservationKey -> Action -> Nat -> Decision
+act state key action now = case state of
+  Free -> Rejected NotOwner
+  Held lease phase _ ->
+    if not (key == lease.key) then Rejected NotOwner
+    else case action of
+      Heartbeat -> Applied (Held lease phase now) HeartbeatRecorded
+      ResumeClaim task ready ->
+        if not (phase == Pending Claim || phase == Blocked Claim) || not (lease.task == task)
+        then Rejected CannotResume
+        else if not ready then Rejected NotReady
+        else Applied (Held lease (Pending Claim) now) ClaimResumed
+      BeginRelease -> Applied (Held lease (Pending Release) now) ReleaseStarted
+      Finish op outcome ->
+        if not (phase == Pending op) then Rejected UnexpectedResult
+        else case outcome of
+          Failure -> Applied (Held lease (Blocked op) now) (Failed op)
+          Success -> case op of
+            Claim -> Applied (Held lease Claimed now) ClaimFinished
+            Release -> Applied Free Released
+
+data Candidate = {
+  name: String,
+  state: State,
+  ready: Bool,
+}
+
+data Selection
+  | Selected: String -> State -> Event -> Selection
+  | Stopped: Rejection -> Selection
+  | NoCheckout: Selection
+  deriving (Eq)
+
+-- Preserve the registry order. Only skips before a claim may fall through.
+select-room: List Candidate -> Lease -> Selection
+select-room candidates lease = case candidates of
+  [] -> NoCheckout
+  room : rest -> case claim room.state lease room.ready of
+    Applied state event -> Selected room.name state event
+    Rejected Reserved -> select-room rest lease
+    Rejected NotReady -> select-room rest lease
+    Rejected reason -> Stopped reason
+
+-- Schema 5 represents Free by the absence of a reservation row.
+encode-phase: Phase -> (String, String)
+encode-phase phase = case phase of
+  Pending Claim -> ("claiming", "claim")
+  Pending Release -> ("releasing", "release")
+  Claimed -> ("claimed", "")
+  Blocked Claim -> ("blocked", "claim")
+  Blocked Release -> ("blocked", "release")
+
+decode-phase: String -> String -> Option Phase
+decode-phase status operation =
+  if status == "claimed" && operation == "" then Some Claimed
+  else if status == "claiming" && operation == "claim" then Some (Pending Claim)
+  else if status == "releasing" && operation == "release" then Some (Pending Release)
+  else if status == "blocked" && operation == "claim" then Some (Blocked Claim)
+  else if status == "blocked" && operation == "release" then Some (Blocked Release)
+  else None
