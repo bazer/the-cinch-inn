@@ -36,13 +36,17 @@ Allow several minutes and a few GiB of free space.
 ```sh
 make
 ./bin/git-cinch --help
+./bin/git-cinch help commands
+./bin/git-cinch help pool create
 ./bin/git-cinch --version --details
 make test
 ```
 
 Try both clients together under a temporary prefix. Git intercepts
 `git cinch --help` for its manual viewer, so use `git cinch help` or
-`git cinch -h` through Git.
+`git cinch -h` through Git. For command options and an example, run
+`git cinch help pool expand` or `git cinch pool expand -h`. Help and
+version requests work outside a pool.
 
 ```sh
 prefix=$(mktemp -d)

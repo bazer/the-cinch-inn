@@ -1,0 +1,110 @@
+import cli/catalog
+import cli/options
+import data/bool
+import data/char
+import data/list
+import data/option
+import data/result
+import data/string
+import relation/eq
+import text/scan (string-split-on)
+
+export Route (..), route
+
+data Route
+  | Help: String -> Route
+  | Identity: Bool -> Route
+  | Execute: String -> List String -> Route
+
+-- Offer only catalog entries. An unexpected word may contain a credential.
+-- Compare the tails at the first differing character for one edit or swap.
+near: List Char -> List Char -> Bool
+near a b = case (a, b) of
+  ([], rest) -> list-length rest <= 1
+  (rest, []) -> list-length rest <= 1
+  (x : xs, y : ys) ->
+    if x == y then near xs ys
+    else xs == ys || a == ys || xs == b || case (xs, ys) of
+      (p : ps, q : qs) -> p == y && q == x && ps == qs
+      _ -> False
+
+lookup: String -> Result String Topic
+lookup key = case lookup-topic key of
+  Some item -> Ok item
+  None -> case find (\item -> near (unpack key) (unpack item.key)) catalog of
+    Some item -> Err (string-concat-all ["Unknown command. Did you mean git cinch ", item.key, "?"])
+    None -> Err "Unknown command. Run git cinch help commands."
+
+topic-name: List String -> String
+topic-name words = case words of
+  [] -> ""
+  first : second : _ ->
+    if first == "pool" || first == "maintenance" then string-concat-all [first, " ", second] else first
+  first : _ -> first
+
+allowed: List Argument -> List String -> Bool
+allowed flags keys = all (\f -> elem f.key keys) flags
+
+help: String -> Result String Route
+help key = case lookup key of
+  Err issue -> Err issue
+  Ok entry -> Ok (Help (page entry))
+
+-- Match the public usage line. Removal validates its own interactive
+-- operands or the entire list of approval triples before opening a pool.
+matches: List String -> List String -> Bool
+matches parts words = case (parts, words) of
+  ([], []) -> True
+  ([last], []) -> string-has-prefix "[" last
+  (part : more, word : rest) ->
+    let valid = if elem part ["TASK", "SOURCE", "PATH", "FILE", "[ROOM]", "[N]", "N"] then
+                  not (all is-ascii-space (unpack word))
+                else if part == "POLICY" then elem word ["on-book", "both", "none"]
+                else part == word in
+    valid && matches more rest
+  _ -> False
+
+check: Topic -> List String -> List Argument -> Result String Route
+check entry words flags =
+  let hint = string-concat-all ["Run git cinch help ", entry.key, "."] in
+  if not (allowed flags ("--pool" : entry.options)) then Err (string-concat "Unsupported option. " hint)
+  else if not (take 2 words == ["maintenance", "remove"] || matches (string-split-on " " (usage entry)) words) then
+    Err (string-concat-all ["Expected git cinch ", usage entry, ". ", hint])
+  else if not (elem (value flags "--sync" "") ["", "on-book", "both", "none"]) then
+    Err "Choose --sync on-book, both or none."
+  else if not (valid-filter (value flags "--repo" "")) then Err "Invalid repository or checkout name."
+  else case words of
+    [] -> Err "Expected a command. Run git cinch -h."
+    [verb, room] ->
+      if elem verb ["status", "history"] && not (valid-filter room) then Err "Invalid repository or checkout name."
+      else Ok (Execute verb [room])
+    first : rest -> Ok (Execute first rest)
+
+regular: List String -> List Argument -> Result String Route
+regular words flags = case lookup (topic-name words) of
+  Err issue -> Err issue
+  Ok entry -> check entry words flags
+
+-- Parse options first, then resolve version and help without consulting
+-- the environment, Git or SQLite. Validate other forms before discovery.
+route: List String -> List Argument -> Result String Route
+route words flags =
+  let contextual = has flags "--help" || has flags "-h" in
+  if has flags "--version" then
+    if not (is-empty words) || contextual then Err "Use git cinch --version [--details] on its own."
+    else if not (allowed flags ["--version", "--details"]) then Err "Use git cinch --version [--details]."
+    else Ok (Identity (has flags "--details"))
+  else case words of
+    "help" : rest ->
+      if not (allowed flags ["--pool", "--help", "-h"]) then Err "Use git cinch help COMMAND."
+      else case rest of
+        [] -> Ok (Help overview)
+        ["commands"] -> Ok (Help command-index)
+        _ -> help (string-join rest " ")
+    _ ->
+      if contextual && has flags "--path" then Err "Use --path only with room."
+      else if is-empty words then
+        if contextual || allowed flags ["--pool"] then Ok (Help overview)
+        else Err "Expected a command. Run git cinch -h."
+      else if contextual then help (topic-name words)
+      else regular words flags

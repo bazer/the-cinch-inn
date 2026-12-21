@@ -59,8 +59,12 @@ class CliTest(unittest.TestCase):
                                    env=self.env, check=True, capture_output=True,
                                    text=True, timeout=10).stdout
         self.assertIn("git cinch", help_text)
-        for args in [[], ["-h"], ["help"], ["help", "commands"]]:
+        for args in [[], ["-h"], ["help"]]:
             self.assertEqual(self.cli([self.bin], "cinch", *args), help_text)
+        index = self.cli([self.bin], "cinch", "help", "commands")
+        self.assertIn("pool create SOURCE [N]", index)
+        self.assertIn("git cinch book TASK", self.cli([self.bin], "cinch", "help", "book"))
+        self.assertIn("git cinch pool expand to N", self.cli([self.bin], "cinch", "pool", "expand", "-h"))
         details = self.cli([self.bin], "cinch", "--version", "--details")
         revision = next(line.split("=")[1] for line in (ROOT / "scripts/toolchain.sh")
                         .read_text().splitlines() if line.startswith("revision="))
@@ -70,8 +74,8 @@ class CliTest(unittest.TestCase):
         for args, code in [(["book", "secret"], "usage"), (["status"], "pool_not_found")]:
             error = self.cli([self.bin], "cinch", *args, code=2)
             self.assertEqual(json.loads(error)["error"]["code"], code)
-        error = self.cli([self.bin], "cinch", "help", "book", code=2)
-        self.assertEqual(error, "Use git cinch help for available commands.\n")
+        error = self.cli([self.bin], "cinch", "help", "boook", code=2)
+        self.assertIn("Did you mean git cinch book?", json.loads(error)["error"]["message"])
         rejected = self.cli([self.bin], "cinch", "--pool", "new", "pool", "create", "local", "--sync", "invalid", code=2)
         self.assertEqual(json.loads(rejected)["error"]["code"], "usage")
         self.assertEqual(list(self.home.iterdir()), [self.bin])

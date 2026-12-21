@@ -3,6 +3,7 @@ import cli/view
 import data/result
 import data/string
 import platform/sqlite
+import pool/discovery
 import relation/eq
 import storage/catalog
 import storage/views
@@ -18,7 +19,9 @@ render view pool db =
     (0, json) -> display db view json
     error -> error
 
-view-command: String -> Bool -> List String -> [IO] (Int, String)
-view-command root history args = case parse-view history args of
+view-command: Destination -> Bool -> List String -> [IO] (Int, String)
+view-command dest history args = case parse-view history args of
   Err message -> reply args (usage-error message)
-  Ok view -> reply args (with-registry root unknown-pool (render view))
+  Ok view -> case resolve dest of
+    Err issue -> reply args issue
+    Ok root -> reply args (with-registry root unknown-pool (render view))

@@ -11,6 +11,7 @@ import terminal/approval
 import platform/linux
 import platform/git
 import pool/removal
+import pool/discovery
 import pool/branches (visible-ref)
 import pool/maintenance
 import relation/eq
@@ -42,37 +43,37 @@ select words seen acc = case words of
       _ -> Err "Invalid local ref."
   _ -> Err "Expected ROOM REF TIP triples."
 
-remove: String -> List String -> List Argument -> [IO] PoolReply
-remove root words args =
+remove: Destination -> List String -> List Argument -> [IO] PoolReply
+remove dest words args =
   let dry = has args "--dry-run" in
   let apply = has args "--apply" in
   if not (all (\opt -> elem opt.key ["--dry-run", "--apply", "--json"]) args) then
     diagnostic (usage-error "Unsupported option. Run git cinch help maintenance remove.")
   else if apply && dry then diagnostic (usage-error "Choose exactly one of --dry-run or --apply.")
-  else if not (apply || dry || has args "--json") then interactive root words changed
+  else if not (apply || dry || has args "--json") then interactive dest words changed
   else if not (apply || dry) then
     diagnostic (usage-error "Scripts must supply ROOM REF TIP and --dry-run or --apply. See git cinch help maintenance remove.")
   else case select words [] [] of
     Err message -> diagnostic (usage-error message)
-    Ok items ->
+    Ok items -> with-target dest (\root ->
       if apply then with-registry root unavailable-pool (remove-reviewed items True)
-      else with-preview-registry root unavailable-pool changed (remove-reviewed items False)
+      else with-preview-registry root unavailable-pool changed (remove-reviewed items False))
 
-execute: String -> List String -> List Argument -> [IO] PoolReply
-execute root words args =
+execute: Destination -> List String -> List Argument -> [IO] PoolReply
+execute dest words args =
   let repo = value args "--repo" "" in
-  if take 1 words == ["remove"] then remove root (drop 1 words) args
+  if take 1 words == ["remove"] then remove dest (drop 1 words) args
   else if not (is-empty words) then diagnostic (usage-error "Unknown command. Run git cinch help commands.")
   else if not (all (\opt -> elem opt.key ["--repo", "--json"]) args) then
     diagnostic (usage-error "Unsupported option. Run git cinch help maintenance.")
   else if not (valid-filter repo) then diagnostic (usage-error "Invalid repository or checkout name.")
   else case has args "--json" || not stdout-terminal of
-    json -> with-preview-registry root unavailable-pool changed (preview repo json)
+    json -> with-target dest (\root -> with-preview-registry root unavailable-pool changed (preview repo json))
 
-maintenance: String -> List String -> [IO] PoolReply
-maintenance root args = case options args of
+maintenance: Destination -> List String -> [IO] PoolReply
+maintenance dest args = case options args of
   Err message -> diagnostic (reply args (usage-error message))
-  Ok (words, parsed) -> case execute root words parsed of
+  Ok (words, parsed) -> case execute dest words parsed of
     result ->
       if result.output then result
       else diagnostic (reply args (result.status, result.text))

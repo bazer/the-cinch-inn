@@ -141,6 +141,8 @@ release the room. A different task from the winner must return
   with fresh checks after approval.
 - [x] Support [pool discovery](docs/discovery.md) using options, the
   environment, parent directories and verified checkout markers.
+- [x] Add command and topic help, contextual usage errors and typo
+  suggestions. Validate command forms before selecting a pool.
 - [ ] Run every row in the compatibility table against both clients.
   Check generated instructions and completions use `git cinch` throughout.
 

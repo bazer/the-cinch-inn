@@ -2,6 +2,7 @@ import create
 import cli/request
 import cli/booking (usage-error)
 import cli/options
+import cli/validate
 import pool/discovery
 import terminal/screen (reply)
 import cli/pool
@@ -21,49 +22,36 @@ import relation/eq
 version: String
 version = "git-cinch 0.1.0-dev\n"
 
-usage: String
-usage = "The Cinch Inn\n\nUsage: git cinch COMMAND\n\n  help [commands]       Show available commands\n  --version [--details] Show build information\n\n  --pool PATH pool [--json]\n  --pool PATH pool create SOURCE [N] [--sync on-book|both|none] [--repo NAME] [--json]\n  --pool PATH pool register PATH [--repo NAME] [--name NAME] [--sync on-book|both|none] [--json]\n  --pool PATH pool import FILE --root DIR --repo NAME [--legacy-stopped] [--base-branch BRANCH] [--remote NAME] [--sync on-book|both|none] [--json]\n  --pool PATH pool set-sync on-book|both|none [--repo NAME] [--dry-run] [--json]\n  --pool PATH pool expand to N [--repo NAME] [--source SOURCE] [--json]\n  --pool PATH book TASK [--repo NAME] [--session NAME] [--json]\n  --pool PATH room [--session NAME] [--path | --json]\n  --pool PATH resume | leave | retry [--session NAME] [--json]\n  --pool PATH history [ROOM] [--repo NAME] [--owner ID] [--limit N] [--before SEQUENCE] [--details] [--include-heartbeats] [--json | --table | --watch [--interval SEC]] [--width N] [--color auto|always|never]\n  --pool PATH status [ROOM] [--fast] [--details] [--repo NAME] [--stale-minutes N] [--json | --table | --watch [--interval SEC]] [--width N] [--color auto|always|never]\n  --pool PATH doctor [--sandbox [--session NAME] [--probe-remote]] [--json]\n  --pool PATH maintenance [--repo NAME] [--json]\n  --pool PATH maintenance remove [ROOM BRANCH]\n  --pool PATH maintenance remove ROOM REF TIP [ROOM REF TIP ...] (--dry-run | --apply) [--json]\n  --pool PATH instructions [--repo NAME]\n\nPreview for disposable pools under /tmp only.\n"
-
 data Reply
   | Show: String -> Reply
-  | BookingCommand: String -> String -> List String -> Reply
-  | InspectionCommand: String -> String -> List String -> Reply
-  | MaintenanceCommand: String -> List String -> Reply
-  | ViewCommand: String -> Bool -> List String -> Reply
-  | PoolCommand: Bool -> String -> List String -> Reply
+  | BookingCommand: Destination -> String -> List String -> Reply
+  | InspectionCommand: Destination -> String -> List String -> Reply
+  | MaintenanceCommand: Destination -> List String -> Reply
+  | ViewCommand: Destination -> Bool -> List String -> Reply
+  | PoolCommand: Destination -> List String -> Reply
   | Rejected: (Int, String) -> Reply
-  | VersionUsage: Reply
   | Invalid: Reply
 
-pool-command: Bool -> String -> String -> List String -> Reply
-pool-command explicit root verb args =
+pool-command: Destination -> String -> List String -> Reply
+pool-command root verb args =
   if is-booking verb then BookingCommand root verb args
-  else if verb == "pool" then PoolCommand explicit root args
+  else if verb == "pool" then PoolCommand root args
   else if verb == "doctor" || verb == "instructions" then InspectionCommand root verb args
   else if verb == "maintenance" then MaintenanceCommand root args
   else if verb == "history" || verb == "status" then ViewCommand root (verb == "history") args
   else Invalid
 
 dispatch: List String -> [IO] Reply
-dispatch args = case args of
-  [] -> Show usage
-  ["--version"] -> Show version
-  ["--version", "--details"] -> Show (string-concat version "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a\nschema 5\n")
-  "--version" : _ -> VersionUsage
-  ["-h"] -> Show usage
-  ["--help"] -> Show usage
-  ["help"] -> Show usage
-  ["help", "commands"] -> Show usage
-  "help" : _ -> Invalid
-  _ -> case options args of
+dispatch args = case options args of
+  Err message -> Rejected (reply args (usage-error message))
+  Ok (words, flags) -> case route words flags of
     Err message -> Rejected (reply args (usage-error message))
-    Ok ([], flags) -> if is-empty (local-args flags) then Show usage else Invalid
-    Ok (verb : rest, flags) ->
-      let explicit = has flags "--pool" in
-      let words = concat [rest, local-args flags] in
-      case resolve (value flags "--pool" "") (verb : rest) of
-        Err issue -> Rejected (reply args issue)
-        Ok root -> pool-command explicit root verb words
+    Ok (Help text) -> Show text
+    Ok (Identity details) -> Show (if details then
+      string-concat version "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a\nschema 5\n" else version)
+    Ok (Execute verb rest) ->
+      let dest = Destination { explicit = value flags "--pool" "", words = words } in
+      pool-command dest verb (concat [rest, local-args flags])
 
 write-reply: I64 -> String -> Int -> [IO] Int
 write-reply fd text status =
@@ -85,10 +73,9 @@ respond reply = case reply of
     (0, text) -> write-reply 1 text 0
     (code, text) -> write-reply 2 text code
   Rejected (code, text) -> write-reply 2 text code
-  PoolCommand explicit root args -> case manage-pool explicit root args of
+  PoolCommand root args -> case manage-pool root args of
     result -> write-reply (if result.output then 1 else 2) result.text result.status
   Show text -> write-reply 1 text 0
-  VersionUsage -> write-reply 2 "{\"error\":{\"code\":\"usage\",\"message\":\"Use git cinch --version [--details] on its own.\"}}\n" 2
   Invalid -> write-reply 2 "Use git cinch help for available commands.\n" 2
 
 main: [IO r] Int

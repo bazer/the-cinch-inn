@@ -12,6 +12,7 @@ import platform/terminal
 import pool/branches (visible-ref)
 import pool/maintenance (held-room)
 import pool/removal
+import pool/discovery
 import relation/eq
 import storage/catalog
 import terminal/display (block)
@@ -107,21 +108,21 @@ approve root menu items = case items of
           with-registry root unavailable-pool (remove-interactive menu.identity items)
         else report 0 "Cancelled."
 
-present: String -> String -> String -> PoolReply -> [IO] PoolReply
-present root name branch changed =
+present: Destination -> String -> String -> PoolReply -> [IO] PoolReply
+present dest name branch changed =
   if not prompt-terminal then diagnostic (usage-error "Interactive removal requires terminal input and output.")
-  else case with-preview-registry root (Err unavailable-pool) (Err changed) (menu-for name branch) of
+  else with-target dest (\root -> case with-preview-registry root (Err unavailable-pool) (Err changed) (menu-for name branch) of
     Err problem -> problem
     Ok menu -> case pick menu.choices (not (name == "")) of
-      selected -> approve root menu selected
+      selected -> approve root menu selected)
 
-interactive: String -> List String -> PoolReply -> [IO] PoolReply
-interactive root words changed = case words of
-  [] -> present root "" "" changed
+interactive: Destination -> List String -> PoolReply -> [IO] PoolReply
+interactive dest words changed = case words of
+  [] -> present dest "" "" changed
   [name, branch] ->
     if name == "" || not (valid-filter name) then diagnostic (usage-error "Invalid repository or checkout name.")
     else if string-has-prefix "refs/heads/" branch then
       diagnostic (usage-error "Supply a short branch name for interactive removal.")
     else if not (visible-ref branch && valid-branch branch) then diagnostic (usage-error "Invalid branch.")
-    else present root name branch changed
+    else present dest name branch changed
   _ -> diagnostic (usage-error "Supply ROOM BRANCH or exact selections with --dry-run or --apply.")

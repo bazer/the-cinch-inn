@@ -1,5 +1,5 @@
 import cli/booking
-import cli/pool (repository-name)
+import cli/pool (repository-name, PoolReply, diagnostic)
 import data/bool
 import data/list
 import data/nat
@@ -15,7 +15,11 @@ import relation/eq
 import storage/catalog
 import text/scan (string-chomp)
 
-export resolve
+export Destination (..), resolve, with-target
+
+-- Keep the request inert until the command has checked its arguments.
+-- A malformed command must not inspect Git or open a checkout marker.
+data Destination = { explicit: String, words: List String }
 
 invalid: Result (Int, String) String
 invalid = Err (problem 2 "binding_invalid" "Checkout marker does not match the pool.")
@@ -91,13 +95,10 @@ select-root explicit words =
     Ok "" -> default-root words
     Ok path -> Ok path
 
--- A clone failure includes its destination in the diagnostic. Refuse
--- sensitive sources before their basename can become that destination.
-resolve: String -> List String -> [IO] Result (Int, String) String
-resolve explicit words = case words of
-  "pool" : "create" : source : _ ->
-    if any (\part -> string-has-substring part source) ["?", "#", "\r", "\n"] ||
-       (string-has-substring "://" source && string-has-substring "@" source) then
-      Err (usage-error "Supply a source without credentials, query or fragment. Use a Git credential helper.")
-    else select-root explicit words
-  _ -> select-root explicit words
+resolve: Destination -> [IO] Result (Int, String) String
+resolve dest = select-root dest.explicit dest.words
+
+with-target: Destination -> (String -> [IO] PoolReply) -> [IO] PoolReply
+with-target dest action = case resolve dest of
+  Err issue -> diagnostic issue
+  Ok path -> action path
