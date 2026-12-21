@@ -21,7 +21,7 @@ The preview creates [disposable pools](pool-creation.md). Never point it at a li
 | `pool register` | Path, name, repo, branch, remote, sync, JSON | Duplicate path, linked worktree | Both clients with local collections. Interrupted registration and competing pools tested in Cinch |
 | `pool expand to` | Count, repo, source, JSON | Interrupted growth, changed source | Local sources, idempotent expansion and process death tested |
 | `pool set-sync` | Policy, repo, dry run, JSON | Active rooms, stale configuration | [Policy changes](policy.md) compared. Concurrent changes and crash recovery tested in Cinch. Automatic fetching open |
-| `pool import` | File, root, legacy stopped, repo, branch, remote, sync, JSON | Unsafe import, bad schema | Open |
+| `pool import` | File, root, legacy stopped, repo, branch, remote, sync, JSON | Unsafe import, bad schema | [Python v1 import](import.md) compared with JSON and terminal output. Interrupted import, replay, races and marker conflicts tested in Cinch. Older SQLite schemas open |
 | `status` | Room, fast, stale minutes, repo, details, table, JSON, watch, interval, width, color | Bad filter, interrupted watch | Open |
 | `history` | Room, owner, limit, before, heartbeats, repo, details, table, JSON, watch, interval, width, color | Invalid sequence, interrupted watch | Reference, full JSON event order |
 | `doctor` | Sandbox, session, probe remote, JSON | Unhealthy pool, remote failures | Open |
@@ -40,8 +40,8 @@ commands with exit 2.
 
 ## Reproduce the comparison
 
-- `make test-pools` exercises [selection, registration and expansion](pool-creation.md)
-  and [policy changes](policy.md).
+- `make test-pools` exercises [selection, registration and expansion](pool-creation.md),
+  [policy changes](policy.md) and [legacy import](import.md).
 - `make compare` verifies the captures, compares pool creation and common commands, and
   runs the reference lifecycle twice in independent fixtures. It deliberately
   changes an ID, event order, error code and exit status to test the comparator.

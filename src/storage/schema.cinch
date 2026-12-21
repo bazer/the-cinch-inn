@@ -5,7 +5,7 @@ import data/string
 import platform/linux
 import platform/sqlite
 
-export create-registry, create-marker, marker-at, first-room, insert-repository
+export create-registry, memory-registry, create-marker, marker-at, first-room, insert-repository
 
 -- Paths in the schema always name the final location, even during setup.
 insert-repository: Repository -> Sql
@@ -22,7 +22,6 @@ first-room pool repo = [
 
 registry: Registry -> List Sql -> String -> String -> List Sql
 registry pool seed name zone = concat [[
-  Expect "PRAGMA journal_mode=WAL" "wal",
   Statement "BEGIN IMMEDIATE" [],
   Statement "CREATE TABLE settings(singleton INTEGER PRIMARY KEY CHECK(singleton=1), id TEXT UNIQUE NOT NULL, root TEXT NOT NULL, name TEXT NOT NULL, time_zone TEXT NOT NULL DEFAULT 'UTC')" [],
   Statement "CREATE TABLE repositories(name TEXT PRIMARY KEY NOT NULL, base_branch TEXT NOT NULL, remote TEXT NOT NULL DEFAULT 'origin', remote_identity TEXT NOT NULL DEFAULT '', sync_mode TEXT NOT NULL DEFAULT 'none' CHECK(sync_mode IN ('none','ff-only','both','on-claim')))" [],
@@ -57,6 +56,10 @@ registry pool seed name zone = concat [[
   Statement "COMMIT" []
   ]]
 
+-- A fresh import preview checks the normal schema entirely in memory.
+memory-registry: Db -> Registry -> [IO] Bool
+memory-registry db pool = run-statements db (registry pool [] "" "UTC")
+
 create-registry: String -> Registry -> List Sql -> String -> String -> [IO] Bool
 create-registry staging pool seed name zone =
   let dir = string-concat staging "/.repo-pool-bend" in
@@ -64,7 +67,7 @@ create-registry staging pool seed name zone =
   else if not (write-new (string-concat dir "/.gitignore") "*\n") then False
   else if not (write-new (string-concat dir "/rooms.db") "") then False
   else if not (write-new (string-concat dir "/cinch-preview") pool.id) then False
-  else initialize (string-concat dir "/pool.db") (registry pool seed name zone)
+  else initialize (string-concat dir "/pool.db") (Expect "PRAGMA journal_mode=WAL" "wal" : registry pool seed name zone)
 
 create-marker: String -> Registry -> String -> String -> [IO] Bool
 create-marker room pool name nonce =

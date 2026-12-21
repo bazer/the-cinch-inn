@@ -11,7 +11,8 @@ routine booking to recovery after a crash.
 **Early preview.** [Book, resume and return a room](docs/booking.md) in
 a [disposable pool](docs/pool-creation.md) with one or more repositories,
 independent clones, local bare sources and `--sync none`.
-You can [preview and change sync policies](docs/policy.md). Automatic
+You can [preview and change sync policies](docs/policy.md) or
+[import a disposable Python pool](docs/import.md). Automatic
 fetching is still under development. Keep the preview away from live pools.
 See the [roadmap](PLAN.md) for crash testing and compatibility criteria.
 
@@ -52,7 +53,7 @@ without a pool or a reference client. Run `make verify` to include the
 [proof checks](docs/proofs.md) and [concurrency models](docs/concurrency.md).
 Run `make test-recovery` for the [last-room race and crash tests](docs/recovery.md).
 Run `make test-pools` to check selection, registration, expansion,
-policy changes and interruption recovery.
+policy changes, legacy imports and interruption recovery.
 All four targets run under `make test`.
 
 ## Compare the clients

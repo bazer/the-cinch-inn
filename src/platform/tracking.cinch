@@ -11,7 +11,7 @@ import relation/eq
 import storage/catalog
 import text/scan (string-chomp, string-split-on)
 
-export source-digest, verified-source
+export source-digest, verified-source, local-source
 export Tracking (..), inspect-tracking, tracking-ref, local-ref
 
 source-digest: String -> String
@@ -19,15 +19,20 @@ source-digest path = hex-encode (sha256-bytes (string-to-bytes path))
 
 -- Use only the canonical local source whose digest was registered. Do
 -- not expose the effective URL of an edited remote in reports.
-verified-source: String -> Repository -> [IO] Option String
-verified-source path repo = case git-output ["-C", path, "remote", "get-url", "--all", repo.remote] of
+local-source: String -> Repository -> [IO] Option String
+local-source path repo = case git-output ["-C", path, "remote", "get-url", "--all", repo.remote] of
   None -> None
   Some output ->
     let url = string-chomp output in
     if not (string-has-prefix "/tmp/" url) || string-has-substring "\n" url then None
     else case canonical url of
-      Some source -> if source-digest source == repo.identity then Some source else None
+      Some source -> if string-has-prefix "/tmp/" source then Some source else None
       None -> None
+
+verified-source: String -> Repository -> [IO] Option String
+verified-source path repo = case local-source path repo of
+  Some source -> if source-digest source == repo.identity then Some source else None
+  None -> None
 
 data Tracking = {
   check: Check,

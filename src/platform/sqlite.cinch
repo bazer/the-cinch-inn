@@ -8,7 +8,7 @@ import data/string
 import platform/linux
 import relation/eq
 
-export Sql (..), initialize, execute-sql
+export Sql (..), initialize, execute-sql, with-memory, run-statements
 export Db, same-file, with-db, with-preview-db, exec-sql, change-one, row, rows, scalar, begin-write, commit-write
 
 foreign import ccall "inn_open" raw-open: I64 -> I64 -> [IO] I64
@@ -97,9 +97,20 @@ with-preview-db path failed action =
 
 with-mode: forall a. String -> I64 -> a -> (Db -> [IO] a) -> [IO] a
 with-mode path mode failed action =
-  let input = c-string path in
   if not (database-safe path) then failed
-  else case held input (raw-open (bytes-data input) mode) of
+  else connect path mode failed action
+
+with-memory: forall a. a -> (Db -> [IO] a) -> [IO] a
+with-memory failed action = connect ":memory:" 0 failed action
+
+run-statements: Db -> List Sql -> [IO] Bool
+run-statements db commands = case db of
+  Connection conn -> run-all conn commands
+
+connect: forall a. String -> I64 -> a -> (Db -> [IO] a) -> [IO] a
+connect path mode failed action =
+  let input = c-string path in
+  case held input (raw-open (bytes-data input) mode) of
     0 -> failed
     conn -> do
       answer <- action (Connection conn)

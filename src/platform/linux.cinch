@@ -8,7 +8,7 @@ import data/string
 import relation/eq
 import text/hex
 
-export preview-id, database-safe, independent, registration-path, session-file, millis, exists
+export stdout-terminal, legacy-root, preview-id, database-safe, independent, registration-path, session-file, millis, exists
 export c-string, held, copy-text
 export new-target, canonical, private-directory, write-new, publish, random-id
 
@@ -105,6 +105,14 @@ database-safe path = test-path raw-database path
 independent: String -> [IO] Bool
 independent path = test-path raw-independent path
 
+foreign import ccall "inn_legacy_root" raw-legacy-root: I64 -> I64 -> [IO] I64
+
+legacy-root: String -> String -> [IO] Bool
+legacy-root source pool =
+  let path = c-string source in
+  let root = c-string pool in
+  held path (held root (raw-legacy-root (bytes-data path) (bytes-data root))) == 1
+
 registration-path: String -> String -> [IO] Bool
 registration-path room pool =
   let path = c-string room in
@@ -116,6 +124,11 @@ session-file path = test-path raw-session-file path
 
 exists: String -> [IO] Bool
 exists path = test-path raw-exists path
+
+foreign import ccall "inn_stdout_terminal" raw-terminal: [IO] I64
+
+stdout-terminal: [IO] Bool
+stdout-terminal = raw-terminal == 1
 
 millis: [IO] Option Nat
 millis = checked-nat-from-i64 raw-millis

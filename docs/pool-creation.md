@@ -49,6 +49,9 @@ operation must recover it before making a new booking.
 
 ## Registering an existing clone
 
+For a Python Repo Pool file with historical events, follow the
+[import guide](import.md) to bring the rooms and history across together.
+
 To add another clone from the example source, run these commands inside
 the same temporary workspace.
 
@@ -73,8 +76,9 @@ The preview verifies the effective fetch remote against the saved digest.
 
 The clone must be in a trusted directory below `/tmp`. The client checks
 ownership and rejects group or other write access, linked worktrees,
-shared object stores using alternates, nested clones and pool metadata
-directories. Existing markers from another pool are never replaced.
+shared object stores using alternates, .NET ownership markers, nested
+clones and pool metadata directories. Existing markers from another pool
+are never replaced.
 
 ### Recovering an interrupted registration
 

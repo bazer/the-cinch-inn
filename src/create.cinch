@@ -11,6 +11,7 @@ import platform/git
 import platform/linux
 import platform/sqlite
 import pool/grow
+import pool/migrate
 import platform/tracking
 import pool/report
 import pool/register
@@ -113,11 +114,24 @@ register-pool target opts = case canonical opts.source of
         None -> initialize-empty root (register-room normalized)
       None -> with-registry target unsafe-root (serialized (register-room normalized))
 
+import-pool: String -> Options -> [IO] PoolReply
+import-pool target opts = case import-file opts of
+  Err issue -> issue
+  Ok doc -> case new-target target of
+    Some root -> case preview-new opts doc root of
+      preview ->
+        if opts.dry || not (preview.status == 0) then preview
+        else initialize-empty root (run-import opts doc False)
+    None ->
+      if opts.dry then with-preview-registry target unsafe-root (diagnostic busy) (run-import opts doc True)
+      else with-registry target unsafe-root (serialized (run-import opts doc False))
+
 manage-pool: String -> List String -> [IO] PoolReply
 manage-pool target args = case parse-pool args of
   Err message -> diagnostic (usage-error message)
   Ok opts ->
     if opts.action == "create" then create-pool target opts
+    else if opts.action == "import" then import-pool target opts
     else if opts.action == "set-sync" then set-sync target opts
     else if opts.action == "register" then register-pool target opts
     else if opts.action == "expand" then with-registry target unavailable-pool (serialized (expand-pool opts))
