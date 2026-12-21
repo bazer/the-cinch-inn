@@ -30,6 +30,11 @@ static int reset_handlers(void) {
     return result;
 }
 
+int64_t inn_prompt_terminal(void) {
+    struct termios mode;
+    return tcgetattr(STDIN_FILENO, &mode) == 0 && (mode.c_lflag & ICANON);
+}
+
 int64_t inn_rows(void) {
     struct winsize size;
     if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0 && size.ws_row)

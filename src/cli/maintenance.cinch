@@ -7,6 +7,7 @@ import data/char
 import data/option
 import data/result
 import data/string
+import terminal/approval
 import platform/linux
 import platform/git
 import pool/removal
@@ -36,7 +37,7 @@ select words seen acc = case words of
       Err "Expected a unique room, full local branch ref and full lowercase commit ID."
     else case git-output ["check-ref-format", ref] of
       Some "" ->
-        let item = Selection { name = name, ref = ref, tip = tip, comparison = [] } in
+        let item = Selection { name = name, ref = ref, tip = tip, approval = None } in
         select rest ((name, ref) : seen) (item : acc)
       _ -> Err "Invalid local ref."
   _ -> Err "Expected ROOM REF TIP triples."
@@ -48,6 +49,7 @@ remove root words args =
   if not (all (\opt -> elem opt.key ["--dry-run", "--apply", "--json"]) args) then
     diagnostic (usage-error "Unsupported option. Run git cinch help maintenance remove.")
   else if apply && dry then diagnostic (usage-error "Choose exactly one of --dry-run or --apply.")
+  else if not (apply || dry || has args "--json") then interactive root words changed
   else if not (apply || dry) then
     diagnostic (usage-error "Scripts must supply ROOM REF TIP and --dry-run or --apply. See git cinch help maintenance remove.")
   else case select words [] [] of

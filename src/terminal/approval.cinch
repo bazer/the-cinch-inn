@@ -1,0 +1,127 @@
+import cli/booking
+import cli/options (valid-filter)
+import cli/pool
+import data/bool
+import data/list
+import data/nat
+import data/option
+import data/result
+import data/string
+import platform/sqlite
+import platform/terminal
+import pool/branches (visible-ref)
+import pool/maintenance (held-room)
+import pool/removal
+import relation/eq
+import storage/catalog
+import terminal/display (block)
+import text/scan (string-drop, string-split-on)
+
+export interactive
+
+data Menu = { identity: String, choices: List Selection }
+
+-- Keep the preview in memory without any database or gate held across
+-- either prompt. Only unreserved, verified rooms contribute choices.
+collect: Registry -> Db -> String -> List String -> List (List Selection) -> [IO] Result PoolReply Menu
+collect pool db ref rooms acc = case rooms of
+  [] -> if exec-sql db "COMMIT" [] then
+          Ok (Menu { identity = pool.id, choices = concat (reverse acc) })
+        else Err broken
+  name : rest -> case held-room db name of
+    None -> Err broken
+    Some "" -> case locate db pool name of
+      Some room ->
+        if valid-filter name then
+          collect pool db ref rest (reviewed-items room ref : acc)
+        else collect pool db ref rest acc
+      None -> collect pool db ref rest acc
+    Some _ -> collect pool db ref rest acc
+
+menu-for: String -> String -> Registry -> Db -> [IO] Result PoolReply Menu
+menu-for name branch pool db =
+  let sql = "SELECT name FROM checkouts WHERE ?1='' OR name=?1 ORDER BY name" in
+  if not (exec-sql db "BEGIN" []) then Err broken
+  else case rows db sql [name] of
+    None -> Err broken
+    Some records -> case names records [] of
+      None -> Err broken
+      Some rooms ->
+        let ref = if name == "" then "" else string-concat "refs/heads/" branch in
+        collect pool db ref rooms []
+
+data Choice = { number: String, item: Selection }
+
+numbered: List Selection -> Nat -> List Choice
+numbered items n = case items of
+  [] -> []
+  item : rest -> Choice { number = string-from-nat n, item = item } : numbered rest (nat-add n 1)
+
+pad: Nat -> String -> String
+pad width text = string-concat text (string-repeat (saturating-sub width (string-length text)) " ")
+
+line: Choice -> String
+line choice =
+  let item = choice.item in
+  string-concat-all [pad 3 choice.number, "  ", pad 8 item.name, "  ",
+                     string-drop 11 item.ref, "  ", string-slice item.tip 0 7, "\n"]
+
+-- Compare entire input tokens directly with the printed numbers.
+-- Unknown or duplicate numbers cancel the whole selection.
+choose: List Choice -> List String -> List String -> List Selection -> List Selection
+choose choices numbers seen acc = case numbers of
+  [] -> reverse acc
+  "" : rest -> choose choices rest seen acc
+  number : rest ->
+    if elem number seen then []
+    else case find (\c -> c.number == number) choices of
+      None -> []
+      Some choice -> choose choices rest (number : seen) (choice.item : acc)
+
+pick: List Selection -> Bool -> [IO] List Selection
+pick items named =
+  if is-empty items then []
+  else if named then case items of
+    [_] -> items
+    _ -> []
+  else
+    let choices = numbered items 1 in
+    let prompt = string-concat-all ["     Room      Merged branch  Commit\n",
+                                    block (string-concat-all (map line choices)),
+                                    "Select branches by number (Enter to cancel) > "] in
+    case answer prompt of
+      reply -> choose choices (string-split-on " " reply) [] []
+
+entry: Selection -> String
+entry item = string-concat-all [item.name, "  ", string-drop 11 item.ref, "  ", item.tip, "\n"]
+
+approve: String -> Menu -> List Selection -> [IO] PoolReply
+approve root menu items = case items of
+  [] -> report 0 "No eligible branches selected. Cancelled."
+  _ : rest ->
+    let prompt = if is-empty rest then "Remove this local branch and its reflog? [y/N] "
+                 else "Remove these local branches and their reflogs? [y/N] " in
+    case answer (string-concat-all (concat [map entry items, [prompt]])) of
+      reply ->
+        if elem reply ["y", "Y", "yes", "YES"] then
+          with-registry root unavailable-pool (remove-interactive menu.identity items)
+        else report 0 "Cancelled."
+
+present: String -> String -> String -> PoolReply -> [IO] PoolReply
+present root name branch changed =
+  if not prompt-terminal then diagnostic (usage-error "Interactive removal requires terminal input and output.")
+  else case with-preview-registry root (Err unavailable-pool) (Err changed) (menu-for name branch) of
+    Err problem -> problem
+    Ok menu -> case pick menu.choices (not (name == "")) of
+      selected -> approve root menu selected
+
+interactive: String -> List String -> PoolReply -> [IO] PoolReply
+interactive root words changed = case words of
+  [] -> present root "" "" changed
+  [name, branch] ->
+    if name == "" || not (valid-filter name) then diagnostic (usage-error "Invalid repository or checkout name.")
+    else if string-has-prefix "refs/heads/" branch then
+      diagnostic (usage-error "Supply a short branch name for interactive removal.")
+    else if not (visible-ref branch && valid-branch branch) then diagnostic (usage-error "Invalid branch.")
+    else present root name branch changed
+  _ -> diagnostic (usage-error "Supply ROOM BRANCH or exact selections with --dry-run or --apply.")
