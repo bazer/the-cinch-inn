@@ -112,6 +112,7 @@ reference helper lemmas `reject_base` and `reject_tip`.
   journal lemmas pin events for retries and completions. A temporary
   change from Reserved to NotReady on takeover failed compilation.
 - Public status and history token projections are open until the query
-  builders exist. Real Git behavior, uniqueness of the stored session slot,
-  transaction atomicity and crash recovery require adapter tests. Concurrent
-  interleavings are checked by the [Stage 2C models](concurrency.md).
+  builders exist. The [Stage 3B tests](booking.md) cover Git, the stored
+  session slot, transaction rollback and stale completions. Process death
+  requires Stage 3C tests. The [Stage 2C models](concurrency.md) check
+  concurrent interleavings over finite inputs.

@@ -8,15 +8,15 @@ The preview creates [disposable pools](pool-creation.md). Never point it at a li
 
 | Command | Target options and output | Failure cases to cover | Evidence |
 | --- | --- | --- | --- |
-| Global selection | `--pool`, `REPO_POOL`, discovery, `--repo` | Invalid pool, ambiguous repository | Open |
+| Global selection | `--pool`, `REPO_POOL`, discovery, `--repo` | Invalid pool, ambiguous repository | Explicit pool only. Booking accepts `--repo`. Discovery open |
 | `help`, `help commands` | Text, `-h`, direct `--help` | Unknown topic | Shared help entries compared. Topic help open |
 | `--version` | Text, `--details` | Extra operand, invalid flag | Identity checked separately. Extra operand compared |
 | `pool create` | Source, count, name, zone, repo, branch, remote, sync, JSON | Interrupted setup, invalid source | Both clients, one room with `--sync none`. Schema and output checked |
-| `book` | Task, repo, session, JSON | No room, busy, conflict, failed claim | Reference, repeat, conflict and no room |
-| `room` | Session, path, JSON | Missing session, unsafe path, changed binding | Reference, path and JSON |
-| `resume` | Session, JSON | Missing, changed or pending session | Reference, heartbeat |
-| `leave` | Session, JSON | Wrong session, dirty room, failed sync | Reference, wrong session, dirty and clean returns |
-| `retry` | Session, JSON | Busy, pending claim, failed return | Reference, blocked return |
+| `book` | Task, repo, session, JSON | No room, busy, conflict, failed claim | Both clients, repeat, conflict and no room. Concurrent same-session calls tested |
+| `room` | Session, path, JSON | Missing session, unsafe path, changed binding | Both clients, path and JSON. Marker and binding refusals tested |
+| `resume` | Session, JSON | Missing, changed or pending session | Both clients, heartbeat and branch |
+| `leave` | Session, JSON | Wrong session, dirty room, failed sync | Both clients, wrong session, dirty and clean returns |
+| `retry` | Session, JSON | Busy, pending claim, failed return | Both clients, blocked return. Also tested interrupted transactions and busy Git |
 | `pool` | JSON | Invalid pool | Open |
 | `pool register` | Path, name, repo, branch, remote, sync, JSON | Duplicate path, linked worktree | Open |
 | `pool expand to` | Count, repo, source, JSON | Interrupted growth, changed source | Open |
@@ -33,9 +33,10 @@ Session precedence is `--session`, `CODEX_THREAD_ID`, then `GIT_INN_SESSION`.
 The reference uses exit 1 for general failures, 2 for usage or configuration,
 3 for contention or ownership, 4 for Git, recovery or health failures, and
 130 for interrupted terminal views. Redirected bookings and views default
-to JSON. Full terminal layouts, redirected defaults and session precedence
-remain open. The preview requires an explicit `--pool` for creation.
-It rejects existing destinations and unsupported commands with exit 2.
+to JSON. The [booking tests](booking.md) exercise session precedence.
+Full terminal layouts remain open. The preview requires an explicit
+`--pool` and creates only new disposable pools. It rejects unsupported
+commands with exit 2.
 
 ## Reproduce the comparison
 
@@ -45,7 +46,7 @@ It rejects existing destinations and unsupported commands with exit 2.
 - `python3 comparison/compare.py .tools/reference/git-inn --history` runs the
   full positive control, including event history.
 - `make compare-lifecycle` compares the actual Cinch binary to the reference.
-  Expect a failure at booking until Stage 3B. Add `--history` to the
+  It runs under `make compare` and `make test`. Add `--history` to the
   Python invocation with `./bin/git-cinch` after implementing history.
 
 Each run starts with an empty temporary home, an explicit environment,

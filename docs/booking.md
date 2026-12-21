@@ -1,0 +1,113 @@
+# Booking a disposable room
+
+Stage 3B supports one independent checkout on `main` with `--sync none`.
+Use a fresh private workspace in `/tmp`. The client checks the preview
+identifier before opening a registry for writes. Keep it away from live
+pools. Cross-client access is still unqualified.
+
+## Try it
+
+Run `make` and then paste this block at the repository root. The environment
+inside the subshell belongs to the example. It creates a new local remote
+and leaves the workspace in place for inspection.
+
+```sh
+(
+  set -eu
+  work=$(mktemp -d /tmp/cinch.XXXXXXXX)
+  unset REPO_POOL CODEX_THREAD_ID GIT_INN_SESSION
+  export HOME="$work" GIT_CONFIG_NOSYSTEM=1 GIT_ALLOW_PROTOCOL=file
+  export PATH="$PWD/bin:$PATH"
+  cd "$work"
+  git init -q -b main seed
+  git -C seed -c user.name=Demo -c user.email=demo@example.invalid \
+      commit -q --allow-empty -m Initial
+  git clone -q --bare --no-local seed server.git
+  pool="$work/pool"
+  git cinch --pool "$pool" pool create "$work/server.git" 1 --sync none
+  git cinch --pool "$pool" book "Fix login" --session alice --json
+  git cinch --pool "$pool" book "Fix login" --session alice --json
+  git cinch --pool "$pool" room --session alice --path
+  git cinch --pool "$pool" resume --session alice --json
+  git cinch --pool "$pool" leave --session alice --json
+)
+```
+
+The two bookings have the same path, timestamps and reservation ID. An
+identical request recovers a lost reply. Another task for that session
+returns `session_conflict`. A second session cannot take the occupied
+room. A stale heartbeat never changes ownership.
+
+Use an explicit `--pool` before the command. The first nonblank session
+name wins in this order.
+
+1. `--session NAME`
+2. `CODEX_THREAD_ID`
+3. `GIT_INN_SESSION`
+
+`book TASK` accepts `--repo NAME`. All five commands return JSON by
+default. `room --path` prints only the absolute path and a newline.
+`room` leaves the heartbeat unchanged. `resume` records a heartbeat
+and reports the current branch.
+
+### Recover a blocked return
+
+Commit or save work on a task branch before returning a room. `leave`
+checks the working tree and switches to the base branch when necessary.
+A dirty checkout keeps the lease and the binding. Resolve the cause in
+the original clone, check that the prior Git process has stopped, then
+run `git cinch --pool "$pool" retry --session alice`. Retry follows the
+recorded direction, including an interrupted claim. Only a successful
+return reports `free` and clears the binding. Preserve all lock files and
+private metadata while investigating a failure.
+
+## Transaction boundaries
+
+[Session and room access](../src/booking/service.cinch) checks the canonical
+root, permissions, preview ID, registry version, room path and marker. An
+immutable SQLite connection reads the initial identity without creating
+sidecars or replaying a journal. The live connection checks the registered
+identity again. The preview only accepts the [layout it creates](pool-creation.md).
+
+For a mutating command, the [service](../src/booking/transaction.cinch)
+acquires locks in a fixed order.
+
+1. A persistent `session-<sha256>.db` file serializes calls for the same
+   session. The marker in `.git/repo-pool-bend.db` has its own SQLite
+   writer lock. Both locks stay held across Git work. A read-only `room`
+   lookup needs neither writer lock.
+2. With the marker locked, preflight checks the checkout. The first short
+   registry write transaction checks the configuration, session slot
+   and lease again. The [domain decisions](reservations.md) determine the
+   pending state. The [storage adapter](../src/storage/booking.cinch)
+   commits the lease, binding and event together.
+3. [Git work](../src/platform/git.cinch) runs while the registry writer
+   is available to other processes. A branch switch uses a nonblocking
+   `flock -F` on the marker and protects ignored files. A retry checks
+   that the Git lock is available before resuming.
+4. The second registry transaction loads a new snapshot. The model
+   compares the binding saved before Git ran with the live session,
+   room, owner, token, reservation ID and pending operation. A rejected
+   result appends no event. A successful return deletes exactly the
+   checked lease. Its binding is removed by a foreign key cascade in
+   the same transaction as the release event.
+
+## What the tests establish
+
+`make compare-lifecycle` runs the [same lifecycle](../comparison/compare.py)
+against the two binaries in separate pools. It compares stdout, stderr,
+exit status, ordering and identity relationships. It also checks that
+private tokens never appear in the observed responses.
+
+`make compare` includes the [booking tests](../comparison/test_booking.py).
+Two simultaneous requests from one session must get a single reservation.
+Injected SQLite event failures exercise rollback before the initial commit,
+after a claim starts and after a return starts. A post-checkout hook checks
+the SQLite marker lock, the independent Git lock and availability of the
+pool writer. It then changes the reservation ID in both live rows, retaining
+the owner and token. The returning client must reject its stale result.
+
+Stage 3C covers process death at commit boundaries and during a Git child,
+as well as two different sessions racing for the last room. Other sync
+policies, multi-room pools, discovery, status and history remain later
+stages. Some error messages mention commands that are still in development.

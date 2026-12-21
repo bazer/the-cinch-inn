@@ -1,0 +1,72 @@
+import booking/transaction
+import cli/booking
+import cli/request
+import data/bool
+import data/bytes
+import data/list
+import data/option
+import data/result
+import data/string
+import domain/session
+import platform/linux
+import platform/sqlite
+import relation/eq
+import storage/booking
+import text/hex
+
+export booking-command
+
+marker-busy: Request -> (Int, String)
+marker-busy req =
+  if req.verb == "book" then no-checkout
+  else problem 3 "busy" "Another operation is using this checkout."
+
+under-marker: Request -> Room -> Db -> Db -> [IO] (Int, String)
+under-marker req room db gate =
+  let caller = SessionKey { pool = room.root, session = req.session } in
+  let ctx = Context { db = db, gate = gate, room = room, caller = caller, request = req } in
+  if req.verb == "room" then process-request ctx
+  else if begin-write gate False then process-request ctx
+  else marker-busy req
+
+open-marker: Request -> Room -> Db -> [IO] (Int, String)
+open-marker req room db =
+  let refused = if req.verb == "book" then no-checkout
+                else if req.verb == "room" then problem 4 "binding_invalid" "Cannot verify the checkout and its marker."
+                else unavailable in
+  let marker = marker-file room in
+  if not (independent room.path) then refused
+  else if not (with-db marker True False (\gate -> marker-matches gate room)) then refused
+  else with-db marker False refused (under-marker req room db)
+
+under-session: Request -> Room -> Db -> Db -> [IO] (Int, String)
+under-session req room db lock =
+  if begin-write lock True then open-marker req room db
+  else busy
+
+-- Acquire in session, room, registry order. Only the last lock is dropped
+-- and reacquired around Git. A lookup needs no writer lock.
+open-session: Request -> Room -> Db -> [IO] (Int, String)
+open-session req room db =
+  let hash = hex-encode (sha256-bytes (string-to-bytes req.session)) in
+  let file = string-concat-all [room.root, "/.repo-pool-bend/session-", hash, ".db"] in
+  if not (registered db room) then unknown-pool
+  else if req.verb == "room" then open-marker req room db
+  else if not (session-file file) then unavailable
+  else with-db file False failure (under-session req room db)
+
+open-pool: Request -> String -> String -> [IO] (Int, String)
+open-pool req root id =
+  let file = string-concat root "/.repo-pool-bend/pool.db" in
+  case with-db file True None (\db -> locate db root id) of
+    None -> unknown-pool
+    Some room -> with-db file False unknown-pool (open-session req room)
+
+booking-command: String -> String -> List String -> [IO] (Int, String)
+booking-command path verb args = case parse-request verb args of
+  Err message -> usage-error message
+  Ok req -> case canonical path of
+    None -> unknown-pool
+    Some root -> case preview-id root of
+      None -> unknown-pool
+      Some id -> open-pool req root id

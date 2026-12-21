@@ -5,23 +5,30 @@ import data/option
 import data/path
 import data/result
 import data/string
+import domain/readiness
+import domain/reservation
 import effect/process
+import text/scan (string-chomp, string-split-on, string-drop)
 import platform/linux
 import relation/eq
 
-export clone-room
+export clone-room, current-branch, Work (..), examine, ready-room, perform, git-idle
 
 -- The one-shot process API inherits stderr. Use a constant redirection
 -- script, with every Git argument passed as a separate positional word.
 -- Do not inherit Git configuration, work trees, templates or credentials.
-git-output: List String -> [IO] Option String
-git-output args =
+run-clean: List String -> [IO] Option String
+run-clean args =
   let clean = ["-i", "PATH=/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM=1", "GIT_ALLOW_PROTOCOL=file",
-               "GIT_TERMINAL_PROMPT=0", "/bin/sh", "-c",
-               "umask 077; exec /usr/bin/git \"$@\" 2>/dev/null", "git"] in
+               "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1",
+               "GIT_NO_REPLACE_OBJECTS=1", "/bin/sh", "-c",
+               "umask 077; exec \"$@\" 2>/dev/null", "git-cinch"] in
   case process-run (command (path-from-string "/usr/bin/env") (concat [clean, args])) "" of
     Ok (0, output) -> string-from-bytes output
     _ -> None
+
+git-output: List String -> [IO] Option String
+git-output args = run-clean ("/usr/bin/git" : args)
 
 matches: List String -> String -> [IO] Bool
 matches args expected = case git-output args of
@@ -47,3 +54,81 @@ clone-room room source =
   else if not (private-directory room) then False
   else if not (matches clone "") then False
   else verify-room room source
+
+-- The marker's SQLite gate belongs to the Cinch client. Mutations also
+-- inherit an independent Linux lock through exec, even if the client dies.
+git-idle: String -> [IO] Bool
+git-idle marker = case run-clean ["/usr/bin/flock", "-n", marker, "/usr/bin/true"] of
+  Some _ -> True
+  None -> False
+
+switch-base: String -> String -> String -> [IO] Bool
+switch-base room marker base =
+  let args = ["/usr/bin/flock", "-n", "-F", marker, "/usr/bin/git", "-C", room,
+              "switch", "--no-guess", "--no-overwrite-ignore", "--", base] in
+  case run-clean args of
+    Some _ -> True
+    None -> False
+
+current-branch: String -> [IO] String
+current-branch room = case git-output ["-C", room, "symbolic-ref", "--quiet", "HEAD"] of
+  None -> ""
+  Some ref -> if string-has-prefix "refs/heads/" ref then string-drop 11 (string-chomp ref) else ""
+
+in-progress: String -> List String -> [IO] Bool
+in-progress dir files = case files of
+  [] -> False
+  name : rest -> if exists (string-concat dir name) then True else in-progress dir rest
+
+data Work = {
+  check: Check,
+  branch: String,
+  head: String,
+  changes: String,
+}
+
+failed: Problem -> Work
+failed reason = Work { check = Ineligible reason, branch = "", head = "", changes = "" }
+
+inspect-tree: String -> String -> [IO] Work
+inspect-tree room branch =
+  if branch == "" then failed DetachedHead
+  else case git-output ["-C", room, "rev-parse", "--verify", "HEAD^{commit}"] of
+    None -> failed MissingCommit
+    Some head -> case git-output ["-C", room, "status", "--porcelain", "--untracked-files=normal"] of
+      None -> failed GitFailed
+      Some status ->
+        if status == "" then Work { check = Eligible, branch = branch, head = string-chomp head, changes = "" }
+        else
+          let changes = string-join (string-split-on "\n" (string-chomp status)) " " in
+          Work { ..(failed DirtyCheckout), changes = changes }
+
+examine: String -> [IO] Work
+examine room =
+  let locks = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "BISECT_LOG", "REVERT_HEAD", "rebase-merge",
+               "rebase-apply", "sequencer", "index.lock", "HEAD.lock", "packed-refs.lock"] in
+  if not (independent room) then failed Unavailable
+  else if not (matches ["-C", room, "rev-parse", "--show-toplevel"] (string-concat room "\n")) then failed Unavailable
+  else if in-progress (string-concat room "/.git/") locks then failed GitInProgress
+  else inspect-tree room (current-branch room)
+
+-- Sync none has no tracking requirement. The local and branch decisions
+-- still use the same domain functions as the proofs.
+ready-room: Work -> String -> Check
+ready-room work base =
+  ready (GitSnapshot { local = work.check, tracking = Eligible, branch = work.branch,
+                       head = work.head, baseHead = "", tip = "", ahead = "", behind = "" }) base
+
+checked-base: Work -> String -> Work
+checked-base work base = Work { ..work, check = ready-room work base }
+
+perform: String -> String -> String -> Operation -> [IO] Work
+perform room marker base op = case examine room of
+  work -> case op of
+    Claim -> checked-base work base
+    Release -> case work.check of
+      Ineligible _ -> work
+      Eligible ->
+        if work.branch == base then checked-base work base
+        else if switch-base room marker base then checked-base (examine room) base
+        else failed SwitchFailed

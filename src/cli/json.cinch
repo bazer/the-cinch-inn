@@ -1,0 +1,18 @@
+import data/bool
+import data/option
+import data/string
+import relation/eq
+import text/json/value (json-quote)
+
+export quote, optional-text, protect
+
+quote: String -> String
+quote s = case string-from-bytes (json-quote s False) of
+  Some text -> text
+  None -> "null"
+
+optional-text: String -> String
+optional-text s = if s == "" then "null" else quote s
+
+protect: String -> String -> String
+protect token text = if string-has-substring token text then "[private]" else text
