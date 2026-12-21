@@ -26,7 +26,7 @@ The preview creates [disposable pools](pool-creation.md). Never point it at a li
 | `history` | Room, owner, limit, before, heartbeats, repo, details, table, JSON, watch, interval, width, color | Invalid sequence, interrupted watch | [JSON and redirected history](views.md) compared with filters, paging and imported events. Tables compared. Watch tested on pseudoterminals |
 | `doctor` | Sandbox, session, probe remote, JSON | Unhealthy pool, remote failures | [Compared](diagnostics.md) with local sources, writer contention, missing markers and offline remotes. Network access still open |
 | `maintenance` | Repo, JSON | Changed pool | [Preview](maintenance.md) compared with independent pools. Concurrent booking invalidation tested in Cinch |
-| `maintenance remove` | Interactive selection or room/ref/tip triples, dry run, apply, JSON | Unapproved, changed tip, unsafe base | Open |
+| `maintenance remove` | Interactive selection or room/ref/tip triples, dry run, apply, JSON | Unapproved, changed tip, unsafe base | [Scripted removal](maintenance.md#scripted-removal) compared. Prepared Git transaction tested against late changes. Interactive prompts open |
 | `instructions` | Repo, Markdown | Ambiguous repo | [Compared](diagnostics.md) with one and multiple repositories. Shell and Markdown quoting tested |
 
 Session precedence is `--session`, `CODEX_THREAD_ID`, then `GIT_INN_SESSION`.

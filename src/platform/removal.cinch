@@ -1,0 +1,110 @@
+import data/bool
+import data/bytes
+import data/list
+import data/machine
+import data/nat
+import data/option
+import data/path
+import data/result
+import data/string
+import effect/process
+import platform/git
+import platform/linux
+import relation/eq
+
+export remove-branch, Removal (..)
+
+-- All names and object IDs come from checked Git records. The expected
+-- tip is the full commit ID from the user's selection.
+data Removal = {
+  path: String, marker: String, current: String, head: String,
+  base: String, baseTip: String, upstream: String, tracked: String,
+  ref: String, tip: String,
+}
+
+prepare: Removal -> String
+prepare op =
+  let base = if op.current == op.base then ""
+             else string-concat-all ["option no-deref\nverify ", op.base, " ", op.baseTip, "\n"] in
+  string-concat-all [
+    "start\nverify HEAD ", op.head, "\n", base,
+    "option no-deref\nverify ", op.upstream, " ", op.tracked, "\n",
+    "option no-deref\ndelete ", op.ref, " ", op.tip, "\nprepare\n"]
+
+-- A successful verify alone cannot distinguish a same-tip branch switch
+-- or symbolic alias. Inspect the direct targets under Git's prepared locks.
+before: Nat -> [IO] Bool
+before deadline = case millis of
+  None -> False
+  Some now -> now < deadline
+
+matches: String -> Nat -> List String -> String -> [IO] Bool
+matches path deadline args expected =
+  if not (before deadline) then False
+  else case git-output ("-C" : path : args) of
+    Some output -> output == string-concat expected "\n"
+    None -> False
+
+direct: Removal -> Nat -> String -> String -> [IO] Bool
+direct op deadline ref tip =
+  matches op.path deadline ["for-each-ref", "--format=%(refname):%(objectname):%(symref)", "--", ref]
+    (string-concat-all [ref, ":", tip, ":"])
+
+guard: Removal -> Nat -> [IO] Bool
+guard op deadline =
+  matches op.path deadline ["symbolic-ref", "--no-recurse", "HEAD"] op.current &&
+  direct op deadline op.current op.head &&
+  direct op deadline op.base op.baseTip &&
+  direct op deadline op.upstream op.tracked &&
+  direct op deadline op.ref op.tip && before deadline
+
+send: Child -> String -> [IO] Bool
+send child text = case child-write-stdin child (string-to-bytes text) of
+  Ok count -> case checked-u64-to-i64 count of
+    Some size -> size == string-byte-length-i64 text
+    None -> False
+  Err _ -> False
+
+-- Process reads may split even a single short acknowledgment.
+receive: Child -> Nat -> String -> String -> [IO] Bool
+receive child fuel expected acc =
+  if acc == expected then True
+  else if fuel == 0 || not (string-has-prefix acc expected) then False
+  else case child-read child Stdout 32 of
+    Err _ -> False
+    Ok bytes -> case string-from-bytes bytes of
+      None -> False
+      Some "" -> False
+      Some chunk -> receive child (saturating-sub fuel 1) expected (string-concat acc chunk)
+
+drive: Child -> Removal -> Nat -> (Removal -> [IO] Bool) -> [IO] Bool
+drive child op deadline validate = do
+  ready <- send child (prepare op) && receive child 32 "start: ok\nprepare: ok\n" ""
+  commit <- if ready then guard op deadline && validate op && before deadline else False
+  let action = if commit then "commit" else "abort"
+  wrote <- if ready then send child (string-concat action "\n") else False
+  closed <- child-close-stdin child
+  acknowledged <- if wrote then receive child 32 (string-concat action ": ok\n") "" else False
+  status <- child-wait child
+  released <- child-close child
+  case (closed, status, released) of
+    (Ok _, Ok 0, Ok _) -> commit && acknowledged
+    _ -> False
+
+-- timeout covers the whole exchange, including a stalled pipe or child
+-- that keeps stdout open. The shell only supervises fixed programs.
+-- Protocol data travels over stdin. Git inherits the marker lock.
+remove-branch: Removal -> (Removal -> [IO] Bool) -> [IO] Bool
+remove-branch op validate =
+  let args = ["-i", "PATH=/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM=1", "GIT_ALLOW_PROTOCOL=file",
+              "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1", "GIT_NO_REPLACE_OBJECTS=1",
+              "setpriv", "--pdeathsig", "TERM", "--", "timeout", "--kill-after=1s", "15s",
+              "bash", "-p", "-o", "pipefail", "-c", "trap : TERM; \"$@\" 2>/dev/null | cat", "git-cinch",
+              "setpriv", "--pdeathsig", "TERM", "--", "flock", "-n", "-F", op.marker,
+              "git", "-C", op.path, "-c", "core.hooksPath=/dev/null", "-c", "hook.reference-transaction.enabled=false",
+              "update-ref", "--stdin"] in
+  case millis of
+    None -> False
+    Some now -> case process-spawn None (command (path-from-string "/usr/bin/env") args) of
+      Err _ -> False
+      Ok child -> drive child op (now + 15000) validate

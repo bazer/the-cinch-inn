@@ -10,13 +10,14 @@ import effect/env
 import platform/git
 import platform/inspection
 import platform/linux
+import platform/sqlite
 import platform/tracking
 import relation/eq
 import storage/catalog
 import terminal/display (safe)
 import text/scan (string-split-on)
 
-export Branch (..), Review (..), review, visible-ref
+export Branch (..), Review (..), review, review-held, visible-ref, quiet, settled-marker
 
 data Branch = { ref: String, tip: String, reason: String }
 data Review = { git: GitSnapshot, upstream: String, branches: List Branch }
@@ -48,9 +49,14 @@ settled-marker room =
   let path = marker-file room in
   usable-marker room && not (exists (string-concat path "-journal") || exists (string-concat path "-wal"))
 
-preflight: Room -> [IO] Bool
-preflight room =
-  if not (settled-marker room && unset "GIT_CONFIG" && unset "GIT_EXTERNAL_DIFF" && unset "GIT_GRAFT_FILE") then False
+valid-marker: Option Db -> Room -> [IO] Bool
+valid-marker gate room = case gate of
+  None -> settled-marker room
+  Some lock -> registration-path room.path room.root && same-file lock && marker-matches lock room
+
+preflight: Option Db -> Room -> [IO] Bool
+preflight gate room =
+  if not (valid-marker gate room && unset "GIT_CONFIG" && unset "GIT_EXTERNAL_DIFF" && unset "GIT_GRAFT_FILE") then False
   else case git-output ["-C", room.path, "config", "--includes", "--list", "--name-only"] of
     None -> False
     Some keys ->
@@ -121,40 +127,43 @@ stable before after =
 uncertain: Result String Review
 uncertain = Err "unavailable_or_changed"
 
-consistent: Room -> Inspection -> List String -> List String -> [IO] Result String Review
-consistent room probe records merged =
+consistent: Option Db -> Room -> Inspection -> List String -> List String -> [IO] Result String Review
+consistent gate room probe records merged =
   let git = probe.snapshot in
   let current = string-concat "refs/heads/" git.branch in
   let head = string-concat-all [current, "\t", git.head, "\tcommit\t\t*"] in
   let base = local-ref room.config in
   let expected = string-concat-all [base, "\t", git.baseHead, "\tcommit\t\t", if current == base then "*" else " "] in
   if not (elem head records && elem expected records && visible-ref probe.upstream) then uncertain
-  else if not (preflight room && stable probe (probe-room room False)) then uncertain
+  else if not (preflight gate room && stable probe (probe-checked room False)) then uncertain
   else case walk room.path "--no-color" of
     None -> uncertain
     Some again ->
-      if not (records == again && settled-marker room && quiet room.path) then uncertain
+      if not (records == again && valid-marker gate room && quiet room.path) then uncertain
       else case classify base current records merged [] of
         None -> uncertain
         Some branches -> Ok (Review { git = git, upstream = probe.upstream, branches = branches })
 
-compare: Room -> Inspection -> [IO] Result String Review
-compare room probe =
+compare: Option Db -> Room -> Inspection -> [IO] Result String Review
+compare gate room probe =
   if not (quiet room.path) then uncertain
   else case git-output ["-C", room.path, "rev-parse", "--is-shallow-repository"] of
     Some "false\n" -> case walk room.path "--no-color" of
       None -> uncertain
       Some records -> case walk room.path (string-concat "--merged=" probe.snapshot.baseHead) of
         None -> uncertain
-        Some merged -> consistent room probe records merged
+        Some merged -> consistent gate room probe records merged
     _ -> uncertain
 
 -- The caller checks leases and session bindings first. A review is an
 -- observation only. A later write must verify its own preconditions.
 review: Room -> [IO] Result String Review
-review room =
-  if not (preflight room) then uncertain
-  else case probe-room room False of
+review = review-held None
+
+review-held: Option Db -> Room -> [IO] Result String Review
+review-held gate room =
+  if not (preflight gate room) then uncertain
+  else case probe-checked room False of
     probe -> case reason probe of
-      "" -> compare room probe
+      "" -> compare gate room probe
       issue -> Err issue

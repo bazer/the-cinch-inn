@@ -11,7 +11,7 @@ import relation/eq
 import storage/catalog
 import text/scan (string-chomp)
 
-export Inspection (..), probe-room
+export Inspection (..), probe-room, probe-checked
 
 data Inspection = {
   snapshot: GitSnapshot,
@@ -67,9 +67,14 @@ marker room gate = case scalar gate "SELECT count(*) FROM binding" [] of
   Some "0" -> Ineligible BindingIncomplete
   Some _ -> if marker-matches gate room then Eligible else Ineligible BindingChanged
 
+-- The maintenance gate already owns and validates the marker. Opening a
+-- second descriptor there could release process-scoped locks on close.
+probe-checked: Room -> Bool -> [IO] Inspection
+probe-checked room details = inspect room details (examine room.path)
+
 probe-room: Room -> Bool -> [IO] Inspection
 probe-room room details =
   if not (registration-path room.path room.root) then missing Unavailable
   else case with-db (marker-file room) True (Ineligible Unavailable) (marker room) of
     Ineligible issue -> missing issue
-    Eligible -> inspect room details (examine room.path)
+    Eligible -> probe-checked room details

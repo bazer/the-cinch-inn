@@ -134,9 +134,10 @@ release the room. A different task from the winner must return
   Include network sources when qualifying remote transports.
 - [x] Add a [read-only maintenance preview](docs/maintenance.md) and
   reject the report if the registry changes during inspection.
-- [ ] Implement [maintenance remove][maintenance].
+- [x] Support [scripted removal](docs/maintenance.md#scripted-removal).
   Require explicit approval and revalidate the reviewed room, full ref
   and tip under lock. Refuse changed tips, active rooms and unsafe bases.
+- [ ] Add [interactive selection and confirmation][maintenance].
 - [ ] Run every row in the compatibility table against both clients.
   Check generated instructions and completions use `git cinch` throughout.
 
