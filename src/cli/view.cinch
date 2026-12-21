@@ -7,7 +7,10 @@ import data/nat
 import data/option
 import data/result
 import data/string
+import effect/env
+import platform/linux
 import relation/eq
+import text/scan (string-split-on)
 
 export View (..), parse-view
 
@@ -23,6 +26,7 @@ data View = {
   minutes: Nat,
   fast: Bool,
   mode: String,
+  interval: Nat,
   width: Nat,
   color: String,
 }
@@ -74,19 +78,36 @@ sequence raw =
       Err "Expected a positive SQLite sequence number."
     else Ok text
 
-filters: Bool -> String -> List Argument -> Nat -> Result String View
-filters history room args width = case number (value args "--stale-minutes" "60") of
+-- Parse seconds and fractional milliseconds without floating point.
+delay: String -> Result String Nat
+delay raw = case (if string-has-suffix "." raw then concat [string-split-on "." raw, [""]]
+                  else string-split-on "." raw) of
+  [seconds] -> case number seconds of
+    Err message -> Err message
+    Ok n -> Ok (nat-mul 1000 n)
+  [seconds, fraction] ->
+    if string-length fraction > 3 || fraction == "" then Err "Use seconds with up to 3 decimals."
+    else case number (if seconds == "" then "0" else seconds) of
+      Err message -> Err message
+      Ok n -> case number (string-slice (string-concat fraction "000") 0 3) of
+        Err message -> Err message
+        Ok ms -> Ok (nat-add (nat-mul 1000 n) ms)
+  _ -> Err "Invalid interval."
+
+filters: Bool -> String -> List Argument -> Nat -> Nat -> Result String View
+filters history room args width ms = case number (value args "--stale-minutes" "60") of
   Err message -> Err message
   Ok 0 -> Err "--stale-minutes must be positive."
-  Ok minutes -> case number (value args "--limit" "30") of
+  Ok minutes -> case number (value args "--limit" (if has args "--watch" then "0" else "30")) of
     Err message -> Err message
     Ok limit -> case sequence (value args "--before" "") of
       Err message -> Err message
       Ok cursor ->
-        let mode = if has args "--json" then "json"
+        let mode = if has args "--watch" then "watch"
+                   else if has args "--json" then "json"
                    else if has args "--table" || has args "--color" || has args "--width" then "table"
                    else "auto" in
-        Ok (View { mode = mode, width = width, color = value args "--color" "auto",
+        Ok (View { mode = mode, interval = ms, width = width, color = value args "--color" "auto",
                    history = history, room = room, repo = value args "--repo" "",
                    owner = value args "--owner" "", beats = has args "--include-heartbeats",
                    details = has args "--details", limit = limit, cursor = cursor,
@@ -100,13 +121,16 @@ format history room args =
   let color = value args "--color" "auto" in
   if (json && (table || watch)) || (table && watch) then Err "Choose one output format."
   else if not watch && has args "--interval" then Err "--interval requires --watch."
-  else if watch then Err "Watch requires an interactive terminal."
   else if not (elem color ["auto", "always", "never"]) then Err "Unknown color mode."
   else case number (value args "--width" "512") of
     Err message -> Err message
     Ok width ->
       if width < 40 || width > 4096 then Err "Expected width 40 to 4096."
-      else filters history room args width
+      else case delay (value args "--interval" "3") of
+        Err message -> Err message
+        Ok ms ->
+          if ms < 100 || ms > 3600000 then Err "Interval must be 0.1 to 3600 seconds."
+          else filters history room args width ms
 
 valid-filter: String -> Bool
 valid-filter name = name == "" || (valid-name name && not (name == "auto") && string-length name <= 100)
@@ -147,5 +171,15 @@ arguments history words args rest = case rest of
           Err "Expected a non-empty option value."
         else arguments history words (Argument { key = key, value = arg } : args) more
 
-parse-view: Bool -> List String -> Result String View
-parse-view history args = arguments history [] [] args
+interactive: [IO] Bool
+interactive =
+  if not stdout-terminal then False
+  else case env-get-or "TERM" "" of
+    Ok term -> not (term == "dumb")
+    Err _ -> False
+
+parse-view: Bool -> List String -> [IO] Result String View
+parse-view history args =
+  if elem "--watch" args && not (elem "--table" args || elem "--json" args) && not interactive then
+    Err "Watch requires an interactive terminal."
+  else arguments history [] [] args

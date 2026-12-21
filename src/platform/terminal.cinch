@@ -1,0 +1,37 @@
+import data/bool
+import data/bytes
+import data/machine
+import data/nat
+import data/option
+import data/result
+import data/string
+import platform/linux
+import prim/sys
+import relation/eq
+
+export begin-watch, end-watch, input, emit, terminal-rows
+
+foreign import ccall "inn_watch_begin" begin-watch: [IO] I64
+foreign import ccall "inn_watch_end" end-watch: [IO] I64
+foreign import ccall "inn_rows" raw-rows: [IO] I64
+foreign import ccall "inn_watch_input" raw-input: I64 -> I64 -> I64 -> I64 -> I64 -> [IO] I64
+
+terminal-rows: [IO] Nat
+terminal-rows = case checked-nat-from-i64 raw-rows of
+  Some n -> n
+  None -> 24
+
+input: Nat -> Nat -> Nat -> [IO] Option String
+input interval width height =
+  let buffer = bytes-new 32 in
+  case (checked-nat-to-i64 interval, checked-nat-to-i64 width, checked-nat-to-i64 height) of
+    (Some ms, Some cols, Some lines) ->
+      copy-text buffer (held buffer (raw-input (bytes-data buffer) 32 ms cols lines))
+    _ -> None
+
+emit: String -> [IO] Bool
+emit text =
+  let size = string-byte-length-i64 text in
+  case sys-write 1 (string-to-bytes text) 0 size of
+    Ok written -> written == size
+    Err _ -> False

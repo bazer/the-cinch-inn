@@ -11,7 +11,7 @@ toolchain: .tools/cinch
 .tools/reference/git-inn: scripts/reference.sh
 	./scripts/reference.sh
 
-native := bin/linux.o bin/sqlite.o
+native := bin/linux.o bin/sqlite.o bin/terminal.o
 application := src/main.cinch src/create.cinch \
 	$(wildcard src/platform/*.cinch src/storage/*.cinch src/domain/*.cinch src/cli/*.cinch src/booking/*.cinch src/pool/*.cinch src/terminal/*.cinch)
 
@@ -101,6 +101,7 @@ compare: compare-lifecycle
 	python3 comparison/test_booking.py
 	python3 comparison/test_views.py
 	python3 comparison/test_tables.py
+	python3 comparison/test_watch.py
 
 compare-lifecycle: bin/git-cinch .tools/reference/git-inn
 	python3 comparison/compare.py ./bin/git-cinch --history

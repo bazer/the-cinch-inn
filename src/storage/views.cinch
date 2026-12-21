@@ -12,9 +12,8 @@ import platform/linux
 import platform/sqlite
 import relation/eq
 import storage/catalog
-import terminal/screen
 
-export view-command
+export inspect
 
 flag: Bool -> String
 flag enabled = if enabled then "1" else "0"
@@ -23,8 +22,7 @@ flag enabled = if enabled then "1" else "0"
 -- neither the original ID nor the original document is public.
 events: String
 events = string-concat-all [
-  "SELECT json_group_array(json(item)) FROM (",
-  "SELECT json_object('sequence',e.sequence,'at',strftime('%Y-%m-%dT%H:%M:%fZ',e.at/1000.0,'unixepoch'),",
+  "SELECT e.sequence AS sequence,json_object('sequence',e.sequence,'at',strftime('%Y-%m-%dT%H:%M:%fZ',e.at/1000.0,'unixepoch'),",
   "'event',e.kind,'repository',c.repository,'checkout',e.checkout,'reservation_id',e.reservation_id,",
   "'owner',e.owner,'task',CASE WHEN instr(e.task,l.token)>0 THEN '[private]' ELSE e.task END,",
   "'operation',e.operation,'id',CASE WHEN e.source_id IS NOT NULL THEN 'legacy-'||e.sequence END,",
@@ -33,8 +31,20 @@ events = string-concat-all [
   "FROM events e JOIN checkouts c ON c.name=e.checkout LEFT JOIN leases l ON l.reservation_id=e.reservation_id ",
   "WHERE (?1='' OR c.repository=?1) AND (?2='' OR e.checkout=?2) AND (?3='' OR e.owner=?3) ",
   "AND (?4='1' OR e.kind NOT IN ('claim_started','claim_resumed','release_started')) ",
-  "AND (?5='1' OR e.kind<>'heartbeat') AND (?6='' OR e.sequence<CAST(?6 AS INTEGER)) ",
-  "ORDER BY e.sequence DESC LIMIT ?7)"]
+  "AND (?5='1' OR e.kind<>'heartbeat') AND (?6='' OR e.sequence<CAST(?6 AS INTEGER)) "]
+
+-- Seek by sequence in both directions. The explicit user limit, if
+-- present, applies to the whole filtered result before moving the cursor.
+window: Bool -> Bool -> String
+window limited oldest =
+  let bound = if limited then "ORDER BY e.sequence DESC LIMIT ?7" else "" in
+  let page = if oldest then "SELECT * FROM matches ORDER BY sequence ASC LIMIT ?9"
+             else string-concat-all [
+               "SELECT * FROM (SELECT * FROM matches WHERE sequence>CAST(?8 AS INTEGER) ORDER BY sequence ASC LIMIT ?9) ",
+               "UNION ALL SELECT * FROM (SELECT * FROM matches WHERE sequence<=CAST(?8 AS INTEGER) ORDER BY sequence DESC LIMIT ?9)"] in
+  string-concat-all ["WITH matches AS NOT MATERIALIZED (", events, bound,
+                     ") SELECT json_group_array(json(item)) FROM (SELECT item FROM (",
+                     page, ") ORDER BY sequence DESC)"]
 
 lease-object: String
 lease-object = string-concat-all [
@@ -64,10 +74,17 @@ result db sql params = case scalar db sql params of
   None -> failure
   Some json -> (0, string-concat json "\n")
 
-recent: Db -> View -> [IO] (Int, String)
-recent db view =
-  let total = if view.limit == 0 then "-1" else string-from-nat view.limit in
-  result db events [view.repo, view.room, view.owner, flag view.details, flag view.beats, view.cursor, total]
+recent: Db -> View -> String -> Nat -> [IO] (Int, String)
+recent db view anchor count =
+  let args = [view.repo, view.room, view.owner, flag view.details, flag view.beats, view.cursor] in
+  if anchor == "" then
+    let size = if count > 0 && (view.limit == 0 || count < view.limit) then count else view.limit in
+    let total = if size == 0 then "-1" else string-from-nat size in
+    let sql = string-concat-all ["SELECT json_group_array(json(item)) FROM (", events, "ORDER BY e.sequence DESC LIMIT ?7)"] in
+    result db sql (concat [args, [total]])
+  else
+    let sql = window (view.limit > 0) (anchor == "end") in
+    result db sql (concat [args, [string-from-nat view.limit, anchor, string-from-nat count]])
 
 quick: Db -> View -> [IO] (Int, String)
 quick db view = case millis of
@@ -132,8 +149,11 @@ full pool db view =
 
 -- History and fast status validate filters and query one snapshot. Full
 -- status releases it before inspecting Git, then reads each lease afresh.
-inspect: View -> Registry -> Db -> [IO] (Int, String)
-inspect view pool db =
+finish: Db -> (Int, String) -> [IO] (Int, String)
+finish db response = if exec-sql db "COMMIT" [] then response else failure
+
+inspect: View -> Registry -> Db -> String -> Nat -> [IO] (Int, String)
+inspect view pool db anchor count =
   let select = string-concat-all [
         "SELECT ?1='' OR EXISTS(SELECT 1 FROM repositories WHERE name=?1),",
         "?2='' OR EXISTS(SELECT 1 FROM checkouts WHERE name=?2 AND (?1='' OR repository=?1))"] in
@@ -146,19 +166,9 @@ inspect view pool db =
         problem 2 "checkout_not_found" "Unknown checkout in the selected repository."
       else problem 2 "repo_not_found" "Unknown repository."
     Some ["1", found] ->
-      if view.history then recent db view
+      if view.history then finish db (recent db view anchor count)
       else if found == "0" then problem 2 "checkout_not_found" "Unknown checkout in the selected repository."
-      else if view.fast then quick db view
+      else if view.fast then finish db (quick db view)
       else if not (exec-sql db "COMMIT" []) then failure
       else full pool db view
     _ -> failure
-
-render: View -> Registry -> Db -> [IO] (Int, String)
-render view pool db = case inspect view pool db of
-  (0, json) -> display db view json
-  error -> error
-
-view-command: String -> Bool -> List String -> [IO] (Int, String)
-view-command root history args = case parse-view history args of
-  Err message -> reply args (usage-error message)
-  Ok view -> reply args (with-registry root unknown-pool (render view))

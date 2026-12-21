@@ -15,7 +15,7 @@ import terminal/zone
 import text/json/value (json-document, json-document-value, json-object-lookup, json-value-string)
 import text/scan (string-split-on)
 
-export reply, display
+export reply, display, colors, table-rows
 
 -- The CLI builds one public error envelope. Keep it intact for scripts
 -- and print only its message on a terminal unless JSON was requested.
@@ -66,6 +66,11 @@ decode records acc = case records of
                                owner = owner, task = task, stamp = stamp, json = json } in
       decode rest (entry : acc)
     _ -> None
+
+table-rows: Db -> Bool -> String -> [IO] Option (List DisplayRow)
+table-rows db history json = case rows db (projection history) [json] of
+  None -> None
+  Some records -> decode records []
 
 summary: String
 summary = string-concat-all [
@@ -138,17 +143,15 @@ output db view json tty =
   else if not view.history && not (view.room == "") then single db json
   else case read-zone db of
     Err issue -> issue
-    Ok zone -> case rows db (projection view.history) [json] of
+    Ok zone -> case table-rows db view.history json of
       None -> failure
-      Some records -> case decode records [] of
-        None -> failure
-        Some entries -> do
-          columns <- terminal-columns
-          paint <- colors view.color tty
-          let width = if columns < 40 then 40 else if columns < view.width then columns else view.width
-          case localize zone width entries of
-            None -> problem 1 "time_conversion" "Cannot convert table times."
-            Some local -> table view width paint zone local
+      Some entries -> do
+        columns <- terminal-columns
+        paint <- colors view.color tty
+        let width = if columns < 40 then 40 else if columns < view.width then columns else view.width
+        case localize zone width entries of
+          None -> problem 1 "time_conversion" "Cannot convert table times."
+          Some local -> table view width paint zone local
 
 display: Db -> View -> String -> [IO] (Int, String)
 display db view json = output db view json stdout-terminal

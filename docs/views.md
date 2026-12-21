@@ -5,7 +5,7 @@ Run the [booking example](booking.md) and add these commands before
 path without a session. The default output is a table on a terminal and
 JSON when redirected. Use `--json` for automation on either kind of
 output. Errors appear on stderr as plain text in a terminal and as
-JSON with `--json` or redirected stdout. Watch mode is still in development.
+JSON with `--json` or redirected stdout.
 
 ```sh
 git cinch --pool "$pool" status --fast
@@ -86,6 +86,38 @@ under Apache-2.0. The build copies that module into the generated build
 directory from the verified toolchain archive. A small [width adapter](../src/terminal/cells.cinch)
 accounts for additional two-cell symbols used by Git Inn 0.8.0.
 
+## Watch mode
+
+```sh
+git cinch --pool "$pool" status --fast --watch
+git cinch --pool "$pool" history --owner alice --watch --interval 0.5
+```
+
+Connect both input and output to a terminal. Watch mode uses the alternate
+screen. It refreshes every three seconds by default. Set `--interval` to
+0.1 through 3600 seconds with up to three decimal places. The history
+view can browse all matching events by default. An explicit `--limit`
+restricts navigation within the filtered results.
+
+| Key | Action |
+| --- | --- |
+| Up, Down, Page Up, Page Down | Move by a row or a page. Scroll when details are open |
+| Home, End | Move to the first or last item |
+| Enter | Open a snapshot of the selected item or return to the list |
+| Esc | Close the snapshot |
+| d | Toggle additional history events |
+| l | Follow live updates again |
+| q | Exit normally |
+| Ctrl+C | Interrupt and exit with code 130 |
+
+The [cursor](../src/terminal/cursor.cinch) follows the selected room or
+sequence when another worker appends events. Changing filters can remove
+the selection and return to live mode. Opening details freezes the
+snapshot. Closing it returns to the selected event or room. [Each refresh](../src/terminal/watch.cinch)
+reads a bounded history window and finishes the read transaction before
+waiting for input. A status screen with space to spare includes recent
+history. Fast status still skips Git.
+
 ## Checks
 
 `make compare-lifecycle` checks the full event order against Git Inn
@@ -94,4 +126,6 @@ with independent pools, local bare sources, command errors, large sequence
 numbers, imported history, unavailable rooms and concurrent SQLite writes.
 The [terminal tests](../comparison/test_tables.py) cover pseudoterminals,
 redirection, guidance for blocked rooms, Unicode, a daylight-saving
-transition and time conversion across batch boundaries.
+transition and time conversion across batch boundaries. The [watch tests](../comparison/test_watch.py)
+run the two clients independently and check sparse history, signals,
+resize, concurrent changes and restoration after a failed refresh.

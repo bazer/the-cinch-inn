@@ -1,0 +1,168 @@
+import algebra/arithmetic
+import cli/booking
+import cli/view
+import data/bool
+import data/list
+import data/nat
+import data/option
+import data/result
+import data/string
+import platform/linux
+import platform/sqlite
+import platform/terminal
+import relation/eq
+import storage/catalog
+import storage/views
+import terminal/cursor
+import terminal/display
+import terminal/screen
+import terminal/zone
+import text/scan (string-chomp)
+
+export watch
+
+data Session = { view: View, pool: Registry, db: Db, zone: String, paint: Bool }
+data Size = { width: Nat, count: Nat, columns: Nat, lines: Nat }
+
+dimensions: Nat -> [IO] Size
+dimensions cap = do
+  columns <- terminal-columns
+  lines <- terminal-rows
+  let width = if columns > cap then cap else if columns < 1 then 1 else columns
+  let count = if lines <= 5 then 1 else saturating-sub lines 5
+  Size { width = width, count = count, columns = columns, lines = lines }
+
+storage-error: (Int, String)
+storage-error = problem 1 "sqlite" "Cannot refresh the SQLite pool view."
+
+terminal-error: (Int, String)
+terminal-error = problem 1 "terminal_error" "Cannot update the terminal."
+
+cancelled: (Int, String)
+cancelled = problem 130 "cancelled" "Watch interrupted."
+
+fetch: Session -> View -> String -> Nat -> [IO] Result (Int, String) (List DisplayRow)
+fetch session view anchor count = case inspect view session.pool session.db anchor count of
+  (0, json) -> case table-rows session.db view.history json of
+    None -> Err storage-error
+    Some entries -> Ok entries
+  (1, _) -> Err storage-error
+  issue -> Err issue
+
+-- A frozen detail view never changes beneath the reader. A change to
+-- the filters or the explicit limit can remove a previously selected row.
+load: Session -> Cursor -> Nat -> [IO] Result (Int, String) Page
+load session cursor count =
+  let query = session.view in
+  let view = View { ..query, details = not query.history || cursor.details } in
+  let anchor = if query.history then cursor.anchor else "" in
+  if not (cursor.opened == "") then Ok (Page { cursor = cursor, position = 0, entries = [] })
+  else case fetch session view anchor count of
+    Err issue -> Err issue
+    Ok entries -> case focus cursor entries of
+      Some page -> Ok page
+      None -> case fetch session view "" count of
+        Err issue -> Err issue
+        Ok fresh -> Ok (Page { cursor = live cursor.details, position = 0, entries = fresh })
+
+clock: Session -> [IO] Option String
+clock session =
+  if session.zone == "UTC" then scalar session.db "SELECT strftime('%H:%M:%S','now')" []
+  else case convert session.zone "now\n" of
+    None -> None
+    Some stamp -> Some (string-slice (string-chomp stamp) 11 19)
+
+lines: Session -> Size -> List DisplayRow -> Bool -> String -> [IO] Result (Int, String) (List String)
+lines session size entries history selected = case localize session.zone size.width entries of
+  None -> Err (problem 1 "time_conversion" "Cannot convert table times.")
+  Some local -> Ok (render-table local history size.width session.paint selected (session.zone == "UTC"))
+
+recent: Session -> Size -> Bool -> Nat -> [IO] Result (Int, String) (List String)
+recent session size details room =
+  let count = saturating-sub room 3 in
+  let query = session.view in
+  let view = View { ..query, history = True, room = "", details = details, limit = 20, fast = False } in
+  if query.history || room < 4 then Ok []
+  else case fetch session view "" count of
+    Err issue -> Err issue
+    Ok entries -> case lines session size entries True "" of
+      Err issue -> Err issue
+      Ok rendered -> Ok ("" : "  RECENT HISTORY" : rendered)
+
+body: Session -> Size -> Page -> List String -> Nat -> [IO] Result (Int, String) (List String)
+body session size page detail bound =
+  let scroll = if page.cursor.scroll > bound then bound else page.cursor.scroll in
+  let selected = case nth page.position page.entries of
+        Some entry -> entry.key
+        None -> "" in
+  if not (page.cursor.opened == "") then Ok (take size.count (drop scroll detail))
+  else case lines session size (visible page size.count) session.view.history selected of
+    Err issue -> Err issue
+    Ok table -> case recent session size page.cursor.details (saturating-sub size.count (list-length table)) of
+      Err issue -> Err issue
+      Ok extra -> Ok (concat [table, extra])
+
+draw: Session -> Size -> Cursor -> String -> List String -> [IO] Bool
+draw session size cursor stamp content =
+  let list = cursor.opened == "" in
+  let title = if session.view.history then "HISTORY" else if session.view.fast then "GIT UNCHECKED" else "STATUS" in
+  let mode = if cursor.anchor == "" then "LIVE" else "BROWSING" in
+  let heading = string-concat-all ["  THE CINCH INN   /   ", title, if list then "" else " DETAILS", "     ", mode] in
+  let help = if list then string-concat-all ["  q quit   ↑↓ PgUp/PgDn   Enter open   d details ",
+                                             if cursor.details then "on" else "off", "   l live"]
+             else "  Enter/Esc back   ↑↓ scroll   l live   q quit" in
+  let updated = string-concat-all ["  Updated ", stamp, " ", session.zone] in
+  emit (string-concat-all [
+    "\u{1b}[H\u{1b}[J", style session.paint "1" (clip heading size.width), "\r\n\r\n",
+    string-join content "\r\n", "\r\n", style session.paint "96" (clip help size.width),
+    "\r\n", clip updated size.width])
+
+refresh: Session -> Cursor -> Size -> [IO] Result (Int, String) Cursor
+refresh session cursor size =
+  let detail = wrapped cursor.opened size.width in
+  let bound = saturating-sub (list-length detail) size.count in
+  case load session cursor (size.count + 2) of
+    Err issue -> Err issue
+    Ok page -> case body session size page detail bound of
+      Err issue -> Err issue
+      Ok content -> case clock session of
+        None -> Err storage-error
+        Some now ->
+          if not (draw session size page.cursor now content) then Err terminal-error
+          else case input session.view.interval size.columns size.lines of
+            None -> Err cancelled
+            Some key ->
+              if key == "q" then Err (0, "")
+              else if string-has-substring "\u{3}" key then Err cancelled
+              else case navigate session.view.history page size.count key bound of
+                None -> Err storage-error
+                Some next -> Ok next
+
+loop: Nat -> Session -> Cursor -> [IO] (Int, String)
+loop fuel session cursor =
+  if fuel == 0 then (0, "")
+  else case refresh session cursor (dimensions session.view.width) of
+    Err finished -> finished
+    Ok next -> loop (nat-sub fuel 1) session next
+
+-- Always restore wrapping, the cursor, the regular screen and the
+-- original input flags before the caller prints any error.
+run: Session -> [IO] (Int, String)
+run session = case begin-watch of
+  0 -> usage-error "Watch requires a terminal on stdin."
+  1 -> do
+    shown <- emit "\u{1b}[?1049h\u{1b}[?25l\u{1b}[?7l"
+    response <- if shown then loop 4294967295 session (live session.view.details) else terminal-error
+    restored <- emit "\u{1b}[0m\u{1b}[?7h\u{1b}[?25h\u{1b}[?1049l"
+    result <- end-watch
+    if restored && result == 0 then response else terminal-error
+  _ -> terminal-error
+
+watch: View -> Registry -> Db -> [IO] (Int, String)
+watch view pool db = case scalar db "SELECT ?1='' OR EXISTS(SELECT 1 FROM repositories WHERE name=?1)" [view.repo] of
+  Some "0" -> problem 2 "repo_not_found" "Unknown repository."
+  Some "1" -> case read-zone db of
+    Err issue -> issue
+    Ok zone -> case colors view.color True of
+      paint -> run (Session { view = view, pool = pool, db = db, zone = zone, paint = paint })
+  _ -> storage-error

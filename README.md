@@ -13,7 +13,7 @@ a [disposable pool](docs/pool-creation.md) with one or more repositories,
 independent clones and local bare sources. The default [sync policy](docs/policy.md)
 fetches on booking. Choose `both` to fetch again on return or `none` to
 work locally. You can also [import a disposable Python pool](docs/import.md).
-Inspect [status and history](docs/views.md) in the terminal or as JSON.
+Inspect [status and history](docs/views.md) in a table, live or as JSON.
 Keep the preview away from live pools.
 See the [roadmap](PLAN.md) for crash testing and compatibility criteria.
 
