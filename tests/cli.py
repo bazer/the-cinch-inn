@@ -1,5 +1,6 @@
 """Check Git subcommand lookup independently of the caller's Git configuration."""
 
+import json
 import os
 from pathlib import Path
 import shutil
@@ -31,6 +32,17 @@ class CliTest(unittest.TestCase):
         self.assertEqual(result.stderr if code == 0 else result.stdout, "")
         return result.stdout if code == 0 else result.stderr
 
+    def test_native_boundary(self):
+        manifest = json.loads((ROOT / "src/build/main.manifest.json").read_text())
+        assumptions = manifest["assumptions"]
+        for item in assumptions["declared"]:
+            self.assertTrue(item.startswith("prim:prim/"), item)
+        self.assertEqual({name for name in assumptions["foreign"] if name.startswith("inn_")}, {
+            "inn_open", "inn_prepare", "inn_bind", "inn_execute", "inn_expect", "inn_finalize", "inn_close",
+            "inn_realpath", "inn_new_target", "inn_mkdir", "inn_write_new", "inn_publish",
+            "inn_random",
+        })
+
     def test_coexistence(self):
         self.assertEqual(list(self.bin.iterdir()), [self.bin / "git-cinch"])
         for paths in [[self.bin], [REFERENCE], [self.bin, REFERENCE], [REFERENCE, self.bin]]:
@@ -50,9 +62,9 @@ class CliTest(unittest.TestCase):
         details = self.cli([self.bin], "cinch", "--version", "--details")
         revision = next(line.split("=")[1] for line in (ROOT / "scripts/toolchain.sh")
                         .read_text().splitlines() if line.startswith("revision="))
-        self.assertEqual(details, f"git-cinch 0.1.0-dev\ncinch seed {revision}\nschema unsupported\n")
+        self.assertEqual(details, f"git-cinch 0.1.0-dev\ncinch seed {revision}\nschema 5\n")
 
-    def test_no_pool_access(self):
+    def test_unsupported_commands_preserve_storage(self):
         for args in [["--pool", "new", "pool", "create", "local"], ["book", "secret"],
                      ["status"], ["help", "book"]]:
             error = self.cli([self.bin], "cinch", *args, code=2)

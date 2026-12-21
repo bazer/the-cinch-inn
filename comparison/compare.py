@@ -78,6 +78,10 @@ def normalize(trace, root, command):
         if isinstance(value, str):
             if key in {"message", "next"}:
                 value = value.replace(f"git {command} ", "git CLIENT ")
+            if key == "next":
+                # Suggested commands quote paths for the shell, including apostrophes.
+                shell_root = str(root).replace("'", "'\\''")
+                value = value.replace(shell_root + "/", "$ROOT/")
             return value.replace(str(root) + "/", "$ROOT/")
         return value
 

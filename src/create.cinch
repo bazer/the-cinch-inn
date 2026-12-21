@@ -1,0 +1,112 @@
+import data/bool
+import data/bytes
+import data/char
+import data/list
+import data/nat
+import data/option
+import data/path
+import data/result
+import data/string
+import effect/process
+import platform/git
+import platform/linux
+import relation/eq
+import storage/schema
+import text/hex
+import text/json/value (json-quote)
+import text/scan (string-split-on)
+
+export create-pool
+
+quote: String -> String
+quote s = case string-from-bytes (json-quote s False) of
+  Some text -> text
+  None -> "null"
+
+shell-path: String -> String
+shell-path s = string-concat-all ["'", string-join (string-split-on "'" s) "'\\''", "'"]
+
+room-path: String -> String
+room-path root = string-concat root "/repo-0"
+
+created: Pool -> String
+created pool =
+  let room = quote (room-path pool.root) in
+  let next = string-concat-all ["git cinch --pool ", shell-path pool.root, " book TASK --repo ", pool.repository] in
+  string-concat-all [
+    "{\"repository\":", quote pool.repository, ",\"root\":", quote pool.root,
+    ",\"base_branch\":\"main\",\"sync_mode\":\"none\",\"remote\":\"origin\",\"total\":1,",
+    "\"added\":[", room, "],\"paths\":[", room, "],\"unavailable\":[],\"healthy\":true,",
+    "\"issues\":[],\"next\":", quote next, "}\n"
+  ]
+
+data Failure
+  | UnsafeRoot: Failure
+  | BadName: Failure
+  | CloneFailed: String -> Failure
+  | SetupFailed: Failure
+
+failure: Failure -> (Int, String)
+failure reason = case reason of
+  UnsafeRoot -> (2, "{\"error\":{\"code\":\"usage\",\"message\":\"Use a new pool under a private temporary directory in /tmp.\"}}\n")
+  BadName -> (2, "{\"error\":{\"code\":\"usage\",\"message\":\"Invalid repository or checkout name.\"}}\n")
+  CloneFailed root -> (4, string-concat-all [
+    "{\"error\":{\"code\":\"clone_failed\",\"message\":\"Clone failed. Check source, branch and access, then retry.\",",
+    "\"details\":{\"path\":", quote (room-path root), ",\"total\":0,\"added\":[]}}}\n"
+  ])
+  SetupFailed -> (1, "{\"error\":{\"code\":\"setup_failed\",\"message\":\"Could not initialize pool storage.\"}}\n")
+
+name-char: Char -> Bool
+name-char c = is-ascii-alpha-numeric c || c == '.' || c == '_' || c == '-'
+
+valid-name: String -> Bool
+valid-name name = case unpack name of
+  first : rest -> is-ascii-alpha-numeric first && all name-char rest
+  [] -> False
+
+repository-name: String -> String
+repository-name source =
+  let name = path-basename (path-from-string source) in
+  if string-has-suffix ".git" name then string-slice name 0 (saturating-sub (string-length name) 4)
+  else name
+
+-- The staging directory was created exclusively by this process. No
+-- destination is removed, even if a concurrent creator wins publication.
+discard: String -> Failure -> [IO] (Int, String)
+discard staging reason =
+  let args = ["-rf", "--one-file-system", "--", staging] in
+  case process-run (command (path-from-string "/usr/bin/rm") args) "" of
+    Ok (0, _) -> failure reason
+    _ -> failure SetupFailed
+
+stage: String -> Pool -> String -> String -> [IO] (Int, String)
+stage staging pool source nonce =
+  let room = room-path staging in
+  if not (clone-room room source) then discard staging (CloneFailed pool.root)
+  else if not (create-marker room pool nonce) then discard staging SetupFailed
+  else if not (create-registry staging pool) then discard staging SetupFailed
+  else if not (publish staging pool.root) then discard staging UnsafeRoot
+  else (0, created pool)
+
+prepare: String -> String -> String -> [IO] (Int, String)
+prepare root source name = case random-id of
+  None -> failure SetupFailed
+  Some id -> case random-id of
+    None -> failure SetupFailed
+    Some nonce ->
+      let staging = string-concat-all [root, ".cinch-", id] in
+      let identity = hex-encode (sha256-bytes (string-to-bytes source)) in
+      let pool = Pool { root = root, id = id, repository = name, remoteIdentity = identity } in
+      if private-directory staging then stage staging pool source nonce
+      else failure SetupFailed
+
+create-pool: String -> String -> [IO] (Int, String)
+create-pool target remote = case new-target target of
+  None -> failure UnsafeRoot
+  Some root -> case canonical remote of
+    None -> failure (CloneFailed root)
+    Some source ->
+      let name = repository-name source in
+      if not (string-has-prefix "/tmp/" source) then failure (CloneFailed root)
+      else if valid-name name then prepare root source name
+      else failure BadName

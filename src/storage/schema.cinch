@@ -1,0 +1,78 @@
+import data/bool
+import data/list
+import data/path
+import data/string
+import platform/linux
+import platform/sqlite
+
+export Pool (..), create-registry, create-marker
+
+-- Paths in the schema always name the final location, even during setup.
+data Pool = {
+  root: String,
+  id: String,
+  repository: String,
+  remoteIdentity: String,
+}
+
+registry: Pool -> List Sql
+registry pool = [
+  Expect "PRAGMA journal_mode=WAL" "wal",
+  Statement "BEGIN IMMEDIATE" [],
+  Statement "CREATE TABLE settings(singleton INTEGER PRIMARY KEY CHECK(singleton=1), id TEXT UNIQUE NOT NULL, root TEXT NOT NULL, name TEXT NOT NULL, time_zone TEXT NOT NULL DEFAULT 'UTC')" [],
+  Statement "CREATE TABLE repositories(name TEXT PRIMARY KEY NOT NULL, base_branch TEXT NOT NULL, remote TEXT NOT NULL DEFAULT 'origin', remote_identity TEXT NOT NULL DEFAULT '', sync_mode TEXT NOT NULL DEFAULT 'none' CHECK(sync_mode IN ('none','ff-only','both','on-claim')))" [],
+  Statement "CREATE TABLE checkouts(name TEXT PRIMARY KEY NOT NULL, repository TEXT NOT NULL REFERENCES repositories(name), path TEXT UNIQUE NOT NULL)" [],
+  Statement (string-concat-all [
+    "CREATE TABLE leases(checkout TEXT PRIMARY KEY NOT NULL REFERENCES checkouts(name), ",
+    "reservation_id TEXT NOT NULL UNIQUE, owner TEXT NOT NULL CHECK(length(owner)>0), ",
+    "token TEXT NOT NULL UNIQUE, task TEXT NOT NULL CHECK(length(task)>0), ",
+    "claimed_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, state TEXT NOT NULL, ",
+    "operation TEXT NOT NULL, error TEXT NOT NULL DEFAULT '', pulled_at INTEGER, ",
+    "CHECK((state='claiming' AND operation='claim') OR (state='claimed' AND operation='') ",
+    "OR (state='releasing' AND operation='release') OR (state='blocked' AND operation IN ('claim','release'))))"
+  ]) [],
+  Statement (string-concat-all [
+    "CREATE TABLE events(sequence INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, ",
+    "kind TEXT NOT NULL, checkout TEXT NOT NULL REFERENCES checkouts(name), reservation_id TEXT NOT NULL, ",
+    "owner TEXT NOT NULL, task TEXT NOT NULL, operation TEXT NOT NULL, error TEXT NOT NULL DEFAULT '', ",
+    "head TEXT NOT NULL DEFAULT '', source_id TEXT, source_json TEXT)"
+  ]) [],
+  Statement "CREATE INDEX events_checkout ON events(checkout,sequence DESC)" [],
+  Statement "CREATE TABLE imports(sha256 TEXT PRIMARY KEY NOT NULL, repository TEXT NOT NULL REFERENCES repositories(name), root TEXT NOT NULL, imported_at INTEGER NOT NULL, checkouts INTEGER NOT NULL, leases INTEGER NOT NULL, events INTEGER NOT NULL, metadata TEXT NOT NULL)" [],
+  Statement "CREATE TABLE pending_rooms(name TEXT PRIMARY KEY,repository TEXT NOT NULL,files TEXT NOT NULL,nonce TEXT NOT NULL,head TEXT NOT NULL)" [],
+  Statement (string-concat-all [
+    "CREATE TABLE sessions(session TEXT PRIMARY KEY NOT NULL, pool_id TEXT NOT NULL, root TEXT NOT NULL, ",
+    "repository TEXT NOT NULL, checkout TEXT NOT NULL UNIQUE, reservation_id TEXT NOT NULL UNIQUE ",
+    "REFERENCES leases(reservation_id) ON DELETE CASCADE, owner TEXT NOT NULL, token TEXT NOT NULL)"
+  ]) [],
+  Statement "INSERT INTO settings(singleton,id,root,name) VALUES(1,?,?,?)"
+    [pool.id, pool.root, path-basename (path-from-string pool.root)],
+  Statement "INSERT INTO repositories(name,base_branch,remote_identity,sync_mode) VALUES(?,'main',?,'none')"
+    [pool.repository, pool.remoteIdentity],
+  Statement "INSERT INTO checkouts(name,repository,path) VALUES('repo-0',?,?)"
+    [pool.repository, string-concat pool.root "/repo-0"],
+  Statement "PRAGMA user_version=5" [],
+  Statement "COMMIT" []
+  ]
+
+create-registry: String -> Pool -> [IO] Bool
+create-registry staging pool =
+  let dir = string-concat staging "/.repo-pool-bend" in
+  if not (private-directory dir) then False
+  else if not (write-new (string-concat dir "/.gitignore") "*\n") then False
+  else if not (write-new (string-concat dir "/rooms.db") "") then False
+  else if not (write-new (string-concat dir "/cinch-preview") pool.id) then False
+  else initialize (string-concat dir "/pool.db") (registry pool)
+
+create-marker: String -> Pool -> String -> [IO] Bool
+create-marker room pool nonce =
+  initialize (string-concat room "/.git/repo-pool-bend.db") [
+    Statement "BEGIN IMMEDIATE" [],
+    Statement "CREATE TABLE binding(singleton INTEGER PRIMARY KEY CHECK(singleton=1),pool_id TEXT NOT NULL,checkout TEXT NOT NULL)" [],
+    Statement "CREATE TABLE location(singleton INTEGER PRIMARY KEY CHECK(singleton=1),root TEXT NOT NULL)" [],
+    Statement "CREATE TABLE publication(nonce TEXT NOT NULL)" [],
+    Statement "INSERT INTO binding VALUES(1,?,'repo-0')" [pool.id],
+    Statement "INSERT INTO location VALUES(1,?)" [pool.root],
+    Statement "INSERT INTO publication VALUES(?)" [nonce],
+    Statement "COMMIT" []
+  ]
