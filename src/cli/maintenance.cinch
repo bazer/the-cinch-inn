@@ -1,0 +1,35 @@
+import cli/booking
+import cli/options
+import cli/pool
+import data/bool
+import data/list
+import data/result
+import data/string
+import platform/linux
+import pool/maintenance
+import relation/eq
+import storage/catalog
+import terminal/screen (reply)
+
+export maintenance
+
+changed: PoolReply
+changed = diagnostic (problem 3 "pool_changed" "Pool changed during maintenance. Repeat the preview.")
+
+execute: String -> List String -> List Argument -> [IO] PoolReply
+execute root words args =
+  let repo = value args "--repo" "" in
+  if not (is-empty words) then diagnostic (usage-error "Unknown command. Run git cinch help commands.")
+  else if not (all (\opt -> elem opt.key ["--repo", "--json"]) args) then
+    diagnostic (usage-error "Unsupported option. Run git cinch help maintenance.")
+  else if not (valid-filter repo) then diagnostic (usage-error "Invalid repository or checkout name.")
+  else case has args "--json" || not stdout-terminal of
+    json -> with-preview-registry root unavailable-pool changed (preview repo json)
+
+maintenance: String -> List String -> [IO] PoolReply
+maintenance root args = case options args of
+  Err message -> diagnostic (reply args (usage-error message))
+  Ok (words, parsed) -> case execute root words parsed of
+    result ->
+      if result.output then result
+      else diagnostic (reply args (result.status, result.text))

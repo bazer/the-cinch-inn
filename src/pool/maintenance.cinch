@@ -1,0 +1,124 @@
+import cli/booking
+import cli/json
+import cli/pool
+import data/bool
+import data/list
+import data/nat
+import data/option
+import data/result
+import data/string
+import platform/git
+import platform/linux
+import platform/sqlite
+import platform/tracking
+import pool/branches
+import relation/eq
+import storage/catalog
+import terminal/display (block)
+
+export preview, held-room
+
+-- Only counts cross the process boundary. Never open a session file or
+-- include its name in diagnostics. An inspection failure gives nulls.
+locks: Registry -> Db -> [IO] Option String
+locks pool db =
+  let path = string-concat pool.root "/.repo-pool-bend" in
+  let sql = string-concat-all [
+        "SELECT json_object('scope','pool','total',length(nullif(?1,'?')),",
+        "'old',length(replace(nullif(?1,'?'),'n','')),'threshold_minutes',60,",
+        "'next','Keep persistent session locks. Age cannot establish inactivity.')"] in
+  case run-clean ["/usr/bin/timeout", "15s", "/usr/bin/find", path, "-maxdepth", "1", "-type", "f",
+                  "-name", "session-*.db", "(", "-mmin", "+60", "-printf", "o", "-o", "-printf", "n", ")"] of
+    Some count -> scalar db sql [count]
+    None -> scalar db sql ["?"]
+
+branch: Branch -> String
+branch entry = string-concat-all [
+  "{\"ref\":", quote entry.ref, ",\"tip\":", quote entry.tip, ",\"reason\":", quote entry.reason,
+  ",\"candidate\":", if entry.reason == "fully_merged" then "true" else "false", "}"]
+
+unknown: String -> String
+unknown reason = string-concat-all [
+  "{\"reason\":", quote reason, ",\"comparison_ref\":null,\"base_tip\":null,",
+  "\"upstream\":null,\"upstream_tip\":null,\"branches\":[]}"]
+
+inspect: Room -> [IO] String
+inspect room = case review room of
+  Err reason -> unknown reason
+  Ok result -> string-concat-all [
+    "{\"reason\":\"verified\",\"comparison_ref\":", quote (local-ref room.config),
+    ",\"base_tip\":", quote result.git.baseHead, ",\"upstream\":", quote result.upstream,
+    ",\"upstream_tip\":", quote result.git.tip, ",\"branches\":[",
+    string-join (map branch result.branches) ",", "]}"]
+
+held-room: Db -> String -> [IO] Option String
+held-room db name = scalar db (string-concat-all [
+  "SELECT CASE WHEN EXISTS(SELECT 1 FROM leases WHERE checkout=?1) THEN 'reserved' ",
+  "WHEN EXISTS(SELECT 1 FROM sessions WHERE checkout=?1) THEN 'binding_without_lease' ELSE '' END"]) [name]
+
+-- Keep private lease fields out of both output modes.
+item: String
+item = string-concat-all [
+  "SELECT json_object('repository',c.repository,'checkout',c.name,'state',coalesce(l.state,'unreserved'),",
+  "'operation',nullif(l.operation,''),'updated_at',strftime('%Y-%m-%dT%H:%M:%fZ',l.updated_at/1000.0,'unixepoch'),",
+  "'stale',json(CASE WHEN ?2-l.updated_at>3600000 THEN 'true' ELSE 'false' END),'git',json(?3),",
+  "'next',CASE WHEN l.operation<>'' THEN 'Confirm the worker and Git have stopped. Preserve work before owner recovery.' ",
+  "WHEN ?2-l.updated_at>3600000 THEN 'Contact the owner. A stale heartbeat does not prove abandonment.' ",
+  "WHEN l.state IS NOT NULL THEN 'Leave this reservation with its owner.' ",
+  "WHEN ?3->>'reason'='verified' THEN 'Keep protected branches. Recheck merged tips and ownership before acting.' ",
+  "ELSE 'Preserve all branches. Verify the room and upstream before another preview.' END) ",
+  "FROM checkouts c LEFT JOIN leases l ON l.checkout=c.name WHERE c.name=?1"]
+
+scan: Registry -> Db -> String -> String -> [IO] Option String
+scan pool db now name = case held-room db name of
+  None -> None
+  Some "" -> case locate db pool name of
+    None -> scalar db item [name, now, unknown "unavailable_or_changed"]
+    Some room -> scalar db item [name, now, inspect room]
+  Some reason -> scalar db item [name, now, unknown reason]
+
+collect: Registry -> Db -> String -> List String -> List String -> [IO] Option String
+collect pool db now rooms acc = case rooms of
+  [] -> case locks pool db of
+    None -> None
+    Some summary -> Some (string-concat-all [
+      "{\"locks\":", summary, ",\"rooms\":[", string-join (reverse acc) ",", "]}"])
+  name : rest -> case scan pool db now name of
+    None -> None
+    Some entry -> collect pool db now rest (entry : acc)
+
+human: String
+human = string-concat-all [
+  "SELECT 'Read-only maintenance preview' || char(10) || 'Pool session locks (60+ minutes / total) ' ",
+  "|| coalesce(?1->>'$.locks.old','?') || '/' || coalesce(?1->>'$.locks.total','?') || '  ' || (?1->>'$.locks.next') ",
+  "|| coalesce((SELECT group_concat(char(10) || (r.value->>'repository') || '/' || (r.value->>'checkout') || '  ' ",
+  "|| (r.value->>'state') || coalesce(' ' || (r.value->>'operation'),'') || CASE WHEN r.value->>'stale' THEN ' stale' ELSE '' END ",
+  "|| coalesce(' ' || (r.value->>'updated_at'),'') || '  ' || (r.value->>'$.git.reason') ",
+  "|| coalesce(' ' || (r.value->>'$.git.comparison_ref') || ' ' || (r.value->>'$.git.base_tip'),'') ",
+  "|| char(10) || '  ' || (r.value->>'next') ",
+  "|| coalesce((SELECT group_concat(char(10) || '  ' || (b.value->>'ref') || ' ' || (b.value->>'tip') || ' ' ",
+  "|| (b.value->>'reason'),'') FROM json_each(r.value,'$.git.branches') b),''),'') FROM json_each(?1,'$.rooms') r),'')"]
+
+render: Db -> Bool -> Option String -> [IO] PoolReply
+render db json result = case result of
+  None -> broken
+  Some text ->
+    if not (exec-sql db "COMMIT" []) then broken
+    else if json then report 0 text
+    else case scalar db human [text] of
+      None -> broken
+      Some message -> report 0 (block message)
+
+-- The preview connection observes one committed snapshot. Its caller
+-- checks the registry and WAL again even after a successful scan.
+preview: String -> Bool -> Registry -> Db -> [IO] PoolReply
+preview repo json pool db =
+  if not (exec-sql db "BEGIN" []) then broken
+  else case scalar db "SELECT ?1='' OR EXISTS(SELECT 1 FROM repositories WHERE name=?1)" [repo] of
+    Some "0" -> diagnostic (problem 2 "repo_not_found" "Unknown repository.")
+    Some "1" -> case rows db "SELECT name FROM checkouts WHERE ?1='' OR repository=?1 ORDER BY name" [repo] of
+      None -> broken
+      Some records -> case (names records [], millis) of
+        (Some rooms, Some now) -> render db json (collect pool db (string-from-nat now) rooms [])
+        _ -> broken
+    _ -> broken
