@@ -1,0 +1,142 @@
+import cli/booking
+import cli/json
+import cli/pool
+import cli/repository
+import data/bool
+import data/list
+import data/option
+import data/result
+import data/string
+import domain/readiness
+import platform/linux (exists)
+import platform/sqlite
+import platform/tracking
+import relation/eq
+import storage/catalog
+
+export set-sync
+
+data Change = {
+  db: Db,
+  pool: Registry,
+  repo: Repository,
+  before: String,
+  mode: String,
+  dry: Bool,
+}
+
+json-bool: Bool -> String
+json-bool flag = if flag then "true" else "false"
+
+summary: Change -> Bool -> PoolReply
+summary job changed =
+  report 0 (string-concat-all [
+    "{\"repository\":", quote job.repo.name, ",\"old_sync\":", quote (public-mode job.repo.policy),
+    ",\"new_sync\":", quote (public-mode job.mode), ",\"dry_run\":", json-bool job.dry,
+    ",\"changed\":", json-bool changed, "}"])
+
+-- Read the configuration used by Git and the room set in the same snapshot.
+policy-snapshot: Db -> String -> [IO] Option (Repository, String)
+policy-snapshot db name =
+  let sql = string-concat-all [
+        "SELECT sync_mode,remote,remote_identity,base_branch,",
+        "(SELECT json_group_array(json_array(name,path)) FROM ",
+        "(SELECT name,path FROM checkouts WHERE repository=?1 ORDER BY name)) ",
+        "FROM repositories WHERE name=?1"] in
+  case row db sql [name] of
+    Some [mode, remote, digest, base, rooms] ->
+      Some (Repository { name = name, base = base, remote = remote, identity = digest, policy = mode }, rooms)
+    _ -> None
+
+idle: Change -> [IO] Option PoolReply
+idle job =
+  let sql = string-concat-all [
+        "SELECT EXISTS(SELECT 1 FROM pending_rooms WHERE repository=?1),",
+        "EXISTS(SELECT 1 FROM leases l JOIN checkouts c ON c.name=l.checkout WHERE c.repository=?1)"] in
+  case row job.db sql [job.repo.name] of
+    Some ["1", _] -> Some (diagnostic (problem 3 "repo_busy" "Finish interrupted creation or expansion before changing policy."))
+    Some ["0", "1"] -> Some (diagnostic (problem 3 "repo_busy" "Return all reservations in this repository first. Inspect git cinch status and finish pending operations with git cinch retry."))
+    Some ["0", "0"] -> None
+    _ -> Some broken
+
+modified: PoolReply
+modified = diagnostic (problem 3 "repo_changed" "Repository or rooms changed. Review git cinch pool and preview again.")
+
+unsaved: PoolReply
+unsaved = diagnostic (problem 1 "policy_not_saved" "Could not verify the new policy. Inspect git cinch pool before retrying.")
+
+apply-policy: Change -> [IO] PoolReply
+apply-policy job =
+  let sql = "UPDATE repositories SET sync_mode=? WHERE name=?" in
+  if job.dry then summary job False
+  else if not (change-one job.db sql [job.mode, job.repo.name]) then unsaved
+  else case scalar job.db "SELECT sync_mode FROM repositories WHERE name=?" [job.repo.name] of
+    Some persisted ->
+      if not (persisted == job.mode) then unsaved
+      else if commit-write job.db then summary job True else broken
+    None -> unsaved
+
+-- Git validation runs before acquiring the writer. Compare the entire
+-- configuration and ordered room set again before the only mutation.
+save: Change -> [IO] PoolReply
+save job =
+  if not (if job.dry then exec-sql job.db "BEGIN" [] else begin-write job.db True) then diagnostic busy
+  else if not (same-file job.db) then modified
+  else if not (matches-registry job.db job.pool) then modified
+  else case policy-snapshot job.db job.repo.name of
+    Some (config, current) ->
+      if not (config == job.repo && current == job.before) then modified
+      else case idle job of
+        Some refused -> refused
+        None -> apply-policy job
+    None -> modified
+
+inaccessible: PoolReply
+inaccessible = diagnostic (problem 4 "unavailable" "Verify the registered paths and pool markers before retrying.")
+
+-- Keep every marker writer until the final recheck and commit. A booking
+-- may already own its gate before it has written a lease.
+hold: Change -> List String -> [IO] PoolReply
+hold job names = case names of
+  [] -> save job
+  name : rest -> case locate job.db job.pool name of
+    None -> inaccessible
+    Some room ->
+      if not (usable-marker room) then inaccessible
+      -- The preview creates rollback-mode markers. Never open a marker
+      -- for locking if SQLite might recover its journal during a dry run.
+      else if job.dry && (exists (string-concat (marker-file room) "-journal") ||
+                           exists (string-concat (marker-file room) "-wal")) then inaccessible
+      else with-db (marker-file room) False inaccessible (\gate ->
+        if not (begin-write gate False) then diagnostic (problem 3 "busy" "A checkout operation is in progress. Wait and preview again.")
+        else if not (marker-matches gate room) then inaccessible
+        else if job.mode == "none" then hold job rest
+        else case inspect-tracking room.path job.repo of
+          tracking -> case tracking.check of
+            Eligible -> hold job rest
+            Ineligible issue -> diagnostic (problem 4 (problem-name issue)
+              "Verify each clone's registered fetch remote, local base and upstream. Preserve unpublished commits before retrying."))
+
+change-policy: Change -> [IO] PoolReply
+change-policy job =
+  if public-mode job.mode == public-mode job.repo.policy then summary job False
+  else case idle job of
+    Some refused -> refused
+    None -> case room-names job.db job.repo.name of
+      None -> broken
+      Some names ->
+        if not (job.mode == "none") && (job.repo.identity == "" || is-empty names) then
+          diagnostic (problem 2 "source_unbound" "No verifiable source. Restore the original bound rooms or use pool create with a new repository and independent clones.")
+        else hold job names
+
+set-sync: String -> Options -> [IO] PoolReply
+set-sync target opts =
+  if opts.dry then with-preview-registry target unavailable-pool modified (select-policy opts)
+  else with-registry target unavailable-pool (select-policy opts)
+
+select-policy: Options -> Registry -> Db -> [IO] PoolReply
+select-policy opts pool db = case choose-repo db opts.repo of
+  Err reply -> diagnostic reply
+  Ok name -> case policy-snapshot db name of
+    None -> modified
+    Some (repo, before) -> change-policy (Change { pool = pool, db = db, repo = repo, before = before, mode = opts.sync, dry = opts.dry })

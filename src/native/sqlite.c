@@ -24,20 +24,62 @@ static char *immutable_uri(const char *path) {
     return uri;
 }
 
+// SQLITE_OPEN_READONLY applies to the main database. SQLite can still
+// request a writable WAL and change its ownership when running as root.
+// Reject writes at the VFS boundary too, including creation and deletion.
+// unix-none is used only for optimistic preview reads. The Cinch caller
+// checks both file identities and change times across the entire action.
+static int preview_open(sqlite3_vfs *vfs, const char *path, sqlite3_file *file,
+                        int flags, int *out_flags) {
+    sqlite3_vfs *base = vfs->pAppData;
+    if (!(flags & (SQLITE_OPEN_MAIN_DB | SQLITE_OPEN_WAL))) return SQLITE_READONLY;
+    // The Unix WAL opener sets file ownership even on some read-only opens.
+    // Use the ordinary read-only file path for both inputs.
+    flags &= ~(SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_DELETEONCLOSE | SQLITE_OPEN_WAL);
+    flags |= SQLITE_OPEN_MAIN_DB | SQLITE_OPEN_READONLY | SQLITE_OPEN_NOFOLLOW;
+    return base->xOpen(base, path, file, flags, out_flags);
+}
+
+static int preview_delete(sqlite3_vfs *vfs, const char *path, int sync_dir) {
+    (void)vfs;
+    (void)path;
+    (void)sync_dir;
+    return SQLITE_READONLY;
+}
+
+static int preview_vfs(void) {
+    static sqlite3_vfs preview;
+    if (sqlite3_vfs_find("cinch-preview")) return 1;
+    sqlite3_vfs *base = sqlite3_vfs_find("unix-none");
+    if (!base) return 0;
+    preview = *base;
+    preview.zName = "cinch-preview";
+    preview.pAppData = base;
+    preview.xOpen = preview_open;
+    preview.xDelete = preview_delete;
+    return sqlite3_vfs_register(&preview, 0) == SQLITE_OK;
+}
+
 // Handles are only valid inside the synchronous Cinch database adapter.
 // Open existing files only. The caller creates fresh files with O_EXCL.
 int64_t inn_open(const char *path, int64_t inspect) {
     sqlite3 *db = NULL;
     int flags = (inspect ? SQLITE_OPEN_READONLY | SQLITE_OPEN_URI : SQLITE_OPEN_READWRITE)
                 | SQLITE_OPEN_NOFOLLOW;
-    char *uri = inspect ? immutable_uri(path) : NULL;
-    if (inspect && !uri) return 0;
-    int result = sqlite3_open_v2(inspect ? uri : path, &db, flags, NULL);
+    char *uri = inspect == 1 ? immutable_uri(path) : NULL;
+    if (inspect == 1 && !uri) return 0;
+    // For a read-only preview SQLite must see committed WAL frames without
+    // opening a shared index or checkpointing another process's journal.
+    // The caller rejects any change to the files across this inspection.
+    if (inspect == 2 && !preview_vfs()) return 0;
+    int result = sqlite3_open_v2(uri ? uri : path, &db, flags, inspect == 2 ? "cinch-preview" : NULL);
     free(uri);
     if (result != SQLITE_OK ||
         sqlite3_db_config(db, SQLITE_DBCONFIG_ENABLE_FKEY, 1, NULL) != SQLITE_OK ||
         sqlite3_db_config(db, SQLITE_DBCONFIG_TRUSTED_SCHEMA, 0, NULL) != SQLITE_OK ||
-        sqlite3_busy_timeout(db, 5000) != SQLITE_OK) {
+        sqlite3_busy_timeout(db, 5000) != SQLITE_OK ||
+        (inspect == 2 && sqlite3_exec(db, "PRAGMA locking_mode=EXCLUSIVE; PRAGMA temp_store=MEMORY; PRAGMA query_only=ON",
+                                     NULL, NULL, NULL) != SQLITE_OK)) {
         sqlite3_close(db);
         return 0;
     }

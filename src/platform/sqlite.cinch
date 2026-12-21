@@ -9,7 +9,7 @@ import platform/linux
 import relation/eq
 
 export Sql (..), initialize, execute-sql
-export Db, same-file, with-db, exec-sql, change-one, row, rows, scalar, begin-write, commit-write
+export Db, same-file, with-db, with-preview-db, exec-sql, change-one, row, rows, scalar, begin-write, commit-write
 
 foreign import ccall "inn_open" raw-open: I64 -> I64 -> [IO] I64
 foreign import ccall "inn_prepare" raw-prepare: I64 -> I64 -> [IO] I64
@@ -86,10 +86,20 @@ data Db
 -- Connections never leave the action. Closing also releases any gate or
 -- transaction which was not explicitly committed on the success path.
 with-db: forall a. String -> Bool -> a -> (Db -> [IO] a) -> [IO] a
-with-db path inspect failed action =
+with-db path inspect failed action = with-mode path (if inspect then 1 else 0) failed action
+
+-- Preview only. The caller must verify that the database and WAL have
+-- not changed before using the result. Never use to authorize a write.
+with-preview-db: forall a. String -> a -> (Db -> [IO] a) -> [IO] a
+with-preview-db path failed action =
+  if exists (string-concat path "-wal") then with-mode path 2 failed action
+  else with-mode path 1 failed action
+
+with-mode: forall a. String -> I64 -> a -> (Db -> [IO] a) -> [IO] a
+with-mode path mode failed action =
   let input = c-string path in
   if not (database-safe path) then failed
-  else case held input (raw-open (bytes-data input) (if inspect then 1 else 0)) of
+  else case held input (raw-open (bytes-data input) mode) of
     0 -> failed
     conn -> do
       answer <- action (Connection conn)

@@ -55,7 +55,7 @@ decode-slot room session state fields = case fields of
     let caller = SessionKey { session = session, pool = root } in
     let binding = Binding { session = caller, repo = repo, checkout = name, key = key } in
     if pool == room.id then
-      Saved (Snapshot { binding = binding, repo = room.repo, checkout = room.name, state = state })
+      Saved (Snapshot { binding = binding, repo = room.config.name, checkout = room.name, state = state })
     else Orphaned
   _ -> Orphaned
 
@@ -107,7 +107,7 @@ insert-claim db room lease status op =
   let insert = "INSERT INTO leases(checkout,reservation_id,owner,token,task,claimed_at,updated_at,state,operation) VALUES(?,?,?,?,?,?,?,?,?)" in
   let bind = "INSERT INTO sessions(session,pool_id,root,repository,checkout,reservation_id,owner,token) VALUES(?,?,?,?,?,?,?,?)" in
   if change-one db insert [room.name, key.id, key.owner, key.token, lease.task, at, at, status, op] then
-    change-one db bind [key.owner, room.id, room.root, room.repo, room.name, key.id, key.owner, key.token]
+    change-one db bind [key.owner, room.id, room.root, room.config.name, room.name, key.id, key.owner, key.token]
   else False
 
 save-lease: Db -> Room -> Lease -> Nat -> Event -> String -> String -> String -> [IO] Bool

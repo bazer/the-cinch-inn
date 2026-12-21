@@ -11,8 +11,9 @@ routine booking to recovery after a crash.
 **Early preview.** [Book, resume and return a room](docs/booking.md) in
 a [disposable pool](docs/pool-creation.md) with one or more repositories,
 independent clones, local bare sources and `--sync none`.
-Keep the preview away from live pools. See the [roadmap](PLAN.md) for
-crash testing and compatibility criteria.
+You can [preview and change sync policies](docs/policy.md). Automatic
+fetching is still under development. Keep the preview away from live pools.
+See the [roadmap](PLAN.md) for crash testing and compatibility criteria.
 
 ## Build and try it
 
@@ -50,8 +51,8 @@ Run `make test-domain` to exercise the [reservation model](docs/reservations.md)
 without a pool or a reference client. Run `make verify` to include the
 [proof checks](docs/proofs.md) and [concurrency models](docs/concurrency.md).
 Run `make test-recovery` for the [last-room race and crash tests](docs/recovery.md).
-Run `make test-pools` to check selection, registration, expansion and
-interruption recovery.
+Run `make test-pools` to check selection, registration, expansion,
+policy changes and interruption recovery.
 All four targets run under `make test`.
 
 ## Compare the clients

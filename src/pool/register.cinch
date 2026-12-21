@@ -11,7 +11,7 @@ import platform/git
 import platform/linux
 import platform/sqlite
 import pool/bind
-import pool/publish
+import platform/tracking
 import relation/eq
 import storage/catalog
 
@@ -67,14 +67,14 @@ source-matches path repo =
 enroll: Options -> Registry -> Db -> Repository -> Bool -> [IO] PoolReply
 enroll opts pool db repo first =
   let room = Room { root = pool.root, id = pool.id, name = checkout-name opts,
-                    path = opts.source, repo = repo.name, base = repo.base } in
+                    path = opts.source, config = repo } in
   if not (valid-name room.name) then diagnostic (usage-error "Invalid repository or checkout name.")
   else if not (repo.base == default-text opts.base repo.base && repo.remote == default-text opts.remote repo.remote &&
                repo.policy == default-text opts.sync repo.policy) then
     diagnostic (problem 2 "repo_exists" "Different repository settings. Check git cinch pool and omit conflicting options.")
   else if not (repo.policy == "none") then diagnostic (usage-error "Use --sync none in this preview.")
   else if not (valid-branch repo.base) then diagnostic (usage-error "Invalid branch name.")
-  else if not (local-base room.path room.base) then invalid-base
+  else if not (local-base room.path room.config.base) then invalid-base
   else if not (source-matches room.path repo) then
     diagnostic (problem 2 "remote_mismatch" "Room has a different fetch remote. Check --repo and the clone.")
   else bind-existing pool db room repo first

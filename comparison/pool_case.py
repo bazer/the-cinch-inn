@@ -1,6 +1,6 @@
 """A fresh local bare source and private, single-room pool per process test."""
 
-from contextlib import closing
+from contextlib import closing, contextmanager
 import json
 import os
 import shutil
@@ -49,6 +49,14 @@ class PoolCase(unittest.TestCase):
                                      "CINCH_TEST_COMMIT": str(index)}, before)
 
     def kill_at_boundary(self, args, boundary, before):
+        with self.paused_client(args, boundary, before) as client:
+            client.kill()
+            out, err = client.communicate(timeout=10)
+            self.assertEqual(client.returncode, -signal.SIGKILL)
+            self.assertFalse(out or err, "A response escaped before the interruption")
+
+    @contextmanager
+    def paused_client(self, args, boundary, before):
         with tempfile.TemporaryDirectory(dir="/tmp") as directory:
             hook = Path(directory) / "pause.so"
             shutil.copyfile(CINCH.with_name("pause.so"), hook)
@@ -71,11 +79,11 @@ class PoolCase(unittest.TestCase):
                         time.sleep(0.005)
                     else:
                         self.fail("Client did not reach the requested publication or commit")
+                    yield client
                 finally:
-                    client.kill()
-                    out, err = client.communicate(timeout=10)
-                self.assertEqual(client.returncode, -signal.SIGKILL)
-                self.assertFalse(out or err, "A response escaped before the interruption")
+                    if client.poll() is None:
+                        client.kill()
+                        client.communicate(timeout=10)
 
     def sql(self, sql, args=()):
         with closing(sqlite3.connect(self.registry)) as db, db:

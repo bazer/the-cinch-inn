@@ -73,14 +73,14 @@ claim-room ctx current eligible now id token =
 
 begin-claim: Context -> Reading -> Bool -> Nat -> [IO] Start
 begin-claim ctx current eligible now =
-  let wanted = if ctx.request.repo == "" then ctx.room.repo else ctx.request.repo in
+  let wanted = if ctx.request.repo == "" then ctx.room.config.name else ctx.request.repo in
   case book ctx.caller current.slot wanted ctx.request.task of
     Reuse -> Answer (reservation-output ctx.room current None)
     Conflict -> Answer conflict
     Stale -> Answer stale-binding
     Interrupted _ -> Answer (pending ctx.room current False)
     Search ->
-      if not (wanted == ctx.room.repo) then Answer (problem 2 "repo_not_found" "Unknown repository.")
+      if not (wanted == ctx.room.config.name) then Answer (problem 2 "repo_not_found" "Unknown repository.")
       else case random-id of
         None -> Answer failure
         Some id -> case random-id of
@@ -192,7 +192,7 @@ run-job: Context -> Start -> [IO] (Int, String)
 run-job ctx job = case job of
   Answer reply -> reply
   DoGit original op -> do
-    work <- perform ctx.room.path (marker-file ctx.room) ctx.room.base op
+    work <- perform ctx.room.path (marker-file ctx.room) ctx.room.config.base op
     finish-job ctx original op work
 
 needs-check: Context -> Reading -> Bool
@@ -224,12 +224,13 @@ preflight ctx current =
   else if ctx.request.verb == "resume" then
     run-job ctx (start ctx current (Ineligible Unavailable) (current-branch ctx.room.path))
   else if needs-check ctx current then
-    run-job ctx (start ctx current (ready-room (examine ctx.room.path) ctx.room.base) "")
+    run-job ctx (start ctx current (ready-room (examine ctx.room.path) ctx.room.config.base) "")
   else run-job ctx (start ctx current (Ineligible Unavailable) "")
 
 process-request: Context -> [IO] (Int, String)
 process-request ctx =
-  if not (still-current ctx) then unavailable
+  if not (ctx.room.config.policy == "none") then unavailable
+  else if not (still-current ctx) then unavailable
   else case fresh ctx of
     None -> failure
     Some current ->
@@ -248,7 +249,7 @@ try-candidate ctx =
     Some current -> case current.slot of
       Vacant -> case current.state of
         Held _ _ _ -> None
-        Free -> case ready-room (examine ctx.room.path) ctx.room.base of
+        Free -> case ready-room (examine ctx.room.path) ctx.room.config.base of
           Ineligible _ -> None
           Eligible -> Some (run-job ctx (start ctx current Eligible ""))
       _ -> Some stale-binding

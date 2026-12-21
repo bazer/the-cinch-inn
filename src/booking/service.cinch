@@ -43,7 +43,8 @@ search req pool db repo names = case names of
   name : rest -> case locate db pool name of
     None -> search req pool db repo rest
     Some room ->
-      if not (room.repo == repo) then stale-binding
+      if not (room.config.name == repo) then stale-binding
+      else if not (room.config.policy == "none") then usage-error "Use --sync none for bookings in this preview."
       else case open-marker req room db True of
         None -> search req pool db repo rest
         Some answer -> answer

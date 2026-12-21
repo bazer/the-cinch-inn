@@ -38,12 +38,13 @@ data Options = {
   label: String,
   zone: String,
   sync: String,
+  dry: Bool,
   json: Bool,
 }
 
 initial: String -> Options
 initial action = Options { action = action, source = "", total = 0, repo = "", base = "",
-  remote = "", label = "", zone = "", sync = "", json = False }
+  remote = "", label = "", zone = "", sync = "", dry = False, json = False }
 
 default-text: String -> String -> String
 default-text value fallback = if value == "" then fallback else value
@@ -88,6 +89,7 @@ option: Options -> String -> String -> Option Options
 option opts flag arg =
   if arg == "" || string-has-prefix "--" arg then None
   else if flag == "--repo" && opts.repo == "" && valid-name arg then Some (Options { ..opts, repo = arg })
+  else if opts.action == "set-sync" then None
   else if opts.action == "expand" then
     if flag == "--source" && opts.source == "" then Some (Options { ..opts, source = arg }) else None
   else if flag == "--base-branch" && opts.base == "" && not (string-has-prefix "-" arg) then Some (Options { ..opts, base = arg })
@@ -100,20 +102,36 @@ option opts flag arg =
 invalid: Result String Options
 invalid = Err "Invalid pool options. Run git cinch help."
 
+invalid-policy: Result String Options
+invalid-policy = Err "Expected git cinch pool set-sync POLICY. Run git cinch help pool set-sync."
+
 options: Options -> List String -> Result String Options
 options opts args = case args of
   [] ->
-    if opts.action == "create" && not (opts.sync == "none") then Err "Use --sync none in this preview."
+    if opts.action == "set-sync" then
+      if opts.sync == "" then invalid-policy else Ok opts
+    else if opts.action == "create" && not (opts.sync == "none") then Err "Use --sync none in this preview."
     else if opts.total == 0 then
       if opts.action == "expand" then invalid else Ok (Options { ..opts, total = 1 })
     else Ok opts
-  "--json" : rest -> if opts.json then invalid else options (Options { ..opts, json = True }) rest
+  "--dry-run" : rest ->
+    if opts.dry then Err "Duplicate option."
+    else if opts.action == "set-sync" then options (Options { ..opts, dry = True }) rest
+    else invalid
+  "--json" : rest -> if opts.json then Err "Duplicate option." else options (Options { ..opts, json = True }) rest
   word : rest ->
     if string-has-prefix "--" word then case rest of
       [] -> invalid
       value : more -> case option opts word value of
-        None -> invalid
+        None ->
+          if word == "--repo" && not (opts.repo == "") then Err "Duplicate option."
+          else if opts.action == "set-sync" then Err "Unsupported option. Run git cinch help pool set-sync."
+          else invalid
         Some changed -> options changed more
+    else if opts.action == "set-sync" then
+      if opts.sync == "" && (word == "on-book" || word == "none" || word == "both") then
+        options (Options { ..opts, sync = if word == "on-book" then "on-claim" else word }) rest
+      else invalid-policy
     else if opts.total == 0 && not (opts.action == "register") then case total 0 (unpack word) of
       None -> Err "Choose a total of 1 to 1000 rooms."
       Some n -> options (Options { ..opts, total = n }) rest
@@ -124,6 +142,7 @@ parse-pool args = case args of
   [] -> Ok (initial "show")
   ["--json"] -> Ok (initial "show")
   "expand" : "to" : rest -> options (initial "expand") rest
+  "set-sync" : rest -> options (initial "set-sync") rest
   "register" : source : rest -> options (Options { ..(initial "register"), source = source }) rest
   "create" : source : rest -> options (Options { ..(initial "create"), source = source }) rest
   _ -> invalid
