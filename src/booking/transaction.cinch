@@ -11,6 +11,8 @@ import domain/reservation
 import domain/session
 import platform/git
 import platform/linux
+import platform/sync
+import platform/tracking (bound-remote)
 import platform/sqlite
 import relation/eq
 import storage/booking
@@ -155,7 +157,7 @@ committed ctx original op work expected current =
       else if not (commit-write ctx.db) then failure
       else case work.check of
         Eligible -> reservation-output ctx.room current None
-        Ineligible reason -> blocked ctx.room op reason (protect original.key.token work.changes)
+        Ineligible reason -> blocked ctx.room current op reason (protect original.key.token work.changes)
     _ -> stale-binding
 
 record: Context -> Binding -> Operation -> Work -> Snapshot -> Nat -> [IO] (Int, String)
@@ -188,11 +190,24 @@ finish-job ctx original op work =
         Some now -> record ctx original op work live now
       _ -> stale-binding
 
+-- Avoid later Git mutations if a hook or external writer replaced the
+-- reservation or configuration during an earlier command.
+pending-job: Context -> Binding -> Operation -> [IO] Bool
+pending-job ctx original op =
+  if not (still-current ctx) then False
+  else case fresh ctx of
+    Some current -> case current.slot of
+      Saved live -> case live.state of
+        Held _ (Pending saved) _ -> saved == op && verified ctx.caller live && live.binding == original
+        _ -> False
+      _ -> False
+    None -> False
+
 run-job: Context -> Start -> [IO] (Int, String)
 run-job ctx job = case job of
   Answer reply -> reply
   DoGit original op -> do
-    work <- perform ctx.room.path (marker-file ctx.room) ctx.room.config.base op
+    work <- perform ctx.room op (pending-job ctx original)
     finish-job ctx original op work
 
 needs-check: Context -> Reading -> Bool
@@ -211,8 +226,16 @@ lookup-room ctx current = case current.slot of
     if not (verified ctx.caller live) then stale-binding
     else case current.state of
       Held lease Claimed _ ->
-        if ctx.request.pathOnly then room-output ctx.room True ""
-        else room-output ctx.room False (protect lease.key.token (current-branch ctx.room.path))
+        if not (ctx.room.config.identity == "") && not (bound-remote ctx.room.path ctx.room.config) then
+          problem 4 "remote_changed" "Cannot verify the registered fetch remote."
+        else case current-branch ctx.room.path of
+          branch ->
+            if not (still-current ctx) then unavailable
+            else case fresh ctx of
+              Some after ->
+                if not (same-slot current.slot after.slot && current.state == after.state) then stale-binding
+                else room-output ctx.room ctx.request.pathOnly (protect lease.key.token branch)
+              None -> failure
       _ -> pending ctx.room current True
 
 preflight: Context -> Reading -> [IO] (Int, String)
@@ -224,13 +247,12 @@ preflight ctx current =
   else if ctx.request.verb == "resume" then
     run-job ctx (start ctx current (Ineligible Unavailable) (current-branch ctx.room.path))
   else if needs-check ctx current then
-    run-job ctx (start ctx current (ready-room (examine ctx.room.path) ctx.room.config.base) "")
+    run-job ctx (start ctx current (ready-room ctx.room.path ctx.room.config (examine ctx.room.path)) "")
   else run-job ctx (start ctx current (Ineligible Unavailable) "")
 
 process-request: Context -> [IO] (Int, String)
 process-request ctx =
-  if not (ctx.room.config.policy == "none") then unavailable
-  else if not (still-current ctx) then unavailable
+  if not (still-current ctx) then unavailable
   else case fresh ctx of
     None -> failure
     Some current ->
@@ -249,7 +271,7 @@ try-candidate ctx =
     Some current -> case current.slot of
       Vacant -> case current.state of
         Held _ _ _ -> None
-        Free -> case ready-room (examine ctx.room.path) ctx.room.config.base of
+        Free -> case ready-room ctx.room.path ctx.room.config (examine ctx.room.path) of
           Ineligible _ -> None
           Eligible -> Some (run-job ctx (start ctx current Eligible ""))
       _ -> Some stale-binding

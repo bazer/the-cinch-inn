@@ -100,7 +100,7 @@ option opts flag arg =
   else if flag == "--time-zone" && opts.zone == "" && opts.action == "create" then Some (Options { ..opts, zone = arg })
   else if flag == "--sync" && opts.sync == "" then
     if arg == "none" then Some (Options { ..opts, sync = arg })
-    else if opts.action == "import" && (arg == "both" || arg == "on-book") then
+    else if arg == "both" || arg == "on-book" then
       Some (Options { ..opts, sync = if arg == "on-book" then "on-claim" else arg })
     else None
   else None
@@ -119,7 +119,6 @@ options opts args = case args of
     else if opts.action == "import" then
       if opts.source == "" || opts.legacyRoot == "" || opts.repo == "" then Err "Use pool import FILE --root DIR --repo NAME."
       else Ok opts
-    else if opts.action == "create" && not (opts.sync == "none") then Err "Use --sync none in this preview."
     else if opts.total == 0 then
       if opts.action == "expand" then invalid else Ok (Options { ..opts, total = 1 })
     else Ok opts
@@ -139,7 +138,8 @@ options opts args = case args of
       value : more -> case option opts word value of
         None ->
           if word == "--repo" && not (opts.repo == "") then Err "Duplicate option."
-          else if word == "--sync" && opts.action == "import" then Err "Choose --sync on-book, both or none."
+          else if word == "--sync" && not (opts.sync == "") then Err "Duplicate option."
+          else if word == "--sync" then Err "Choose --sync on-book, both or none."
           else if opts.action == "set-sync" then Err "Unsupported option. Run git cinch help pool set-sync."
           else invalid
         Some changed -> options changed more

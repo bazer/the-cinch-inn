@@ -6,13 +6,13 @@ import data/path
 import data/result
 import data/string
 import domain/readiness
-import domain/reservation
 import effect/process
+import effect/fs (fs-list)
 import text/scan (string-chomp, string-split-on, string-drop)
 import platform/linux
 import relation/eq
 
-export run-clean, git-output, clone-room, current-branch, Work (..), examine, ready-room, perform, git-idle
+export run-clean, git-output, clone-room, current-branch, Work (..), examine, failed-work, mutate, git-idle
 
 -- The one-shot process API inherits stderr. Use a constant redirection
 -- script, with every Git argument passed as a separate positional word.
@@ -27,8 +27,11 @@ run-clean args =
     Ok (0, output) -> string-from-bytes output
     _ -> None
 
+timed-git: String -> List String -> [IO] Option String
+timed-git deadline args = run-clean (concat [["/usr/bin/timeout", "--kill-after=1s", deadline, "/usr/bin/git"], args])
+
 git-output: List String -> [IO] Option String
-git-output args = run-clean ("/usr/bin/git" : args)
+git-output = timed-git "15s"
 
 matches: List String -> String -> [IO] Bool
 matches args expected = case git-output args of
@@ -53,8 +56,9 @@ clone-room room source base remote =
                "--branch", base, "--", source, room] in
   if not (matches ["--git-dir", source, "rev-parse", "--is-bare-repository"] "true\n") then False
   else if not (private-directory room) then False
-  else if not (matches clone "") then False
-  else verify-room room source base remote
+  else case timed-git "120s" clone of
+    Some "" -> verify-room room source base remote
+    _ -> False
 
 -- The marker's SQLite gate belongs to the Cinch client. Mutations also
 -- inherit an independent Linux lock through exec, even if the client dies.
@@ -63,11 +67,13 @@ git-idle marker = case run-clean ["/usr/bin/flock", "-n", marker, "/usr/bin/true
   Some _ -> True
   None -> False
 
-switch-base: String -> String -> String -> [IO] Bool
-switch-base room marker base =
-  let args = ["/usr/bin/flock", "-n", "-F", marker, "/usr/bin/git", "-C", room,
-              "switch", "--no-guess", "--no-overwrite-ignore", "--", base] in
-  case run-clean args of
+-- Keep the marker locked by the timeout supervisor as well as Git.
+-- A client crash must not allow a retry to race surviving Git children.
+mutate: String -> String -> String -> List String -> [IO] Bool
+mutate room marker deadline args =
+  let prefix = ["/usr/bin/flock", "-n", "-F", marker, "/usr/bin/timeout", "--kill-after=1s",
+                deadline, "/usr/bin/git", "-C", room] in
+  case run-clean (concat [prefix, args]) of
     Some _ -> True
     None -> False
 
@@ -76,10 +82,13 @@ current-branch room = case git-output ["-C", room, "symbolic-ref", "--quiet", "H
   None -> ""
   Some ref -> if string-has-prefix "refs/heads/" ref then string-drop 11 (string-chomp ref) else ""
 
-in-progress: String -> List String -> [IO] Bool
-in-progress dir files = case files of
-  [] -> False
-  name : rest -> if exists (string-concat dir name) then True else in-progress dir rest
+in-progress: String -> [IO] Bool
+in-progress room =
+  let states = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "BISECT_LOG", "BISECT_START", "REVERT_HEAD",
+                "rebase-merge", "rebase-apply", "sequencer"] in
+  case fs-list (path-from-string (string-concat room "/.git")) of
+    Err _ -> True
+    Ok entries -> any (\name -> string-has-suffix ".lock" name || elem name states) entries
 
 data Work = {
   check: Check,
@@ -88,48 +97,25 @@ data Work = {
   changes: String,
 }
 
-failed: Problem -> Work
-failed reason = Work { check = Ineligible reason, branch = "", head = "", changes = "" }
+failed-work: Problem -> Work
+failed-work reason = Work { check = Ineligible reason, branch = "", head = "", changes = "" }
 
 inspect-tree: String -> String -> [IO] Work
 inspect-tree room branch =
-  if branch == "" then failed DetachedHead
+  if branch == "" then failed-work DetachedHead
   else case git-output ["-C", room, "rev-parse", "--verify", "HEAD^{commit}"] of
-    None -> failed MissingCommit
+    None -> failed-work MissingCommit
     Some head -> case git-output ["-C", room, "status", "--porcelain", "--untracked-files=normal"] of
-      None -> failed GitFailed
+      None -> failed-work GitFailed
       Some status ->
         if status == "" then Work { check = Eligible, branch = branch, head = string-chomp head, changes = "" }
         else
           let changes = string-join (string-split-on "\n" (string-chomp status)) " " in
-          Work { ..(failed DirtyCheckout), changes = changes }
+          Work { ..(failed-work DirtyCheckout), changes = changes }
 
 examine: String -> [IO] Work
 examine room =
-  let locks = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "BISECT_LOG", "REVERT_HEAD", "rebase-merge",
-               "rebase-apply", "sequencer", "index.lock", "HEAD.lock", "packed-refs.lock"] in
-  if not (independent room) then failed Unavailable
-  else if not (matches ["-C", room, "rev-parse", "--show-toplevel"] (string-concat room "\n")) then failed Unavailable
-  else if in-progress (string-concat room "/.git/") locks then failed GitInProgress
+  if not (independent room) then failed-work Unavailable
+  else if not (matches ["-C", room, "rev-parse", "--show-toplevel"] (string-concat room "\n")) then failed-work Unavailable
+  else if in-progress room then failed-work GitInProgress
   else inspect-tree room (current-branch room)
-
--- Sync none has no tracking requirement. The local and branch decisions
--- still use the same domain functions as the proofs.
-ready-room: Work -> String -> Check
-ready-room work base =
-  ready (GitSnapshot { local = work.check, tracking = Eligible, branch = work.branch,
-                       head = work.head, baseHead = "", tip = "", ahead = "", behind = "" }) base
-
-checked-base: Work -> String -> Work
-checked-base work base = Work { ..work, check = ready-room work base }
-
-perform: String -> String -> String -> Operation -> [IO] Work
-perform room marker base op = case examine room of
-  work -> case op of
-    Claim -> checked-base work base
-    Release -> case work.check of
-      Ineligible _ -> work
-      Eligible ->
-        if work.branch == base then checked-base work base
-        else if switch-base room marker base then checked-base (examine room) base
-        else failed SwitchFailed

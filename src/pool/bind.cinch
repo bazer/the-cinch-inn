@@ -98,13 +98,25 @@ publish-marker job =
   else if publish stage file then complete-marker job
   else lost-race job stage
 
+-- Reserve the binding and room in the same writer transaction, even
+-- for a previously empty repository created by a legacy import.
+bind-source: Db -> Repository -> Bool -> [IO] Bool
+bind-source db repo first =
+  if first then execute-sql db (insert-repository repo)
+  else case repository db repo.name of
+    None -> False
+    Some saved ->
+      if saved == repo then True
+      else if not (saved.identity == "" && Repository { ..saved, identity = repo.identity } == repo) then False
+      else change-one db "UPDATE repositories SET remote_identity=? WHERE name=? AND remote_identity=''" [repo.identity, repo.name]
+
 reserve: Registry -> Db -> Room -> Repository -> Bool -> String -> String -> [IO] PoolReply
 reserve pool db room repo first nonce files =
   let sql = "INSERT INTO pending_rooms(name,repository,files,nonce,head) VALUES(?,?,?,?,?)" in
   let job = Enrollment { db = db, pool = pool, room = room, files = files, nonce = nonce } in
   if not (begin-write db True) then diagnostic busy
   else if not (matches-registry db pool) then changed
-  else if not (if first then execute-sql db (insert-repository repo) else True) then broken
+  else if not (bind-source db repo first) then changed
   else if not (change-one db sql [room.name, room.config.name, files, nonce, room.path]) then broken
   else if not (commit-write db) then broken
   else publish-marker job

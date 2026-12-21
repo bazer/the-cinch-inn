@@ -149,8 +149,8 @@ class CreateTest(unittest.TestCase):
     def test_reject_unsupported_options_before_creation(self):
         base = ["--pool", str(self.pool), "pool", "create", str(self.source)]
         for args in [base + ["0", "--sync", "none"], base + ["1001", "--sync", "none"],
-                     base + ["1", "--sync", "both"],
-                     base + ["1"], base[2:] + ["1", "--sync", "none"]]:
+                     base + ["1", "--sync", "ff-only"],
+                     base + ["1", "--sync", "on-claim"], base[2:] + ["1", "--sync", "none"]]:
             result = invoke(self.root, CINCH, *args)
             self.assertEqual((result.returncode, result.stdout), (2, ""))
         self.assertEqual(list(self.root.glob("pool*")), [])

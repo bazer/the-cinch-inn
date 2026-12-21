@@ -80,12 +80,13 @@ create-pool target opts = case canonical opts.source of
     let name = default-text opts.repo (repository-name source) in
     let normalized = Options { ..opts, source = source } in
     let repo = Repository { name = name, base = default-text opts.base "main",
-                            remote = default-text opts.remote "origin", policy = opts.sync,
+                            remote = default-text opts.remote "origin", policy = default-text opts.sync "on-claim",
                             identity = source-digest source } in
     if not (string-has-prefix "/tmp/" source) || string-has-substring "\n" source ||
        string-has-substring "\r" source || string-has-substring "#" source || string-has-substring "?" source then clone-failed target
     else if not (valid-name name) then diagnostic (usage-error "Invalid repository or checkout name.")
     else if not (valid-branch repo.base) then diagnostic (usage-error "Invalid branch name.")
+    else if not (valid-branch repo.remote) then diagnostic (usage-error "Invalid branch name.")
     else if not (valid-zone opts.zone) then diagnostic (problem 2 "invalid_time_zone" "Unknown time zone. Check system tzdata.")
     else case new-target target of
       Some root -> prepare root normalized repo

@@ -19,6 +19,7 @@ data Reading = {
   error: String,
   started: String,
   updated: String,
+  pulled: String,
 }
 
 decimal: Nat -> List Char -> Option Nat
@@ -68,6 +69,7 @@ booking-query = string-concat-all [
   "coalesce(l.state,''),coalesce(l.operation,''),coalesce(l.error,''),",
   "coalesce(strftime('%Y-%m-%dT%H:%M:%fZ',l.claimed_at/1000.0,'unixepoch'),''),",
   "coalesce(strftime('%Y-%m-%dT%H:%M:%fZ',l.updated_at/1000.0,'unixepoch'),''),",
+  "coalesce(strftime('%Y-%m-%dT%H:%M:%fZ',l.pulled_at/1000.0,'unixepoch'),''),",
   "coalesce(s.pool_id,''),coalesce(s.root,''),coalesce(s.repository,''),",
   "coalesce(s.checkout,''),coalesce(s.reservation_id,''),coalesce(s.owner,''),coalesce(s.token,'') ",
   "FROM checkouts c LEFT JOIN leases l ON l.checkout=c.name ",
@@ -76,12 +78,12 @@ booking-query = string-concat-all [
 
 read-booking: Db -> Room -> String -> [IO] Option Reading
 read-booking db room session = case row db booking-query [session, room.name] of
-  Some (id : owner : token : task : start : update : status : op : error : since : last : saved) ->
+  Some (id : owner : token : task : start : update : status : op : error : since : last : pulled : saved) ->
     case decode-lease [id, owner, token, task, start, update, status, op] of
       None -> None
       Some state ->
         let slot = decode-slot room session state saved in
-        Some (Reading { slot = slot, state = state, error = error, started = since, updated = last })
+        Some (Reading { slot = slot, state = state, error = error, started = since, updated = last, pulled = pulled })
   _ -> None
 
 event-name: Event -> String
@@ -114,8 +116,12 @@ save-lease: Db -> Room -> Lease -> Nat -> Event -> String -> String -> String ->
 save-lease db room lease now event status op problem = case event of
   ClaimStarted -> insert-claim db room lease status op
   _ ->
-    let sql = "UPDATE leases SET state=?,operation=?,updated_at=?,error=? WHERE checkout=? AND reservation_id=? AND owner=? AND token=?" in
-    change-one db sql [status, op, string-from-nat now, problem, room.name, lease.key.id, lease.key.owner, lease.key.token]
+    let sql = string-concat-all [
+          "UPDATE leases SET state=?1,operation=?2,updated_at=?3,error=?4,",
+          "pulled_at=CASE WHEN ?5='claimed' AND ?6<>'none' THEN ?3 ELSE pulled_at END ",
+          "WHERE checkout=?7 AND reservation_id=?8 AND owner=?9 AND token=?10"] in
+    change-one db sql [status, op, string-from-nat now, problem, event-name event, room.config.policy,
+                       room.name, lease.key.id, lease.key.owner, lease.key.token]
 
 -- These writes are always inside the same pool writer transaction.
 write-booking: Db -> Room -> State -> Event -> String -> String -> [IO] Bool

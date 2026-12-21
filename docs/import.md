@@ -48,8 +48,8 @@ Use the [booking example](booking.md) with the destination as the pool.
 The required inputs are the file, `--root DIR` containing the old clones
 and `--repo NAME` in the destination pool. For new repositories the defaults
 are `--base-branch main --remote origin --sync on-book`. Existing settings
-must agree with any explicit options. Use `--sync none` for local bookings
-until automatic fetching is available. The [sync policy](policy.md) can
+must agree with any explicit options. Use `--sync none` for a collection
+without a shared fetch source. The [sync policy](policy.md) can
 be changed separately for a repository with a bound source.
 
 Preview is the default. Omit `--legacy-stopped` to leave the source,
@@ -67,7 +67,8 @@ summary with the rooms, missing clones, active states and event count.
   object stores using alternates, .NET ownership markers and markers from
   another pool are refused.
 - With synchronization enabled, all present clones must agree on one
-  verifiable local fetch source. An existing source binding is checked
+  fetch identity. Only trusted local paths under `/tmp` support fetching
+  in the preview. An existing source binding is checked
   even with `none`. A new local-only repository has no source binding.
 - A destination repository with reservations or history cannot receive
   a new import. Resolve outstanding setup operations first.

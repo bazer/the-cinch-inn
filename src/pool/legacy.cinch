@@ -105,9 +105,9 @@ inspect-source job room files =
   let save = \identity ->
         if change-one job.db sql [room.path, files, identity, room.name] then None else Some broken in
   if job.repo.policy == "none" && job.repo.identity == "" then save ""
-  else case local-source room.path job.repo of
+  else case remote-identity room.path job.repo of
     None -> Some (diagnostic (problem 2 "remote_missing" "Missing fetch remote."))
-    Some source -> save (source-digest source)
+    Some identity -> save identity
 
 inspect: Import -> Room -> [IO] Option PoolReply
 inspect job room =

@@ -29,7 +29,7 @@ install: bin/git-cinch
 	@test -n "$(PREFIX)" || { echo 'Set PREFIX to a temporary directory.' >&2; exit 2; }
 	install -Dm755 $< "$(PREFIX)/bin/git-cinch"
 
-test: verify probes compare test-recovery test-pools
+test: verify probes compare test-recovery test-pools test-sync
 	python3 tests/cli.py
 
 .PHONY: test-recovery
@@ -43,6 +43,10 @@ test-pools: bin/git-cinch bin/pause.so .tools/reference/git-inn
 	python3 comparison/test_register.py
 	python3 comparison/test_policy.py
 	python3 comparison/test_import.py
+
+.PHONY: test-sync
+test-sync: bin/git-cinch .tools/reference/git-inn
+	python3 comparison/test_sync.py
 
 # This library is only loaded by the process-death tests.
 bin/pause.so: tests/pause.c Makefile

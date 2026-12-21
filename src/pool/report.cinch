@@ -9,6 +9,7 @@ import data/string
 import domain/readiness
 import platform/git
 import platform/sqlite
+import platform/sync (ready-room)
 import relation/eq
 import storage/catalog
 import text/scan (string-split-on)
@@ -51,7 +52,7 @@ reason db room =
   if not (usable-marker room) then "unavailable"
   else case scalar db "SELECT EXISTS(SELECT 1 FROM leases WHERE checkout=?)" [room.name] of
     Some "1" -> ""
-    Some "0" -> case ready-room (examine room.path) room.config.base of
+    Some "0" -> case ready-room room.path room.config (examine room.path) of
       Eligible -> ""
       Ineligible issue -> problem-name issue
     _ -> "unavailable"

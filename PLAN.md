@@ -113,7 +113,7 @@ release the room. A different task from the winner must return
   Check interrupted commits, concurrent expansion and active reservations.
 - [x] [Import legacy Python pools](docs/import.md) with `pool import`.
   Test interrupted setup, read-only previews and recovery after a lost reply.
-- [ ] Match [sync policies][pools] for `on-book`, `both` and `none`.
+- [x] Match [sync policies](docs/policy.md) to [Git Inn][pools] for `on-book`, `both` and `none`.
   Verify the remote, upstream and base before mutations. Fast-forward
   only to the inspected tip and recheck the result. Test offline returns,
   changed remotes, diverged history, Git locks and fetch timeouts.

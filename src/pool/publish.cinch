@@ -7,6 +7,7 @@ import domain/readiness
 import platform/git
 import platform/linux
 import platform/sqlite
+import platform/sync (ready-room)
 import relation/eq
 import storage/catalog
 import storage/schema
@@ -59,7 +60,7 @@ verify-head: Target -> Receipt -> Db -> [IO] Result (String, String) String
 verify-head dest receipt gate = case verified-source dest.path dest.repo of
   None -> changed
   Some _ -> case examine dest.path of
-    work -> case ready-room work dest.repo.base of
+    work -> case ready-room dest.path dest.repo work of
       Ineligible _ -> changed
       Eligible ->
         if not (work.head == receipt.head) then changed
@@ -109,7 +110,7 @@ prepare dest source nonce =
   else case fingerprint stage of
     None -> failed
     Some files -> case examine stage of
-      work -> case ready-room work dest.repo.base of
+      work -> case ready-room stage dest.repo work of
         Ineligible _ -> changed
         Eligible ->
           let receipt = Receipt { files = files, nonce = nonce, head = work.head } in

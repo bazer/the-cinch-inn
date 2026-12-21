@@ -11,16 +11,16 @@ The preview creates [disposable pools](pool-creation.md). Never point it at a li
 | Global selection | `--pool`, `REPO_POOL`, discovery, `--repo` | Invalid pool, ambiguous repository | Explicit pool only. Booking accepts `--repo`. Discovery open |
 | `help`, `help commands` | Text, `-h`, direct `--help` | Unknown topic | Shared help entries compared. Topic help open |
 | `--version` | Text, `--details` | Extra operand, invalid flag | Identity checked separately. Extra operand compared |
-| `pool create` | Source, count, name, zone, repo, branch, remote, sync, JSON | Interrupted setup, invalid source | Multiple repositories with `--sync none`. Schema, output and interrupted creation checked |
-| `book` | Task, repo, session, JSON | No room, busy, conflict, failed claim | Both clients, repeat, conflict and no room. Concurrent same-session calls tested |
+| `pool create` | Source, count, name, zone, repo, branch, remote, sync, JSON | Interrupted setup, invalid source | All three policies. Multiple repositories, schema, output and interrupted creation checked |
+| `book` | Task, repo, session, JSON | No room, busy, conflict, failed claim | Both clients, repeat, conflict, failed fetch and no room. Concurrent same-session calls tested |
 | `room` | Session, path, JSON | Missing session, unsafe path, changed binding | Both clients, path and JSON. Marker and binding refusals tested |
 | `resume` | Session, JSON | Missing, changed or pending session | Both clients, heartbeat and branch |
-| `leave` | Session, JSON | Wrong session, dirty room, failed sync | Both clients, wrong session, dirty and clean returns |
-| `retry` | Session, JSON | Busy, pending claim, failed return | Both clients, blocked return. Also tested interrupted transactions and busy Git |
+| `leave` | Session, JSON | Wrong session, dirty room, failed sync | Both clients, wrong session, dirty, clean and offline returns |
+| `retry` | Session, JSON | Busy, pending claim, failed return | Both clients, blocked claim and return. Also tested interrupted transactions and busy Git |
 | `pool` | JSON | Invalid pool | Ordered multi-repository inventory compared |
-| `pool register` | Path, name, repo, branch, remote, sync, JSON | Duplicate path, linked worktree | Both clients with local collections. Interrupted registration and competing pools tested in Cinch |
+| `pool register` | Path, name, repo, branch, remote, sync, JSON | Duplicate path, linked worktree | Both clients with local collections. Synchronized registration, competing pools and recovery tested in Cinch |
 | `pool expand to` | Count, repo, source, JSON | Interrupted growth, changed source | Local sources, idempotent expansion and process death tested |
-| `pool set-sync` | Policy, repo, dry run, JSON | Active rooms, stale configuration | [Policy changes](policy.md) compared. Concurrent changes and crash recovery tested in Cinch. Automatic fetching open |
+| `pool set-sync` | Policy, repo, dry run, JSON | Active rooms, stale configuration | [Policy changes](policy.md) compared. Concurrent changes and crash recovery tested in Cinch. Local fetch only |
 | `pool import` | File, root, legacy stopped, repo, branch, remote, sync, JSON | Unsafe import, bad schema | [Python v1 import](import.md) compared with JSON and terminal output. Interrupted import, replay, races and marker conflicts tested in Cinch. Older SQLite schemas open |
 | `status` | Room, fast, stale minutes, repo, details, table, JSON, watch, interval, width, color | Bad filter, interrupted watch | Open |
 | `history` | Room, owner, limit, before, heartbeats, repo, details, table, JSON, watch, interval, width, color | Invalid sequence, interrupted watch | Reference, full JSON event order |
@@ -40,6 +40,8 @@ commands with exit 2.
 
 ## Reproduce the comparison
 
+- `make test-sync` compares both automatic [sync policies](policy.md) in separate
+  pools. Network transport is disabled in this preview.
 - `make test-pools` exercises [selection, registration and expansion](pool-creation.md),
   [policy changes](policy.md) and [legacy import](import.md).
 - `make compare` verifies the captures, compares pool creation and common commands, and

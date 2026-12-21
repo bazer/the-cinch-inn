@@ -101,7 +101,8 @@ extend-repo opts pool db repo added =
         None -> broken
         Some saved ->
           if not (saved.base == default-text opts.base saved.base &&
-                  saved.remote == default-text opts.remote saved.remote && saved.policy == opts.sync) then
+                  saved.remote == default-text opts.remote saved.remote &&
+                  public-mode saved.policy == public-mode (default-text opts.sync saved.policy)) then
             diagnostic (problem 2 "repo_exists" "Different repository settings. Check git cinch pool and omit conflicting options.")
           else if not (saved.identity == repo.identity) then mismatch
           else case room-names db repo.name of
