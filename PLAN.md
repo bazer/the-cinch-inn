@@ -125,7 +125,9 @@ release the room. A different task from the winner must return
 
 - [x] Support [status and history](docs/views.md) in JSON and redirected
   output, including filters, fast status, details and history pagination.
-- [ ] Add terminal tables, time zones and watch mode for both views.
+- [x] Add [terminal tables and time zones](docs/views.md#terminal-output)
+  for both views, with room summaries and controls for color and width.
+- [ ] Support interactive watch mode for status and history.
 - [ ] Cover `doctor` and `instructions`, including sandbox diagnostics,
   terminal layout, JSON and redirected output where supported.
 - [ ] Implement [maintenance][maintenance] and `maintenance remove`.

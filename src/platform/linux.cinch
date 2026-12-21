@@ -8,7 +8,7 @@ import data/string
 import relation/eq
 import text/hex
 
-export stdout-terminal, legacy-root, preview-id, database-safe, independent, registration-path, session-file, millis, exists
+export terminal-columns, stdout-terminal, legacy-root, preview-id, database-safe, independent, registration-path, session-file, millis, exists
 export c-string, held, copy-text
 export new-target, canonical, private-directory, write-new, publish, random-id
 
@@ -126,6 +126,13 @@ exists: String -> [IO] Bool
 exists path = test-path raw-exists path
 
 foreign import ccall "inn_stdout_terminal" raw-terminal: [IO] I64
+
+foreign import ccall "inn_columns" raw-columns: [IO] I64
+
+terminal-columns: [IO] Nat
+terminal-columns = case checked-nat-from-i64 raw-columns of
+  Some n -> n
+  None -> 120
 
 stdout-terminal: [IO] Bool
 stdout-terminal = raw-terminal == 1

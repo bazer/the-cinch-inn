@@ -22,6 +22,9 @@ data View = {
   cursor: String,
   minutes: Nat,
   fast: Bool,
+  mode: String,
+  width: Nat,
+  color: String,
 }
 
 data Argument = { key: String, value: String }
@@ -71,8 +74,8 @@ sequence raw =
       Err "Expected a positive SQLite sequence number."
     else Ok text
 
-filters: Bool -> String -> List Argument -> Result String View
-filters history room args = case number (value args "--stale-minutes" "60") of
+filters: Bool -> String -> List Argument -> Nat -> Result String View
+filters history room args width = case number (value args "--stale-minutes" "60") of
   Err message -> Err message
   Ok 0 -> Err "--stale-minutes must be positive."
   Ok minutes -> case number (value args "--limit" "30") of
@@ -80,7 +83,11 @@ filters history room args = case number (value args "--stale-minutes" "60") of
     Ok limit -> case sequence (value args "--before" "") of
       Err message -> Err message
       Ok cursor ->
-        Ok (View { history = history, room = room, repo = value args "--repo" "",
+        let mode = if has args "--json" then "json"
+                   else if has args "--table" || has args "--color" || has args "--width" then "table"
+                   else "auto" in
+        Ok (View { mode = mode, width = width, color = value args "--color" "auto",
+                   history = history, room = room, repo = value args "--repo" "",
                    owner = value args "--owner" "", beats = has args "--include-heartbeats",
                    details = has args "--details", limit = limit, cursor = cursor,
                    minutes = minutes, fast = has args "--fast" })
@@ -99,9 +106,7 @@ format history room args =
     Err message -> Err message
     Ok width ->
       if width < 40 || width > 4096 then Err "Expected width 40 to 4096."
-      else if not json && (table || has args "--width" || has args "--color") then
-        Err "Only JSON output is available in this preview."
-      else filters history room args
+      else filters history room args width
 
 valid-filter: String -> Bool
 valid-filter name = name == "" || (valid-name name && not (name == "auto") && string-length name <= 100)

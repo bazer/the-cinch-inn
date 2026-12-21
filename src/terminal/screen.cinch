@@ -1,0 +1,154 @@
+import cli/booking
+import cli/view
+import data/bool
+import data/list
+import data/nat
+import data/option
+import data/result
+import data/string
+import effect/env
+import platform/linux
+import platform/sqlite
+import relation/eq
+import terminal/display
+import terminal/zone
+import text/json/value (json-document, json-document-value, json-object-lookup, json-value-string)
+import text/scan (string-split-on)
+
+export reply, display
+
+-- The CLI builds one public error envelope. Keep it intact for scripts
+-- and print only its message on a terminal unless JSON was requested.
+message: String -> Option String
+message text = case json-document (string-to-bytes text) of
+  Err _ -> None
+  Ok doc -> case json-object-lookup (json-document-value doc) "error" of
+    None -> None
+    Some error -> case json-object-lookup error "message" of
+      None -> None
+      Some value -> json-value-string value
+
+reply: List String -> (Int, String) -> [IO] (Int, String)
+reply args response = case response of
+  (0, _) -> response
+  (code, text) ->
+    if elem "--json" args || not stdout-terminal then response
+    else case message text of
+      Some detail -> (code, string-concat (safe detail) "\n")
+      None -> response
+
+-- Derive every screen field from the same public projection that --json
+-- emits. Room state, session validation and token filtering stay together.
+projection: Bool -> String
+projection history =
+  let event = string-concat-all [
+        "CAST(value->>'sequence' AS TEXT),value->>'checkout','',value->>'event',",
+        "'#'||(value->>'sequence'),value->>'owner',value->>'task',",
+        "coalesce(strftime('%Y-%m-%d %H:%M:%SZ',value->>'at'),'-')"] in
+  let room = string-concat-all [
+        "value->>'checkout',value->>'checkout',",
+        "CASE WHEN (SELECT count(*) FROM repositories)>1 THEN value->>'repository' ELSE '' END,",
+        "(value->>'status')||CASE WHEN value->>'stale' THEN '*' ELSE '' END,",
+        "coalesce(value->>'$.git.readiness',nullif(value->>'$.git.branch',''),'-')||",
+        "coalesce(' +'||(value->>'$.git.ahead')||'/-'||(value->>'$.git.behind'),''),",
+        "coalesce(value->>'$.lease.owner','-'),",
+        "CASE WHEN value->>'note'='unverified_session' THEN 'Unverified session' ",
+        "ELSE coalesce(value->>'$.lease.error',value->>'$.lease.task',value->>'note','-') END,",
+        "coalesce(strftime('%Y-%m-%d %H:%M:%SZ',value->>'$.lease.updated_at'),'-')"] in
+  string-concat-all ["SELECT ", if history then event else room, ",value FROM json_each(?) ORDER BY key"]
+
+decode: List (List String) -> List DisplayRow -> Option (List DisplayRow)
+decode records acc = case records of
+  [] -> Some (reverse acc)
+  record : rest -> case record of
+    [key, room, repo, state, context, owner, task, stamp, json] ->
+      let entry = DisplayRow { key = key, room = room, repo = repo, state = state, context = context,
+                               owner = owner, task = task, stamp = stamp, json = json } in
+      decode rest (entry : acc)
+    _ -> None
+
+summary: String
+summary = string-concat-all [
+  "SELECT value->>'checkout',value->>'repository',value->>'status',",
+  "coalesce(value->>'$.git.branch',''),value->>'path',coalesce(value->>'$.lease.task',''),",
+  "CASE WHEN value->>'note'='unverified_session' THEN 'unverified_session' ",
+  "WHEN value->>'status'='blocked' THEN coalesce(value->>'$.lease.error',value->>'note','') ",
+  "WHEN value->>'status'='claimed' AND value->>'note'='wrong_branch' THEN '' ",
+  "ELSE coalesce(value->>'note',value->>'$.lease.error','') END,",
+  "coalesce(value->>'$.git.changes',''),CASE WHEN value->>'stale' THEN ' (stale heartbeat)' ELSE '' END ",
+  "FROM json_each(?)"]
+
+advice: String -> String -> String
+advice state reason =
+  if reason == "unverified_session" then
+    "This room stays booked. Verify ownership and the original session before continuing."
+  else if state == "blocked" then
+    "The room is still booked. Resolve the cause and confirm Git has stopped before the owner runs git cinch retry."
+  else if reason == "dirty_checkout" then
+    if state == "claimed" then "Save the changes on a task branch before returning the room."
+    else "Preserve the changes before making this room available."
+  else if state == "unreserved" then "Git unchecked. Run status without --fast to check availability."
+  else if state == "unavailable" then "Check the room path, working tree and remote with git cinch doctor."
+  else ""
+
+section: String -> String -> String
+section label text = if text == "" then "" else string-concat-all ["\n", label, text]
+
+single: Db -> String -> [IO] (Int, String)
+single db json = case row db summary [json] of
+  Some [room, repo, state, branch, path, task, reason, changes, stale] ->
+    let location = if safe path == path then path else "Path contains controls. Use --json for the exact path." in
+    let explanation = string-join (string-split-on "_" (safe reason)) " " in
+    (0, string-concat-all [
+      safe (string-concat-all [room, "  ", repo, "  ", state, stale, "  ", branch]), "\n", location,
+      section "Task  " (safe task), section "Reason  " explanation, section "" (block changes),
+      section "" (advice state reason), "\n"])
+  _ -> failure
+
+details: List DisplayRow -> List String -> Option String
+details entries acc = case entries of
+  [] -> Some (string-concat-all (reverse acc))
+  entry : rest -> case pretty entry.json of
+    None -> None
+    Some text -> details rest (text : "\n\n" : acc)
+
+table: View -> Nat -> Bool -> String -> List DisplayRow -> (Int, String)
+table view width paint zone entries =
+  let notice = if view.fast then "  Reservations only. Git unchecked.\n" else "" in
+  let title = if zone == "UTC" || width < 100 then ""
+              else string-concat (clip (string-concat "  " zone) width) "\n" in
+  let lines = render-table entries view.history width paint "" (zone == "UTC") in
+  case details (if view.details then entries else []) [] of
+    None -> failure
+    Some extra -> (0, string-concat-all [notice, title, string-join lines "\n", extra, "\n"])
+
+colors: String -> Bool -> [IO] Bool
+colors mode tty =
+  if mode == "always" then True
+  else if mode == "never" || not tty then False
+  else case env-lookup "NO_COLOR" of
+    Ok None -> case env-get-or "TERM" "" of
+      Ok term -> not (term == "dumb")
+      Err _ -> False
+    _ -> False
+
+output: Db -> View -> String -> Bool -> [IO] (Int, String)
+output db view json tty =
+  if view.mode == "json" || (view.mode == "auto" && not tty) then (0, json)
+  else if not view.history && not (view.room == "") then single db json
+  else case read-zone db of
+    Err issue -> issue
+    Ok zone -> case rows db (projection view.history) [json] of
+      None -> failure
+      Some records -> case decode records [] of
+        None -> failure
+        Some entries -> do
+          columns <- terminal-columns
+          paint <- colors view.color tty
+          let width = if columns < 40 then 40 else if columns < view.width then columns else view.width
+          case localize zone width entries of
+            None -> problem 1 "time_conversion" "Cannot convert table times."
+            Some local -> table view width paint zone local
+
+display: Db -> View -> String -> [IO] (Int, String)
+display db view json = output db view json stdout-terminal

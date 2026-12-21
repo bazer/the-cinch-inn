@@ -2,9 +2,10 @@
 
 Run the [booking example](booking.md) and add these commands before
 `leave` in the same subshell. Both commands accept the explicit pool
-path without a session. The preview emits JSON by default, including
-when redirected. Terminal tables, colors and watch mode are still in
-development.
+path without a session. The default output is a table on a terminal and
+JSON when redirected. Use `--json` for automation on either kind of
+output. Errors appear on stderr as plain text in a terminal and as
+JSON with `--json` or redirected stdout. Watch mode is still in development.
 
 ```sh
 git cinch --pool "$pool" status --fast
@@ -54,9 +55,43 @@ and select public fields. Imported events use a generated reservation
 identity and a public `legacy-SEQUENCE` event ID. The original source
 document and session credentials stay private.
 
+## Terminal output
+
+```sh
+git cinch --pool "$pool" status --table
+git cinch --pool "$pool" status repo-0 --table
+git cinch --pool "$pool" history --width 80 --color never
+```
+
+- Force a table with `--table`. A named room gets a summary, including
+  any changes and recovery advice. Other tables include a JSON block per
+  row with `--details`. An asterisk marks a stale heartbeat.
+- Use `--width N` between 40 and 4096 to cap the table width. The default
+  cap is 512. The client asks the terminal for its width and falls back
+  to 120 columns when the size is unavailable.
+- Use `--color always`, `--color never` or `--color auto`. Automatic color
+  requires a terminal and respects `TERM=dumb` and `NO_COLOR`, even when
+  `NO_COLOR` is empty. A width or color option requests a table unless
+  `--json` is present.
+- At 100 columns or wider the table shows local times in the pool's
+  configured time zone. JSON timestamps stay in UTC. The client reads
+  system zoneinfo and invokes GNU date in batches of up to 256 timestamps
+  so each event uses the offset in effect at that instant.
+
+The [renderer](../src/terminal/display.cinch) removes control characters
+and direction overrides before applying color. It measures and clips
+whole grapheme clusters using the terminal-ui width module from the
+[pinned Cinch source](https://github.com/iand675/cinch/blob/65ea4eeaa34be0b5844f7129146261ee3b74182a/packages/terminal-ui/src/terminal-ui/width.cinch)
+under Apache-2.0. The build copies that module into the generated build
+directory from the verified toolchain archive. A small [width adapter](../src/terminal/cells.cinch)
+accounts for additional two-cell symbols used by Git Inn 0.8.0.
+
 ## Checks
 
 `make compare-lifecycle` checks the full event order against Git Inn
 0.8.0. `make compare` includes the [view tests](../comparison/test_views.py)
 with independent pools, local bare sources, command errors, large sequence
 numbers, imported history, unavailable rooms and concurrent SQLite writes.
+The [terminal tests](../comparison/test_tables.py) cover pseudoterminals,
+redirection, guidance for blocked rooms, Unicode, a daylight-saving
+transition and time conversion across batch boundaries.

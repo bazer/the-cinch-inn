@@ -13,7 +13,7 @@ a [disposable pool](docs/pool-creation.md) with one or more repositories,
 independent clones and local bare sources. The default [sync policy](docs/policy.md)
 fetches on booking. Choose `both` to fetch again on return or `none` to
 work locally. You can also [import a disposable Python pool](docs/import.md).
-Inspect [status and history](docs/views.md) in JSON.
+Inspect [status and history](docs/views.md) in the terminal or as JSON.
 Keep the preview away from live pools.
 See the [roadmap](PLAN.md) for crash testing and compatibility criteria.
 
@@ -22,8 +22,8 @@ See the [roadmap](PLAN.md) for crash testing and compatibility criteria.
 On x86-64 Linux, install Git, Make, Bash, curl, tar, gzip, sha256sum,
 a C toolchain, Clang 19 or newer, current stable Rust with Cargo, Node.js
 24, Python 3.11 or newer and the SQLite development library. The preview
-uses Git at `/usr/bin/git`, GNU coreutils including `timeout`, `/bin/sh`
-and util-linux `flock` at runtime.
+uses Git at `/usr/bin/git`, GNU coreutils including `timeout` and `date`,
+system time zone data, `/bin/sh` and util-linux `flock` at runtime.
 Set `CINCH_CLANG` if Clang has a versioned name.
 The first build downloads and builds the pinned compiler under `.tools/`.
 Allow several minutes and a few GiB of free space.
