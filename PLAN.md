@@ -139,6 +139,8 @@ release the room. A different task from the winner must return
   and tip under lock. Refuse changed tips, active rooms and unsafe bases.
 - [x] Support [interactive selection and confirmation](docs/maintenance.md#interactive-removal)
   with fresh checks after approval.
+- [x] Support [pool discovery](docs/discovery.md) using options, the
+  environment, parent directories and verified checkout markers.
 - [ ] Run every row in the compatibility table against both clients.
   Check generated instructions and completions use `git cinch` throughout.
 

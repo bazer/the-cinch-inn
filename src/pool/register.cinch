@@ -16,7 +16,7 @@ import platform/tracking
 import relation/eq
 import storage/catalog
 
-export register-room, first-registration, independent-clone, invalid-clone
+export register-room, first-registration, independent-clone, invalid-clone, checkout-name
 
 invalid-clone: PoolReply
 invalid-clone = diagnostic (usage-error "Supply the root of an independent Git clone.")
@@ -79,7 +79,6 @@ validate path repo =
 first-registration: Options -> String -> [IO] Option PoolReply
 first-registration opts root =
   if not (independent-clone opts.source root) then Some invalid-clone
-  else if not (valid-name (checkout-name opts)) then Some (diagnostic (usage-error "Invalid repository or checkout name."))
   else if opts.repo == "" then Some missing-repo
   else case validate opts.source (new-repository opts opts.repo) of
     Err refused -> Some refused
@@ -88,8 +87,7 @@ first-registration opts root =
 enroll: Options -> Registry -> Db -> Repository -> Bool -> [IO] PoolReply
 enroll opts pool db repo first =
   let name = checkout-name opts in
-  if not (valid-name name) then diagnostic (usage-error "Invalid repository or checkout name.")
-  else if not (repo.base == default-text opts.base repo.base && repo.remote == default-text opts.remote repo.remote &&
+  if not (repo.base == default-text opts.base repo.base && repo.remote == default-text opts.remote repo.remote &&
                public-mode repo.policy == public-mode (default-text opts.sync repo.policy)) then
     diagnostic (problem 2 "repo_exists" "Different repository settings. Check git cinch pool and omit conflicting options.")
   else case validate opts.source repo of

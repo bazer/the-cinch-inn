@@ -67,10 +67,11 @@ class CliTest(unittest.TestCase):
         self.assertEqual(details, f"git-cinch 0.1.0-dev\ncinch seed {revision}\nschema 5\n")
 
     def test_unsupported_commands_preserve_storage(self):
-        for args in [["book", "secret"],
-                     ["status"], ["help", "book"]]:
+        for args, code in [(["book", "secret"], "usage"), (["status"], "pool_not_found")]:
             error = self.cli([self.bin], "cinch", *args, code=2)
-            self.assertEqual(error, "Use git cinch help for available commands.\n")
+            self.assertEqual(json.loads(error)["error"]["code"], code)
+        error = self.cli([self.bin], "cinch", "help", "book", code=2)
+        self.assertEqual(error, "Use git cinch help for available commands.\n")
         rejected = self.cli([self.bin], "cinch", "--pool", "new", "pool", "create", "local", "--sync", "invalid", code=2)
         self.assertEqual(json.loads(rejected)["error"]["code"], "usage")
         self.assertEqual(list(self.home.iterdir()), [self.bin])

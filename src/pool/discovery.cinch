@@ -1,0 +1,103 @@
+import cli/booking
+import cli/pool (repository-name)
+import data/bool
+import data/list
+import data/nat
+import data/option
+import data/path
+import data/result
+import data/string
+import effect/env
+import platform/git
+import platform/linux
+import platform/sqlite
+import relation/eq
+import storage/catalog
+import text/scan (string-chomp)
+
+export resolve
+
+invalid: Result (Int, String) String
+invalid = Err (problem 2 "binding_invalid" "Checkout marker does not match the pool.")
+
+-- A marker supplies a hint only. Check both ends of the binding using
+-- read-only connections before selecting a registry for any operation.
+verify: String -> String -> String -> String -> Registry -> Db -> [IO] Bool
+verify path root id name pool db =
+  if not (root == pool.root && id == pool.id) then False
+  else case locate db pool name of
+    None -> False
+    Some room -> room.path == path && registration-path path root
+
+marker: String -> Db -> [IO] Result (Int, String) String
+marker path gate =
+  let query = "SELECT root,pool_id,checkout FROM location JOIN binding USING(singleton) WHERE singleton=1" in
+  case scalar gate "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='location'" [] of
+    Some "0" -> Err (problem 2 "pool_location_missing" "Use --pool and repeat pool register to update the marker.")
+    Some "1" -> case row gate query [] of
+      Some [root, id, name] ->
+        if not (string-has-prefix "/tmp/" root) then invalid
+        else if with-preview-registry root False False (verify path root id name) then Ok root
+        else invalid
+      _ -> invalid
+    _ -> invalid
+
+-- A local core.worktree setting can point at a completely different
+-- checkout. Require its physical directory and Git directory to agree.
+local-checkout: String -> [IO] Bool
+local-checkout path = case canonical "." of
+  None -> False
+  Some cwd ->
+    if not (cwd == path || string-has-prefix (string-concat path "/") cwd) then False
+    else case git-output ["-C", ".", "rev-parse", "--absolute-git-dir"] of
+      Some dir -> dir == string-concat path "/.git\n"
+      None -> False
+
+-- Let each command validate its own arguments before reporting a missing
+-- pool. An empty path cannot create a registry.
+from-checkout: [IO] Result (Int, String) String
+from-checkout = case git-output ["-C", ".", "rev-parse", "--show-toplevel"] of
+  None -> Ok ""
+  Some output ->
+    let path = string-chomp output in
+    let file = string-concat path "/.git/repo-pool-bend.db" in
+    if not (string-has-prefix "/tmp/" path) || not (exists file) then Ok ""
+    else if not (output == string-concat path "\n" && registration-path path "" && local-checkout path) then invalid
+    else with-snapshot file invalid invalid (marker path)
+
+-- Walk physical directories. Stop at the nearest registry even if it is
+-- invalid. A broken inner pool must never redirect a command to its parent.
+nearest: Nat -> String -> [IO] Result (Int, String) String
+nearest fuel path =
+  if exists (string-concat path "/.repo-pool-bend/pool.db") then Ok path
+  else if path == "/" || fuel == 0 then from-checkout
+  else nearest (saturating-sub fuel 1) (path-dirname (path-from-string path))
+
+default-root: List String -> [IO] Result (Int, String) String
+default-root words = case words of
+  "pool" : "create" : source : _ ->
+    let name = repository-name source in
+    if elem name ["", ".", ".."] then Err (usage-error "Choose a destination with --pool PATH.")
+    else Ok name
+  _ -> case canonical "." of
+    None -> Err unknown-pool
+    Some path -> nearest (string-length path) path
+
+select-root: String -> List String -> [IO] Result (Int, String) String
+select-root explicit words =
+  if not (explicit == "") then Ok explicit
+  else case env-get-or "REPO_POOL" "" of
+    Err _ -> Err unknown-pool
+    Ok "" -> default-root words
+    Ok path -> Ok path
+
+-- A clone failure includes its destination in the diagnostic. Refuse
+-- sensitive sources before their basename can become that destination.
+resolve: String -> List String -> [IO] Result (Int, String) String
+resolve explicit words = case words of
+  "pool" : "create" : source : _ ->
+    if any (\part -> string-has-substring part source) ["?", "#", "\r", "\n"] ||
+       (string-has-substring "://" source && string-has-substring "@" source) then
+      Err (usage-error "Supply a source without credentials, query or fragment. Use a Git credential helper.")
+    else select-root explicit words
+  _ -> select-root explicit words

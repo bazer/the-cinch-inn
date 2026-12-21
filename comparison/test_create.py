@@ -137,7 +137,8 @@ class CreateTest(unittest.TestCase):
         self.rejected(self.create(target=unsafe / "pool"))
         self.assertEqual(list(unsafe.iterdir()), [])
         before = set(self.root.iterdir())
-        for remote in ["https://user:SECRET@example.invalid/test.git", "missing.git", "seed"]:
+        self.rejected(self.create(source="https://user:SECRET@example.invalid/test.git"))
+        for remote in ["missing.git", "seed"]:
             result = self.create(source=remote)
             self.rejected(result, 4, "clone_failed")
             self.assertNotIn("SECRET", result.stderr)
@@ -150,7 +151,7 @@ class CreateTest(unittest.TestCase):
         base = ["--pool", str(self.pool), "pool", "create", str(self.source)]
         for args in [base + ["0", "--sync", "none"], base + ["1001", "--sync", "none"],
                      base + ["1", "--sync", "ff-only"],
-                     base + ["1", "--sync", "on-claim"], base[2:] + ["1", "--sync", "none"]]:
+                     base + ["1", "--sync", "on-claim"], base + ["--pool", "other"]]:
             result = invoke(self.root, CINCH, *args)
             self.assertEqual((result.returncode, result.stdout), (2, ""))
         self.assertEqual(list(self.root.glob("pool*")), [])
