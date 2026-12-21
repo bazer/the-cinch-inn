@@ -1,0 +1,390 @@
+-- Finite inputs for the public room and session decisions. Slots and room
+-- states are independent, so inconsistent commits are observable.
+import data/bool
+import data/list
+import data/nat
+import data/option
+import data/string
+import domain/reservation
+import domain/session
+import relation/eq
+
+data Worker
+  | Alice: Worker
+  | Bob: Worker
+
+name: Worker -> String
+name who = case who of
+  Alice -> "alice"
+  Bob -> "bob"
+
+client: Worker -> SessionKey
+client who = SessionKey { pool = "/p", session = name who }
+
+data Slots = {
+  alice: Option Binding,
+  bob: Option Binding,
+}
+
+empty-slots: Slots
+empty-slots = Slots { alice = None, bob = None }
+
+lookup-slot: Slots -> Worker -> Option Binding
+lookup-slot slots who = case who of
+  Alice -> slots.alice
+  Bob -> slots.bob
+
+store: Slots -> Worker -> Option Binding -> Slots
+store slots who value = case who of
+  Alice -> Slots { ..slots, alice = value }
+  Bob -> Slots { ..slots, bob = value }
+
+request: Worker -> String -> Nat -> Lease
+request who id now =
+  let key = ReservationKey { owner = name who, id = id, token = "shared" } in
+  Lease { key = key, task = "work", started = now }
+
+bind-room: Worker -> Lease -> String -> Binding
+bind-room who lease room =
+  Binding { session = client who, repo = "app", checkout = room, key = lease.key }
+
+view-room: Binding -> String -> State -> Snapshot
+view-room binding room state =
+  Snapshot { binding = binding, repo = "app", checkout = room, state = state }
+
+candidate: String -> State -> Candidate
+candidate room state = Candidate { name = room, state = state, ready = True }
+
+-- Two rooms make the per-session uniqueness check independent of the
+-- single-room race. Claim starts and completions are separate commits.
+data Registry = {
+  left: State,
+  right: State,
+  slots: Slots,
+}
+
+read-room: Registry -> String -> State
+read-room reg room = if room == "a" then reg.left else reg.right
+
+write-room: Registry -> String -> State -> Registry
+write-room reg room state =
+  if room == "a" then Registry { ..reg, left = state }
+  else Registry { ..reg, right = state }
+
+saved-slot: Registry -> Worker -> Slot
+saved-slot reg who = case lookup-slot reg.slots who of
+  None -> Vacant
+  Some binding -> Saved (view-room binding binding.checkout (read-room reg binding.checkout))
+
+search: Worker -> Registry -> Option Registry
+search who reg = case book (client who) (saved-slot reg who) "app" "work" of
+  Search ->
+    let lease = request who (name who) 0 in
+    let rooms = [candidate "a" reg.left, candidate "b" reg.right] in
+    case select-room rooms lease of
+      Selected room state _ ->
+        let slots = store reg.slots who (Some (bind-room who lease room)) in
+        Some (write-room (Registry { ..reg, slots = slots }) room state)
+      _ -> None
+  _ -> None
+
+advance: Worker -> Registry -> Option Registry
+advance who reg = case lookup-slot reg.slots who of
+  None -> None
+  Some saved ->
+    let room = saved.checkout in
+    let live = view-room saved room (read-room reg room) in
+    case live.state of
+      Held _ (Pending op) _ ->
+        let result = complete saved live op Success 0 in
+        case result.decision of
+          Applied state _ ->
+            let slots = store reg.slots who result.binding in
+            Some (write-room (Registry { ..reg, slots = slots }) room state)
+          Rejected _ -> None
+      _ -> case plan (client who) live Leave of
+        ReturnRoom -> case act live.state saved.key BeginRelease 0 of
+          Applied state _ -> Some (write-room reg room state)
+          Rejected _ -> None
+        _ -> None
+
+machine TwoRooms
+  state = Registry
+  init = Registry { left = Free, right = Free, slots = empty-slots }
+  actions = [search, advance]
+
+#[invariant(TwoRooms)]
+one-room-per-session: Registry -> Bool
+one-room-per-session reg = case reg.left of
+  Free -> True
+  Held a _ _ -> case reg.right of
+    Free -> True
+    Held b _ _ -> not (a.key.owner == b.key.owner)
+
+owns: Worker -> State -> Bool
+owns who state = case state of
+  Free -> False
+  Held lease _ _ -> lease.key.owner == name who
+
+linked: Registry -> Worker -> Bool
+linked reg who = case saved-slot reg who of
+  Saved live -> verified (client who) live
+  _ -> not (owns who reg.left || owns who reg.right)
+
+#[invariant(TwoRooms)]
+registered-bindings: Registry -> Bool
+registered-bindings reg = linked reg Alice && linked reg Bob
+
+-- One room. Retain the original binding during Git work and remember
+-- the last released binding for delayed results. Two IDs suffice since
+-- only the immediately preceding generation can send a late result.
+data Process
+  | Idle: Process
+  | Running: Worker -> Binding -> Operation -> Process
+  | Child: Process
+  | Lost: Worker -> Process
+
+data Violation
+  | Sound: Violation
+  | Takeover: Violation
+  | ForeignWrite: Violation
+  | ReplayChanged: Violation
+  | LateWrite: Violation
+  | InvalidCommit: Violation
+  deriving (Eq)
+
+data Race = {
+  room: State,
+  slots: Slots,
+  process: Process,
+  previous: Option Binding,
+  now: Nat,
+  violation: Violation,
+}
+
+initial: Race
+initial = Race {
+  room = Free, slots = empty-slots, process = Idle, previous = None,
+  now = 0, violation = Sound,
+}
+
+fault: Race -> Violation -> Option Race
+fault r violation = Some (Race { ..r, violation = violation })
+
+next-id: Race -> String
+next-id r = case r.previous of
+  None -> "first"
+  Some old -> if old.key.id == "first" then "second" else "first"
+
+-- Both contenders use the ordinary search path, even if the room has
+-- become stale or a different worker has a pending operation.
+book-room: Worker -> Race -> Option Race
+book-room who r = case lookup-slot r.slots who of
+  Some _ -> None
+  None -> case book (client who) Vacant "app" "work" of
+    Search ->
+      let lease = request who (next-id r) r.now in
+      case select-room [candidate "a" r.room] lease of
+        Selected _ room ClaimStarted -> case r.room of
+          Free ->
+            let saved = bind-room who lease "a" in
+            let slots = store r.slots who (Some saved) in
+            Some (Race { ..r, room = room, slots = slots, process = Running who saved Claim })
+          Held _ _ _ -> fault r Takeover
+        NoCheckout -> case r.room of
+          Held _ _ _ -> Some r
+          Free -> fault r InvalidCommit
+        _ -> fault r InvalidCommit
+    _ -> fault r InvalidCommit
+
+-- Commands only use saved bindings. The adversarial probe below separately
+-- tests that an owner mismatch alone is sufficient to stop a return.
+run-command: Command -> Worker -> Race -> Option Race
+run-command cmd who r = case r.process of
+  Idle -> case lookup-slot r.slots who of
+    None -> None
+    Some saved ->
+      let live = view-room saved "a" r.room in
+      case plan (client who) live cmd of
+        Refresh -> case act r.room saved.key Heartbeat r.now of
+          Applied room HeartbeatRecorded -> Some (Race { ..r, room = room })
+          _ -> fault r InvalidCommit
+        ReturnRoom -> start-work who saved Release r
+        Recover op -> start-work who saved op r
+        _ -> None
+  _ -> None
+
+start-work: Worker -> Binding -> Operation -> Race -> Option Race
+start-work who saved op r =
+  let action = case op of
+        Claim -> ResumeClaim "work" True
+        Release -> BeginRelease in
+  case act r.room saved.key action r.now of
+    Applied room _ -> Some (Race { ..r, room = room, process = Running who saved op })
+    Rejected _ -> fault r InvalidCommit
+
+heartbeat: Worker -> Race -> Option Race
+heartbeat who r = run-command Resume who r
+
+leave-room: Worker -> Race -> Option Race
+leave-room who r = run-command Leave who r
+
+retry-owner: Worker -> Race -> Option Race
+retry-owner who r = run-command Retry who r
+
+-- One tick can take any current timestamp past the stale threshold.
+age: Race -> Option Race
+age r = case r.room of
+  Free -> None
+  Held _ _ _ ->
+    if r.now == 0 && stale r.room 2 1 then Some (Race { ..r, now = 2 }) else None
+
+-- A crash can strand a Git child holding the marker. Only its exit
+-- permits the owner to retry. The pool state survives both steps.
+crash: Bool -> Race -> Option Race
+crash child-alive r = case r.process of
+  Running _ _ _ -> Some (Race { ..r, process = if child-alive then Child else Idle })
+  _ -> None
+
+child-exits: Race -> Option Race
+child-exits r = case r.process of
+  Child -> Some (Race { ..r, process = Idle })
+  _ -> None
+
+commit-result: Race -> Outcome -> Bool -> Option Race
+commit-result r outcome lost = case r.process of
+  Running who original op -> case lookup-slot r.slots who of
+    None -> fault r InvalidCommit
+    Some current ->
+      let live = view-room current "a" r.room in
+      let result = complete original live op outcome r.now in
+      let slots = store r.slots who result.binding in
+      case result.decision of
+        Applied room event -> case event of
+          Released -> Some (Race { ..r, room = room, slots = slots, previous = Some original,
+                                   process = Idle, now = 0 })
+          ClaimFinished ->
+            let process = if lost then Lost who else Idle in
+            Some (Race { ..r, room = room, slots = slots, process = process })
+          Failed _ -> Some (Race { ..r, room = room, slots = slots, process = Idle })
+          _ -> fault r InvalidCommit
+        Rejected _ -> fault r InvalidCommit
+  _ -> None
+
+succeed: Race -> Option Race
+succeed r = commit-result r Success False
+
+fail-work: Race -> Option Race
+fail-work r = commit-result r Failure False
+
+lose-reply: Race -> Option Race
+lose-reply r = case r.process of
+  Running _ _ Claim -> commit-result r Success True
+  _ -> None
+
+repeat-request: Race -> Option Race
+repeat-request r = case r.process of
+  Lost who -> case lookup-slot r.slots who of
+    None -> fault r ReplayChanged
+    Some saved ->
+      let slot = Saved (view-room saved "a" r.room) in
+      case book (client who) slot "app" "work" of
+        Reuse -> Some (Race { ..r, process = Idle })
+        _ -> fault r ReplayChanged
+  _ -> None
+
+-- Deliver either outcome for the old lease during a new pending operation.
+-- Check both API boundaries, including the absence of a history event.
+late-result: Outcome -> Race -> Option Race
+late-result outcome r = case r.previous of
+  None -> None
+  Some old -> case r.process of
+    Running who current op ->
+      let live = view-room current "a" r.room in
+      let result = complete old live op outcome r.now in
+      let raw = act r.room old.key (Finish op outcome) r.now in
+      if result.binding == Some current && result.decision == Rejected NotOwner &&
+         raw == Rejected NotOwner then Some r else fault r LateWrite
+    _ -> None
+
+-- Give the other worker the correct ID and token to isolate the owner
+-- comparison. A rejected request leaves both the state and journal alone.
+foreign-return: Worker -> Race -> Option Race
+foreign-return who r = case r.room of
+  Held lease Claimed _ ->
+    if owns who r.room then None
+    else
+      let foreign-key = ReservationKey { ..lease.key, owner = name who } in
+      case act r.room foreign-key BeginRelease r.now of
+        Rejected NotOwner -> Some r
+        _ -> fault r ForeignWrite
+  _ -> None
+
+machine RoomRace
+  state = Race
+  init = initial
+  actions = [book-room, heartbeat, leave-room, age, crash, child-exits, retry-owner,
+             succeed, fail-work, lose-reply, repeat-request, late-result, foreign-return]
+  fair = [child-exits, retry-owner, repeat-request]
+  strong_fair = [succeed]
+
+#[invariant(RoomRace)]
+exclusive: Race -> Bool
+exclusive r = not (is-some r.slots.alice && is-some r.slots.bob) && not (r.violation == Takeover)
+
+#[invariant(RoomRace)]
+consistent: Race -> Bool
+consistent r = case r.room of
+  Free -> is-none r.slots.alice && is-none r.slots.bob
+  Held _ _ _ -> case r.slots.alice of
+    Some saved -> verified (client Alice) (view-room saved "a" r.room)
+    None -> case r.slots.bob of
+      Some saved -> verified (client Bob) (view-room saved "a" r.room)
+      None -> False
+
+#[invariant(RoomRace)]
+only-owner-returns: Race -> Bool
+only-owner-returns r = not (r.violation == ForeignWrite)
+
+#[invariant(RoomRace)]
+late-result-ignored: Race -> Bool
+late-result-ignored r = not (r.violation == LateWrite)
+
+#[invariant(RoomRace)]
+valid-replay: Race -> Bool
+valid-replay r = not (r.violation == ReplayChanged || r.violation == InvalidCommit)
+
+#[deadlock-free(RoomRace)]
+not-stuck: Race -> Bool
+not-stuck r = True
+
+claimed: Race -> Bool
+claimed r = case r.room of
+  Held _ Claimed _ -> True
+  _ -> False
+
+#[liveness(RoomRace, to = claimed)]
+claim-progress: Race -> Bool
+claim-progress r = case r.room of
+  Held _ (Pending Claim) _ -> True
+  Held _ (Blocked Claim) _ -> True
+  _ -> False
+
+#[liveness(RoomRace, to = (\r -> r.room == Free))]
+return-progress: Race -> Bool
+return-progress r = case r.room of
+  Held _ (Pending Release) _ -> True
+  Held _ (Blocked Release) _ -> True
+  _ -> False
+
+waiting: Race -> Bool
+waiting r = case r.process of
+  Lost _ -> True
+  _ -> False
+
+#[liveness(RoomRace, to = (\r -> not (waiting r)))]
+reply-progress: Race -> Bool
+reply-progress r = waiting r
+
+main: Int
+main = 0

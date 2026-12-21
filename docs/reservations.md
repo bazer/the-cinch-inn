@@ -71,5 +71,6 @@ test to fail. The Stage 2A build used `--deny-todo`. Its domain test
 manifest listed only standard library primitives as declared assumptions.
 
 See the [Stage 2B evidence](proofs.md) for named proofs, the finite phase
-model and their assumptions. Concurrent sessions remain open in [Stage 2](../PLAN.md).
+model and their assumptions. The [concurrency checks](concurrency.md) cover
+interleavings, recovery assumptions and counterexamples.
 Stage 3 will test the adapter assumptions with real processes and disposable pools.
