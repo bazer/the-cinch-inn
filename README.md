@@ -59,7 +59,8 @@ without a pool or a reference client. Run `make verify` to include the
 [proof checks](docs/proofs.md) and [concurrency models](docs/concurrency.md).
 Run `make test-recovery` for the [last-room race and crash tests](docs/recovery.md).
 Run `make test-pools` to check selection, registration, expansion,
-policy changes, legacy imports and interruption recovery.
+policy changes, legacy imports, [pool discovery](docs/discovery.md) and
+interruption recovery.
 Run `make test-sync` for fast-forward checks, offline returns and recovery
 from a real two-minute fetch timeout. All these targets run under `make test`.
 

@@ -8,7 +8,7 @@ The preview creates [disposable pools](pool-creation.md). Never point it at a li
 
 | Command | Target options and output | Failure cases to cover | Evidence |
 | --- | --- | --- | --- |
-| Global selection | `--pool`, `REPO_POOL`, discovery, `--repo` | Invalid pool, ambiguous repository | Explicit pool only. Booking accepts `--repo`. Discovery open |
+| Global selection | `--pool`, `REPO_POOL`, discovery, `--repo` | Invalid pool, ambiguous repository | [Discovery](discovery.md) compared for options, environment, parent directories and external markers. Booking accepts `--repo` |
 | `help`, `help commands` | Text, `-h`, direct `--help` | Unknown topic | Shared help entries compared. Topic help open |
 | `--version` | Text, `--details` | Extra operand, invalid flag | Identity checked separately. Extra operand compared |
 | `pool create` | Source, count, name, zone, repo, branch, remote, sync, JSON | Interrupted setup, invalid source | All three policies. Multiple repositories, schema, output and interrupted creation checked |
@@ -34,9 +34,8 @@ The reference uses exit 1 for general failures, 2 for usage or configuration,
 3 for contention or ownership, 4 for Git, recovery or health failures, and
 130 for interrupted terminal views. Redirected bookings and views default
 to JSON. The [booking tests](booking.md) exercise session precedence.
-Full terminal layouts remain open. The preview requires an explicit
-`--pool` and only manages its own disposable pools. It rejects unsupported
-commands with exit 2.
+Full terminal layouts remain open. The preview only manages its own
+disposable pools. It rejects unsupported commands with exit 2.
 
 ## Reproduce the comparison
 

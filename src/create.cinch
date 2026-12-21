@@ -104,36 +104,41 @@ initialize-empty root action = case random-id of
     else if not (publish staging root) then discard staging unsafe-root
     else with-registry root setup-failed (serialized action)
 
-register-pool: String -> Options -> [IO] PoolReply
-register-pool target opts = case canonical opts.source of
+register-pool: Bool -> String -> Options -> [IO] PoolReply
+register-pool explicit target opts = case canonical opts.source of
   None -> diagnostic (usage-error "Path does not exist.")
   Some source ->
     let normalized = Options { ..opts, source = source } in
-    case new-target target of
-      Some root -> case first-registration normalized root of
-        Some refused -> refused
-        None -> initialize-empty root (register-room normalized)
+    if not (valid-name (checkout-name normalized)) then diagnostic (usage-error "Invalid repository or checkout name.")
+    else if target == "" then unavailable-pool
+    else case new-target target of
+      Some root -> if not explicit then diagnostic (problem 2 "pool_not_found" "Use --pool PATH to create a pool with pool register.")
+                   else case first-registration normalized root of
+                     Some refused -> refused
+                     None -> initialize-empty root (register-room normalized)
       None -> with-registry target unsafe-root (serialized (register-room normalized))
 
-import-pool: String -> Options -> [IO] PoolReply
-import-pool target opts = case import-file opts of
+import-pool: Bool -> String -> Options -> [IO] PoolReply
+import-pool explicit target opts = case import-file opts of
   Err issue -> issue
   Ok doc -> case new-target target of
-    Some root -> case preview-new opts doc root of
-      preview ->
-        if opts.dry || not (preview.status == 0) then preview
-        else initialize-empty root (run-import opts doc False)
+    Some root -> if not explicit then diagnostic (problem 2 "pool_not_found" "Use --pool PATH to create a pool with pool import.")
+                 else case preview-new opts doc root of
+                   preview ->
+                     if opts.dry || not (preview.status == 0) then preview
+                     else initialize-empty root (run-import opts doc False)
     None ->
       if opts.dry then with-preview-registry target unsafe-root (diagnostic busy) (run-import opts doc True)
       else with-registry target unsafe-root (serialized (run-import opts doc False))
 
-manage-pool: String -> List String -> [IO] PoolReply
-manage-pool target args = case parse-pool args of
+manage-pool: Bool -> String -> List String -> [IO] PoolReply
+manage-pool explicit target args = case parse-pool args of
   Err message -> diagnostic (usage-error message)
   Ok opts ->
-    if opts.action == "create" then create-pool target opts
-    else if opts.action == "import" then import-pool target opts
+    if opts.action == "register" then register-pool explicit target opts
+    else if target == "" then unavailable-pool
+    else if opts.action == "create" then create-pool target opts
+    else if opts.action == "import" then import-pool explicit target opts
     else if opts.action == "set-sync" then set-sync target opts
-    else if opts.action == "register" then register-pool target opts
     else if opts.action == "expand" then with-registry target unavailable-pool (serialized (expand-pool opts))
     else with-registry target unavailable-pool inventory

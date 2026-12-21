@@ -39,8 +39,8 @@ identical request recovers a lost reply. Another task for that session
 returns `session_conflict`. A second session cannot take the occupied
 room. A stale heartbeat never changes ownership.
 
-Use an explicit `--pool` before the command. The first nonblank session
-name wins in this order.
+For scripts, select the [pool](discovery.md) with an absolute `--pool`.
+The first nonblank session name wins in this order.
 
 1. `--session NAME`
 2. `CODEX_THREAD_ID`
@@ -122,4 +122,4 @@ The [recovery tests](recovery.md) cover process death at commit boundaries,
 a surviving Git child and two sessions racing for the last room. The
 [synchronization suite](policy.md#booking-and-return) checks both automatic
 policies. Use [status and history](views.md) to inspect active reservations
-and events. Discovery remains for a later stage.
+and events.

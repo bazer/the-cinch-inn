@@ -1,5 +1,9 @@
 import create
 import cli/request
+import cli/booking (usage-error)
+import cli/options
+import pool/discovery
+import terminal/screen (reply)
 import cli/pool
 import booking/service
 import cli/show
@@ -26,33 +30,40 @@ data Reply
   | InspectionCommand: String -> String -> List String -> Reply
   | MaintenanceCommand: String -> List String -> Reply
   | ViewCommand: String -> Bool -> List String -> Reply
-  | PoolCommand: String -> List String -> Reply
+  | PoolCommand: Bool -> String -> List String -> Reply
+  | Rejected: (Int, String) -> Reply
   | VersionUsage: Reply
   | Invalid: Reply
 
-pool-command: String -> String -> List String -> Reply
-pool-command root verb args =
+pool-command: Bool -> String -> String -> List String -> Reply
+pool-command explicit root verb args =
   if is-booking verb then BookingCommand root verb args
-  else if verb == "pool" then PoolCommand root args
+  else if verb == "pool" then PoolCommand explicit root args
   else if verb == "doctor" || verb == "instructions" then InspectionCommand root verb args
   else if verb == "maintenance" then MaintenanceCommand root args
   else if verb == "history" || verb == "status" then ViewCommand root (verb == "history") args
   else Invalid
 
-dispatch: List String -> Reply
+dispatch: List String -> [IO] Reply
 dispatch args = case args of
   [] -> Show usage
-  [arg] -> if arg == "--version" then Show version
-           else if arg == "--help" || arg == "-h" || arg == "help" then Show usage
-           else Invalid
-  [cmd, opt] -> if cmd == "--version" && opt == "--details" then
-                  Show (string-concat version "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a\nschema 5\n")
-                else if cmd == "--version" then VersionUsage
-                else if cmd == "help" && opt == "commands" then Show usage
-                else Invalid
-  flag : root : verb : rest ->
-    if flag == "--pool" then pool-command root verb rest
-    else if flag == "--version" then VersionUsage else Invalid
+  ["--version"] -> Show version
+  ["--version", "--details"] -> Show (string-concat version "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a\nschema 5\n")
+  "--version" : _ -> VersionUsage
+  ["-h"] -> Show usage
+  ["--help"] -> Show usage
+  ["help"] -> Show usage
+  ["help", "commands"] -> Show usage
+  "help" : _ -> Invalid
+  _ -> case options args of
+    Err message -> Rejected (reply args (usage-error message))
+    Ok ([], flags) -> if is-empty (local-args flags) then Show usage else Invalid
+    Ok (verb : rest, flags) ->
+      let explicit = has flags "--pool" in
+      let words = concat [rest, local-args flags] in
+      case resolve (value flags "--pool" "") (verb : rest) of
+        Err issue -> Rejected (reply args issue)
+        Ok root -> pool-command explicit root verb words
 
 write-reply: I64 -> String -> Int -> [IO] Int
 write-reply fd text status =
@@ -73,7 +84,8 @@ respond reply = case reply of
   ViewCommand root history args -> case view-command root history args of
     (0, text) -> write-reply 1 text 0
     (code, text) -> write-reply 2 text code
-  PoolCommand root args -> case manage-pool root args of
+  Rejected (code, text) -> write-reply 2 text code
+  PoolCommand explicit root args -> case manage-pool explicit root args of
     result -> write-reply (if result.output then 1 else 2) result.text result.status
   Show text -> write-reply 1 text 0
   VersionUsage -> write-reply 2 "{\"error\":{\"code\":\"usage\",\"message\":\"Use git cinch --version [--details] on its own.\"}}\n" 2

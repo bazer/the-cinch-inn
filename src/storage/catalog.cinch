@@ -8,6 +8,7 @@ import platform/sqlite
 import relation/eq
 
 export Registry (..), Repository (..), Room (..), with-registry, with-preview-registry, matches-registry, public-mode
+export with-snapshot
 export names, repo-names, room-names, repository, locate, marker-file, marker-matches, registered, usable-marker
 
 data Registry = { root: String, id: String }
@@ -54,11 +55,13 @@ stamp file =
       let paths = if present then [file, wal] else [file] in
       run-clean (concat [["/usr/bin/stat", "-c", "%d:%i:%s:%y:%z", "--"], paths])
 
-inspect-registry: forall a. Registry -> String -> a -> a -> (Registry -> Db -> [IO] a) -> [IO] a
-inspect-registry pool file refused changed action = case stamp file of
+-- Read a marker or registry, including any committed WAL frames. Never
+-- trust a snapshot if the underlying files changed during the read.
+with-snapshot: forall a. String -> a -> a -> (Db -> [IO] a) -> [IO] a
+with-snapshot file refused changed action = case stamp file of
   None -> changed
   Some before -> do
-    result <- with-preview-db file refused (\db -> if matches-registry db pool then action pool db else refused)
+    result <- with-preview-db file refused action
     case stamp file of
       Some after -> if before == after then result else changed
       None -> changed
@@ -75,7 +78,7 @@ open-registry path preview refused changed action = case canonical path of
       let pool = Registry { root = root, id = id } in
       let file = string-concat root "/.repo-pool-bend/pool.db" in
       if not (with-db file True False (\db -> matches-registry db pool)) then refused
-      else if preview then inspect-registry pool file refused changed action
+      else if preview then with-snapshot file refused changed (\db -> if matches-registry db pool then action pool db else refused)
       else with-db file False refused (\db -> if matches-registry db pool then action pool db else refused)
 
 names: List (List String) -> List String -> Option (List String)

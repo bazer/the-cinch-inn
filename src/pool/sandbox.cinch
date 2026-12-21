@@ -166,7 +166,8 @@ inspect root git probe =
   let dir = string-concat root "/.repo-pool-bend" in
   let file = string-concat dir "/pool.db" in
   let unknown = inventory (missing "Use --pool PATH and check access to the private pool directory.") skipped unchecked in
-  if test "-f" file && not (test "-w" dir && test "-w" file) then
+  if root == "" then unknown
+  else if test "-f" file && not (test "-w" dir && test "-w" file) then
     inventory skipped (denied "Allow writes to pool.db and its private directory.") unchecked
   else with-registry root unknown (probe-pool git probe)
 

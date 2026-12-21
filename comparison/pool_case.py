@@ -58,7 +58,7 @@ class PoolCase(unittest.TestCase):
             self.assertFalse(out or err, "A response escaped before the interruption")
 
     @contextmanager
-    def paused_client(self, args, boundary, before):
+    def paused_client(self, args, boundary, before, *, discover_from=None):
         with tempfile.TemporaryDirectory(dir="/tmp") as directory:
             hook = Path(directory) / "pause.so"
             shutil.copyfile(CINCH.with_name("pause.so"), hook)
@@ -66,8 +66,9 @@ class PoolCase(unittest.TestCase):
             if before:
                 env["CINCH_TEST_BEFORE"] = "1"
             session = [] if args[0] in ("pool", "maintenance") else ["--session", "alice"]
-            words = [self.client, "--pool", self.pool, *args, *session, "--json"]
-            with subprocess.Popen(words, cwd=self.root, env=env, stdout=subprocess.PIPE,
+            target = [] if discover_from is not None else ["--pool", self.pool]
+            words = [self.client, *target, *args, *session, "--json"]
+            with subprocess.Popen(words, cwd=discover_from or self.root, env=env, stdout=subprocess.PIPE,
                                   stderr=subprocess.PIPE) as client:
                 try:
                     deadline = time.monotonic() + 15
