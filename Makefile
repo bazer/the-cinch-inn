@@ -40,6 +40,7 @@ test-recovery: bin/git-cinch bin/pause.so
 test-pools: bin/git-cinch bin/pause.so .tools/reference/git-inn
 	python3 comparison/test_selection.py
 	python3 comparison/test_expand.py
+	python3 comparison/test_register.py
 
 # This library is only loaded by the process-death tests.
 bin/pause.so: tests/pause.c Makefile

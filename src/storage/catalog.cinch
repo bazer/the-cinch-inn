@@ -79,8 +79,7 @@ locate db pool name =
         "WHERE c.name=? AND r.sync_mode='none'"] in
   case row db sql [name] of
     Some [path, repo, base] ->
-      if path == string-concat-all [pool.root, "/", name] && not (string-has-substring "/" name) &&
-         not (name == "." || name == ".." || name == "") then
+      if string-has-prefix "/tmp/" path && not (name == "" || string-has-substring "/" name) then
         Some (Room { root = pool.root, id = pool.id, name = name, path = path, repo = repo, base = base })
       else None
     _ -> None
@@ -105,5 +104,5 @@ marker-matches gate room =
 
 usable-marker: Room -> [IO] Bool
 usable-marker room =
-  if not (independent room.path) then False
+  if not (registration-path room.path room.root) then False
   else with-db (marker-file room) True False (\gate -> marker-matches gate room)

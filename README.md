@@ -50,7 +50,8 @@ Run `make test-domain` to exercise the [reservation model](docs/reservations.md)
 without a pool or a reference client. Run `make verify` to include the
 [proof checks](docs/proofs.md) and [concurrency models](docs/concurrency.md).
 Run `make test-recovery` for the [last-room race and crash tests](docs/recovery.md).
-Run `make test-pools` to check selection, expansion and interruption recovery.
+Run `make test-pools` to check selection, registration, expansion and
+interruption recovery.
 All four targets run under `make test`.
 
 ## Compare the clients

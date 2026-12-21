@@ -13,6 +13,7 @@ import platform/sqlite
 import pool/grow
 import pool/publish
 import pool/report
+import pool/register
 import relation/eq
 import storage/catalog
 import storage/schema
@@ -55,7 +56,7 @@ stage staging pool opts repo nonce =
   let zone = default-text opts.zone "UTC" in
   if not (clone-room room opts.source repo.base repo.remote) then discard staging (clone-failed pool.root)
   else if not (create-marker room pool "repo-0" nonce) then discard staging setup-failed
-  else if not (create-registry staging pool repo label zone) then discard staging setup-failed
+  else if not (create-registry staging pool (first-room pool repo) label zone) then discard staging setup-failed
   else if not (publish staging pool.root) then discard staging unsafe-root
   else with-registry pool.root setup-failed (serialized (extend-pool opts repo [string-concat pool.root "/repo-0"]))
 
@@ -88,10 +89,34 @@ create-pool target opts = case canonical opts.source of
       Some root -> prepare root normalized repo
       None -> with-registry target unsafe-root (serialized (extend-pool normalized repo []))
 
+initialize-empty: String -> (Registry -> Db -> [IO] PoolReply) -> [IO] PoolReply
+initialize-empty root action = case random-id of
+  None -> setup-failed
+  Some id ->
+    let staging = string-concat-all [root, ".cinch-", id] in
+    let pool = Registry { root = root, id = id } in
+    let label = path-basename (path-from-string root) in
+    if not (private-directory staging) then setup-failed
+    else if not (create-registry staging pool [] label "UTC") then discard staging setup-failed
+    else if not (publish staging root) then discard staging unsafe-root
+    else with-registry root setup-failed (serialized action)
+
+register-pool: String -> Options -> [IO] PoolReply
+register-pool target opts = case canonical opts.source of
+  None -> diagnostic (usage-error "Path does not exist.")
+  Some source ->
+    let normalized = Options { ..opts, source = source } in
+    case new-target target of
+      Some root -> case first-registration normalized root of
+        Some refused -> refused
+        None -> initialize-empty root (register-room normalized)
+      None -> with-registry target unsafe-root (serialized (register-room normalized))
+
 manage-pool: String -> List String -> [IO] PoolReply
 manage-pool target args = case parse-pool args of
   Err message -> diagnostic (usage-error message)
   Ok opts ->
     if opts.action == "create" then create-pool target opts
+    else if opts.action == "register" then register-pool target opts
     else if opts.action == "expand" then with-registry target unavailable-pool (serialized (expand-pool opts))
     else with-registry target unavailable-pool inventory

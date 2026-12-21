@@ -1,0 +1,149 @@
+import cli/booking
+import cli/json
+import cli/pool
+import data/bool
+import data/list
+import data/option
+import data/string
+import platform/git
+import platform/linux
+import platform/sqlite
+import relation/eq
+import storage/catalog
+import storage/schema
+
+export bind-existing, registration-conflict, foreign-marker
+
+registration-conflict: PoolReply
+registration-conflict = diagnostic (problem 2 "checkout_exists" "Checkout name or path already registered.")
+
+foreign-marker: PoolReply
+foreign-marker = diagnostic (problem 3 "checkout_registered" "Checkout belongs to another pool.")
+
+changed: PoolReply
+changed = diagnostic (problem 4 "binding_changed" "Inspect the preserved checkout and marker before retrying registration.")
+
+success: Room -> PoolReply
+success room = report 0 (string-concat-all [
+  "{\"name\":", quote room.name, ",\"repository\":", quote room.repo, ",\"path\":", quote room.path, "}"])
+
+data Enrollment = {
+  db: Db,
+  pool: Registry,
+  room: Room,
+  nonce: String,
+  files: String,
+}
+
+stage-file: Room -> String -> String
+stage-file room nonce = string-concat-all [marker-file room, ".cinch-", nonce]
+
+files-at: Room -> String -> [IO] Option String
+files-at room file =
+  run-clean ["/usr/bin/stat", "-c", "%d:%i", "--", room.path, string-concat room.path "/.git", file]
+
+unchanged: Enrollment -> String -> [IO] Bool
+unchanged job file = case files-at job.room file of
+  Some files -> files == job.files
+  None -> False
+
+-- A registration receipt uses the canonical checkout path in the head
+-- column. Unlike a Git object ID it always starts with a slash. Registration
+-- deliberately permits uncommitted changes and work on a task branch.
+clear-receipt: Enrollment -> [IO] Bool
+clear-receipt job =
+  let sql = "DELETE FROM pending_rooms WHERE name=? AND repository=? AND files=? AND nonce=? AND head=?" in
+  change-one job.db sql [job.room.name, job.room.repo, job.files, job.nonce, job.room.path]
+
+finish: Enrollment -> Db -> [IO] PoolReply
+finish job gate =
+  let room = job.room in
+  let sql = "INSERT INTO checkouts(name,repository,path) VALUES(?,?,?)" in
+  if not (begin-write gate False) then diagnostic busy
+  else if not (marker-matches gate room) then changed
+  else if not (unchanged job (marker-file room)) then changed
+  else if not (begin-write job.db True) then diagnostic busy
+  else if not (same-file gate) then changed
+  else if not (same-file job.db) then changed
+  else if not (matches-registry job.db job.pool) then changed
+  else if not (registration-path room.path room.root) then changed
+  else if not (clear-receipt job) then changed
+  else if not (change-one job.db sql [room.name, room.repo, room.path]) then broken
+  else if commit-write job.db then success room else broken
+
+complete-marker: Enrollment -> [IO] PoolReply
+complete-marker job =
+  let file = marker-file job.room in
+  if not (unchanged job file) then changed
+  else with-db file False changed (finish job)
+
+-- Other pools have independent setup gates. Only one can win the
+-- no-replace rename. Drop only the losing pool's exact, unpublished intent.
+lost-race: Enrollment -> String -> [IO] PoolReply
+lost-race job stage =
+  if not (unchanged job stage) then changed
+  else if not (exists (marker-file job.room)) then changed
+  else if not (clear-receipt job) then changed
+  else case run-clean ["/usr/bin/rm", "--", stage] of
+    Some _ -> foreign-marker
+    None -> changed
+
+publish-marker: Enrollment -> [IO] PoolReply
+publish-marker job =
+  let file = marker-file job.room in
+  let stage = stage-file job.room job.nonce in
+  if not (registration-path job.room.path job.room.root) then changed
+  else if not (exists stage) then complete-marker job
+  else if not (unchanged job stage) then changed
+  else if publish stage file then complete-marker job
+  else lost-race job stage
+
+reserve: Registry -> Db -> Room -> Repository -> Bool -> String -> String -> [IO] PoolReply
+reserve pool db room repo first nonce files =
+  let sql = "INSERT INTO pending_rooms(name,repository,files,nonce,head) VALUES(?,?,?,?,?)" in
+  let job = Enrollment { db = db, pool = pool, room = room, files = files, nonce = nonce } in
+  if not (begin-write db True) then diagnostic busy
+  else if not (matches-registry db pool) then changed
+  else if not (if first then execute-sql db (insert-repository repo) else True) then broken
+  else if not (change-one db sql [room.name, room.repo, files, nonce, room.path]) then broken
+  else if not (commit-write db) then broken
+  else publish-marker job
+
+start: Registry -> Db -> Room -> Repository -> Bool -> [IO] PoolReply
+start pool db room repo first =
+  let marker = marker-file room in
+  if exists marker then foreign-marker
+  else if exists (string-concat marker "-wal") then changed
+  else if exists (string-concat marker "-shm") then changed
+  else if exists (string-concat marker "-journal") then changed
+  else case random-id of
+    None -> broken
+    Some nonce ->
+      let stage = stage-file room nonce in
+      if not (marker-at stage pool room.name []) then broken
+      else case files-at room stage of
+        None -> changed
+        Some files -> reserve pool db room repo first nonce files
+
+pending-marker: Registry -> Db -> Room -> Repository -> Bool -> [IO] PoolReply
+pending-marker pool db room repo first =
+  let sql = "SELECT name,repository,files,nonce,head FROM pending_rooms WHERE name=? OR head=?" in
+  case rows db sql [room.name, room.path] of
+    Some [] -> start pool db room repo first
+    Some [[name, owner, files, nonce, path]] ->
+      if not (name == room.name && owner == room.repo && path == room.path) then registration-conflict
+      else if not (string-length nonce == 32 && not (string-has-substring "/" nonce)) then changed
+      else publish-marker (Enrollment { db = db, pool = pool, room = room, files = files, nonce = nonce })
+    None -> broken
+    _ -> registration-conflict
+
+bind-existing: Registry -> Db -> Room -> Repository -> Bool -> [IO] PoolReply
+bind-existing pool db room repo first =
+  let sql = "SELECT name,repository,path FROM checkouts WHERE name=? OR path=?" in
+  case rows db sql [room.name, room.path] of
+    Some [] -> pending-marker pool db room repo first
+    Some [[name, owner, path]] ->
+      if not (name == room.name && owner == room.repo && path == room.path) then registration-conflict
+      else if usable-marker room then success room else changed
+    None -> broken
+    _ -> registration-conflict

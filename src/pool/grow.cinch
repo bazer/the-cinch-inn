@@ -13,6 +13,7 @@ import pool/publish
 import pool/report
 import relation/eq
 import storage/catalog
+import storage/schema
 
 export extend-pool, expand-pool
 
@@ -32,7 +33,9 @@ grow fuel job count index added =
   else if fuel > 0 then
     let name = string-concat "repo-" (string-from-nat index) in
     let path = string-concat-all [job.pool.root, "/", name] in
-    let sql = "SELECT EXISTS(SELECT 1 FROM checkouts WHERE name=? OR path=?)" in
+    let sql = string-concat-all [
+          "SELECT EXISTS(SELECT 1 FROM checkouts WHERE name=?1 OR path=?2 ",
+          "UNION ALL SELECT 1 FROM pending_rooms WHERE substr(head,1,1)='/' AND (name=?1 OR head=?2))"] in
     case scalar job.db sql [name, path] of
       Some "1" -> grow (nat-sub fuel 1) job count (nat-add index 1) added
       Some "0" -> case add-room job.pool job.db job.repo name path job.source of
@@ -44,7 +47,7 @@ grow fuel job count index added =
 provision: Registry -> Db -> Repository -> String -> Nat -> Nat -> List String -> [IO] PoolReply
 provision pool db repo source wanted count added =
   let job = Expansion { pool = pool, db = db, repo = repo, source = source, wanted = wanted } in
-  case rows db "SELECT name FROM checkouts" [] of
+  case rows db "SELECT name FROM checkouts UNION ALL SELECT name FROM pending_rooms" [] of
     None -> broken
     Some all-rooms -> grow (nat-add wanted (nat-mul 2 (list-length all-rooms))) job count 0 added
 
@@ -87,13 +90,11 @@ expand-pool opts pool db = case choose-repo db opts.repo of
 
 extend-repo: Options -> Registry -> Db -> Repository -> List String -> [IO] PoolReply
 extend-repo opts pool db repo added =
-  let sql = "INSERT INTO repositories(name,base_branch,remote,remote_identity,sync_mode) VALUES(?,?,?,?,?)" in
-  let fields = [repo.name, repo.base, repo.remote, repo.identity, repo.policy] in
   case repo-names db of
     None -> broken
     Some names ->
       if not (elem repo.name names) then
-        if not (change-one db sql fields) then broken
+        if not (execute-sql db (insert-repository repo)) then broken
         else provision pool db repo opts.source opts.total 0 added
       else case repository db repo.name of
         None -> broken
