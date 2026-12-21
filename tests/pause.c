@@ -13,8 +13,9 @@ int sqlite3_step(sqlite3_stmt *stmt) {
     const char *path = getenv("CINCH_TEST_REGISTRY");
     const char *at = getenv("CINCH_TEST_COMMIT");
     const char *sql = sqlite3_sql(stmt);
-    if (!path || !at || !sql || strcmp(sql, "COMMIT")) return step(stmt);
-    // Never pause a commit on the marker or session databases.
+    const char *target = getenv("CINCH_TEST_STATEMENT");
+    if (!path || !at || !sql || strcmp(sql, target ? target : "COMMIT")) return step(stmt);
+    // Never pause a statement on the marker or session databases.
     const char *filename = sqlite3_db_filename(sqlite3_db_handle(stmt), "main");
     if (!filename || strcmp(filename, path)) return step(stmt);
     if (++commits != strtoul(at, NULL, 10)) return step(stmt);

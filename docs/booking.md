@@ -1,6 +1,7 @@
 # Booking a disposable room
 
-Each room is an independent clone. This preview supports `--sync none`.
+Each room is an independent clone. Booking requires the [sync policy](policy.md)
+`none` in this preview.
 Use a fresh private workspace in `/tmp`. The client checks the preview
 identifier before opening a registry for writes. Keep it away from live
 pools. Cross-client access is still unqualified.
@@ -115,6 +116,6 @@ pool writer. It then changes the reservation ID in both live rows, retaining
 the owner and token. The returning client must reject its stale result.
 
 The [recovery tests](recovery.md) cover process death at commit boundaries,
-a surviving Git child and two sessions racing for the last room. Other sync
-policies, discovery, status and history remain later
-stages. Some error messages mention commands that are still in development.
+a surviving Git child and two sessions racing for the last room. Automatic
+fetching, discovery, status and history remain for later stages. Some
+error messages mention commands that are still in development.

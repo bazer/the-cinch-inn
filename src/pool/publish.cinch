@@ -1,5 +1,4 @@
 import data/bool
-import data/bytes
 import data/list
 import data/option
 import data/result
@@ -11,25 +10,9 @@ import platform/sqlite
 import relation/eq
 import storage/catalog
 import storage/schema
-import text/hex
-import text/scan (string-chomp)
+import platform/tracking
 
-export add-room, source-digest, verified-source
-
-source-digest: String -> String
-source-digest path = hex-encode (sha256-bytes (string-to-bytes path))
-
--- Use only the canonical local source whose digest was registered. Do
--- not expose the effective URL of an edited remote in reports.
-verified-source: String -> Repository -> [IO] Option String
-verified-source path repo = case git-output ["-C", path, "remote", "get-url", "--all", repo.remote] of
-  None -> None
-  Some output ->
-    let url = string-chomp output in
-    if not (string-has-prefix "/tmp/" url) || string-has-substring "\n" url then None
-    else case canonical url of
-      Some source -> if source-digest source == repo.identity then Some source else None
-      None -> None
+export add-room
 
 data Receipt = { files: String, nonce: String, head: String }
 
@@ -95,7 +78,7 @@ verify-marker dest receipt room gate =
 verify: Target -> Receipt -> [IO] Result (String, String) String
 verify dest receipt =
   let room = Room { root = dest.pool.root, id = dest.pool.id, name = dest.name,
-                    path = dest.path, repo = dest.repo.name, base = dest.repo.base } in
+                    path = dest.path, config = dest.repo } in
   if not (independent dest.path) then conflict
   else case fingerprint dest.path of
     Some files ->

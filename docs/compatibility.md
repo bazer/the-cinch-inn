@@ -20,7 +20,7 @@ The preview creates [disposable pools](pool-creation.md). Never point it at a li
 | `pool` | JSON | Invalid pool | Ordered multi-repository inventory compared |
 | `pool register` | Path, name, repo, branch, remote, sync, JSON | Duplicate path, linked worktree | Both clients with local collections. Interrupted registration and competing pools tested in Cinch |
 | `pool expand to` | Count, repo, source, JSON | Interrupted growth, changed source | Local sources, idempotent expansion and process death tested |
-| `pool set-sync` | Policy, repo, dry run, JSON | Active rooms, stale configuration | Open |
+| `pool set-sync` | Policy, repo, dry run, JSON | Active rooms, stale configuration | [Policy changes](policy.md) compared. Concurrent changes and crash recovery tested in Cinch. Automatic fetching open |
 | `pool import` | File, root, legacy stopped, repo, branch, remote, sync, JSON | Unsafe import, bad schema | Open |
 | `status` | Room, fast, stale minutes, repo, details, table, JSON, watch, interval, width, color | Bad filter, interrupted watch | Open |
 | `history` | Room, owner, limit, before, heartbeats, repo, details, table, JSON, watch, interval, width, color | Invalid sequence, interrupted watch | Reference, full JSON event order |
@@ -40,7 +40,8 @@ commands with exit 2.
 
 ## Reproduce the comparison
 
-- `make test-pools` exercises [ordered selection and expansion](pool-creation.md).
+- `make test-pools` exercises [selection, registration and expansion](pool-creation.md)
+  and [policy changes](policy.md).
 - `make compare` verifies the captures, compares pool creation and common commands, and
   runs the reference lifecycle twice in independent fixtures. It deliberately
   changes an ID, event order, error code and exit status to test the comparator.

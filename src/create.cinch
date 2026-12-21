@@ -11,9 +11,10 @@ import platform/git
 import platform/linux
 import platform/sqlite
 import pool/grow
-import pool/publish
+import platform/tracking
 import pool/report
 import pool/register
+import pool/policy
 import relation/eq
 import storage/catalog
 import storage/schema
@@ -117,6 +118,7 @@ manage-pool target args = case parse-pool args of
   Err message -> diagnostic (usage-error message)
   Ok opts ->
     if opts.action == "create" then create-pool target opts
+    else if opts.action == "set-sync" then set-sync target opts
     else if opts.action == "register" then register-pool target opts
     else if opts.action == "expand" then with-registry target unavailable-pool (serialized (expand-pool opts))
     else with-registry target unavailable-pool inventory

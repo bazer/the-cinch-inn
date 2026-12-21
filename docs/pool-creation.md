@@ -35,8 +35,10 @@ The example leaves the temporary workspace in place for inspection.
 ## Choosing a repository and a room
 
 `pool` lists the pool name, canonical root, time zone and repository
-settings. Repositories and their rooms appear in name order. With more
-than one repository, specify `--repo NAME` for expansion and new bookings.
+settings. Use [`pool set-sync`](policy.md) to preview or change the
+policy of an idle repository. Repositories and rooms appear in name order.
+With more than one repository, specify `--repo NAME` for expansion and
+new bookings.
 An existing booking takes precedence, so a replay still reaches the
 [original room](booking.md) after the pool grows.
 

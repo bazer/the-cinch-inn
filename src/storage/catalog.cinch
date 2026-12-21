@@ -2,11 +2,12 @@ import data/bool
 import data/list
 import data/option
 import data/string
+import platform/git (run-clean)
 import platform/linux
 import platform/sqlite
 import relation/eq
 
-export Registry (..), Repository (..), Room (..), with-registry, matches-registry
+export Registry (..), Repository (..), Room (..), with-registry, with-preview-registry, matches-registry, public-mode
 export repo-names, room-names, repository, locate, marker-file, marker-matches, registered, usable-marker
 
 data Registry = { root: String, id: String }
@@ -17,15 +18,17 @@ data Repository = {
   remote: String,
   identity: String,
   policy: String,
-}
+} deriving (Eq)
+
+public-mode: String -> String
+public-mode mode = if mode == "on-claim" then "on-book" else if mode == "ff-only" then "both" else mode
 
 data Room = {
   root: String,
   id: String,
   name: String,
   path: String,
-  repo: String,
-  base: String,
+  config: Repository,
 }
 
 matches-registry: Db -> Registry -> [IO] Bool
@@ -38,7 +41,33 @@ matches-registry db pool = case scalar db "PRAGMA user_version" [] of
 -- Check immutable identity before allowing journal recovery. Read the
 -- actual inventory only through the live connection, including its WAL.
 with-registry: forall a. String -> a -> (Registry -> Db -> [IO] a) -> [IO] a
-with-registry path refused action = case canonical path of
+with-registry path refused action = open-registry path False refused refused action
+
+-- Preview reads neither checkpoint nor update SQLite's shared WAL index.
+-- A changing file set invalidates the whole observation. Retrying is safe.
+stamp: String -> [IO] Option String
+stamp file =
+  let wal = string-concat file "-wal" in
+  if exists (string-concat file "-journal") then None
+  else case exists wal of
+    present ->
+      let paths = if present then [file, wal] else [file] in
+      run-clean (concat [["/usr/bin/stat", "-c", "%d:%i:%s:%y:%z", "--"], paths])
+
+inspect-registry: forall a. Registry -> String -> a -> a -> (Registry -> Db -> [IO] a) -> [IO] a
+inspect-registry pool file refused changed action = case stamp file of
+  None -> changed
+  Some before -> do
+    result <- with-preview-db file refused (\db -> if matches-registry db pool then action pool db else refused)
+    case stamp file of
+      Some after -> if before == after then result else changed
+      None -> changed
+
+with-preview-registry: forall a. String -> a -> a -> (Registry -> Db -> [IO] a) -> [IO] a
+with-preview-registry path refused changed action = open-registry path True refused changed action
+
+open-registry: forall a. String -> Bool -> a -> a -> (Registry -> Db -> [IO] a) -> [IO] a
+open-registry path preview refused changed action = case canonical path of
   None -> refused
   Some root -> case preview-id root of
     None -> refused
@@ -46,6 +75,7 @@ with-registry path refused action = case canonical path of
       let pool = Registry { root = root, id = id } in
       let file = string-concat root "/.repo-pool-bend/pool.db" in
       if not (with-db file True False (\db -> matches-registry db pool)) then refused
+      else if preview then inspect-registry pool file refused changed action
       else with-db file False refused (\db -> if matches-registry db pool then action pool db else refused)
 
 names: List (List String) -> List String -> Option (List String)
@@ -75,12 +105,13 @@ repository db name =
 locate: Db -> Registry -> String -> [IO] Option Room
 locate db pool name =
   let sql = string-concat-all [
-        "SELECT c.path,c.repository,r.base_branch FROM checkouts c JOIN repositories r ON r.name=c.repository ",
-        "WHERE c.name=? AND r.sync_mode='none'"] in
+        "SELECT c.path,c.repository,r.base_branch,r.remote,r.remote_identity,r.sync_mode ",
+        "FROM checkouts c JOIN repositories r ON r.name=c.repository WHERE c.name=?"] in
   case row db sql [name] of
-    Some [path, repo, base] ->
+    Some [path, repo, base, remote, identity, policy] ->
       if string-has-prefix "/tmp/" path && not (name == "" || string-has-substring "/" name) then
-        Some (Room { root = pool.root, id = pool.id, name = name, path = path, repo = repo, base = base })
+        let config = Repository { name = repo, base = base, remote = remote, identity = identity, policy = policy } in
+        Some (Room { root = pool.root, id = pool.id, name = name, path = path, config = config })
       else None
     _ -> None
 
@@ -89,7 +120,7 @@ registered db room =
   let pool = Registry { root = room.root, id = room.id } in
   if not (matches-registry db pool) then False
   else case locate db pool room.name of
-    Some current -> current.path == room.path && current.repo == room.repo && current.base == room.base
+    Some current -> current.path == room.path && current.config == room.config
     None -> False
 
 marker-file: Room -> String

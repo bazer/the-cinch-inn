@@ -51,7 +51,7 @@ reason db room =
   if not (usable-marker room) then "unavailable"
   else case scalar db "SELECT EXISTS(SELECT 1 FROM leases WHERE checkout=?)" [room.name] of
     Some "1" -> ""
-    Some "0" -> case ready-room (examine room.path) room.base of
+    Some "0" -> case ready-room (examine room.path) room.config.base of
       Eligible -> ""
       Ineligible issue -> problem-name issue
     _ -> "unavailable"
@@ -83,7 +83,7 @@ growth-report pool db repo added = case room-names db repo.name of
       let next = string-concat-all ["git cinch --pool ", shell-path pool.root, action, repo.name] in
       report (if ok then 0 else 4) (string-concat-all [
         "{\"repository\":", quote repo.name, ",\"root\":", quote pool.root,
-        ",\"base_branch\":", quote repo.base, ",\"sync_mode\":", quote repo.policy,
+        ",\"base_branch\":", quote repo.base, ",\"sync_mode\":", quote (public-mode repo.policy),
         ",\"remote\":", quote repo.remote, ",\"total\":", string-from-nat (list-length names),
         ",\"added\":", array added, ",\"paths\":", array health.paths,
         ",\"unavailable\":", array health.missing, ",\"healthy\":", if ok then "true" else "false",

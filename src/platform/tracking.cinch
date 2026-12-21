@@ -1,0 +1,95 @@
+import data/bool
+import data/list
+import data/option
+import data/string
+import domain/readiness
+import platform/git
+import data/bytes
+import platform/linux
+import text/hex
+import relation/eq
+import storage/catalog
+import text/scan (string-chomp, string-split-on)
+
+export source-digest, verified-source
+export Tracking (..), inspect-tracking, tracking-ref, local-ref
+
+source-digest: String -> String
+source-digest path = hex-encode (sha256-bytes (string-to-bytes path))
+
+-- Use only the canonical local source whose digest was registered. Do
+-- not expose the effective URL of an edited remote in reports.
+verified-source: String -> Repository -> [IO] Option String
+verified-source path repo = case git-output ["-C", path, "remote", "get-url", "--all", repo.remote] of
+  None -> None
+  Some output ->
+    let url = string-chomp output in
+    if not (string-has-prefix "/tmp/" url) || string-has-substring "\n" url then None
+    else case canonical url of
+      Some source -> if source-digest source == repo.identity then Some source else None
+      None -> None
+
+data Tracking = {
+  check: Check,
+  baseHead: String,
+  tip: String,
+  ahead: String,
+  behind: String,
+}
+
+local-ref: Repository -> String
+local-ref repo = string-concat "refs/heads/" repo.base
+
+tracking-ref: Repository -> String
+tracking-ref repo = string-concat-all ["refs/remotes/", repo.remote, "/", repo.base]
+
+invalid: Problem -> Tracking
+invalid issue = Tracking { check = Ineligible issue, baseHead = "", tip = "", ahead = "", behind = "" }
+
+revision: String -> String -> [IO] Option String
+revision path ref =
+  case git-output ["-C", path, "rev-parse", "--verify", "--end-of-options", string-concat ref "^{commit}"] of
+    Some line -> Some (string-chomp line)
+    None -> None
+
+-- Compare the two observed commits. Do not resolve the ref names a
+-- second time while calculating how far the local branch has diverged.
+distance: String -> String -> String -> [IO] Tracking
+distance path base tip =
+  let range = string-concat-all [base, "...", tip] in
+  case git-output ["-C", path, "rev-list", "--left-right", "--count", range] of
+    None -> invalid UpstreamInvalid
+    Some output -> case string-split-on "\t" (string-chomp output) of
+      [ahead, behind] ->
+        let check = if ahead == "0" then Eligible else Ineligible BaseAhead in
+        Tracking { check = check, baseHead = base, tip = tip, ahead = ahead, behind = behind }
+      _ -> invalid UpstreamInvalid
+
+matches-line: String -> List String -> String -> [IO] Bool
+matches-line path args expected = case git-output ("-C" : path : args) of
+  None -> False
+  Some output -> output == string-concat expected "\n"
+
+-- Check configured values and actual mapping. Both ref queries require
+-- an empty symref field so Git cannot redirect an update to another ref.
+validate: String -> Repository -> String -> String -> [IO] Tracking
+validate path repo base tip =
+  let branch = local-ref repo in
+  let upstream = tracking-ref repo in
+  let prefix = string-concat-all ["branch.", repo.base, "."] in
+  let local = ["for-each-ref", "--format=%(refname)%09%(upstream)%09%(symref)", branch] in
+  let target = ["for-each-ref", "--format=%(refname)%09%(objectname)%09%(symref)", upstream] in
+  if not (matches-line path ["config", "--get-all", string-concat prefix "remote"] repo.remote) then invalid UpstreamInvalid
+  else if not (matches-line path ["config", "--get-all", string-concat prefix "merge"] branch) then invalid UpstreamInvalid
+  else if not (matches-line path local (string-concat-all [branch, "\t", upstream, "\t"])) then invalid UpstreamInvalid
+  else if not (matches-line path target (string-concat-all [upstream, "\t", tip, "\t"])) then invalid UpstreamInvalid
+  else distance path base tip
+
+inspect-tracking: String -> Repository -> [IO] Tracking
+inspect-tracking path repo = case verified-source path repo of
+  None -> invalid RemoteChanged
+  Some _ -> case revision path (local-ref repo) of
+    None -> invalid UpstreamInvalid
+    Some base -> case revision path (tracking-ref repo) of
+      None -> invalid UpstreamInvalid
+      Some tip -> validate path repo base tip

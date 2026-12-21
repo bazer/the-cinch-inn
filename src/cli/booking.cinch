@@ -50,8 +50,8 @@ room-output: Room -> Bool -> String -> (Int, String)
 room-output room path-only branch =
   if path-only then (0, string-concat room.path "\n")
   else (0, string-concat-all [
-    "{\"checkout\":", quote room.name, ",\"path\":", quote room.path, ",\"repository\":", quote room.repo,
-    ",\"branch\":", optional-text branch, ",\"base\":", quote room.base, ",\"state\":\"claimed\"}\n"])
+    "{\"checkout\":", quote room.name, ",\"path\":", quote room.path, ",\"repository\":", quote room.config.name,
+    ",\"branch\":", optional-text branch, ",\"base\":", quote room.config.base, ",\"state\":\"claimed\"}\n"])
 
 reservation: Room -> Reading -> Option String -> String
 reservation room current branch = case current.state of
@@ -74,7 +74,7 @@ reservation-output room current branch = (0, string-concat (reservation room cur
 release-output: Room -> String -> (Int, String)
 release-output room head = (0, string-concat-all [
   "{\"checkout\":", quote room.name, ",\"path\":", quote room.path,
-  ",\"status\":\"free\",\"branch\":", quote room.base, ",\"head\":", quote head, "}\n"])
+  ",\"status\":\"free\",\"branch\":", quote room.config.base, ",\"head\":", quote head, "}\n"])
 
 pending: Room -> Reading -> Bool -> (Int, String)
 pending room current lookup =
@@ -93,6 +93,14 @@ problem-name reason = case reason of
   DetachedHead -> "detached_head"
   MissingCommit -> "missing_commit"
   WrongBranch -> "wrong_branch"
+  UpstreamInvalid -> "upstream_invalid"
+  BaseAhead -> "base_ahead"
+  RemoteChanged -> "remote_changed"
+  SyncIncomplete -> "sync_incomplete"
+  FastForwardFailed -> "fast_forward_failed"
+  FetchFailed -> "fetch_failed"
+  BindingIncomplete -> "binding_incomplete"
+  BindingChanged -> "binding_changed"
   SwitchFailed -> "switch_failed"
   Unavailable -> "unavailable"
   Busy -> "busy"
