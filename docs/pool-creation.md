@@ -67,12 +67,12 @@ it until it is ready. The checkout name defaults to the directory name.
 Identical registrations return the same JSON. Reusing the name or path
 for a different room fails.
 
-Use `--repo NAME --sync none` for the first registration in a new pool or
-to add a new local collection. The default local base is `main`. Specify
-`--base-branch` or `--remote` to change those defaults. A collection
-registered this way has no bound source for expansion. To enable growth,
-start with `pool create` and register additional clones of that source.
-The preview verifies the effective fetch remote against the saved digest.
+Use `--repo NAME` for the first registration or to add a new repository.
+Defaults are `--base-branch main --remote origin --sync on-book`. The
+client checks the fetch identity and upstream for synchronized clones.
+A new collection registered with `--sync none` has no bound source for
+expansion. Disabling fetching on a bound repository preserves its digest.
+Additional clones must agree with that binding.
 
 The clone must be in a trusted directory below `/tmp`. The client checks
 ownership and rejects group or other write access, linked worktrees,
@@ -99,7 +99,7 @@ does not reuse these files.
 
 ## Expanding a repository
 
-`pool create SOURCE [N] --sync none` and `pool expand to N` use a target
+`pool create SOURCE [N]` and `pool expand to N` use a target
 total per repository from 1 through 1000. Creation defaults to one room.
 The count includes held and unavailable rooms. Repeating a target or
 specifying a smaller total leaves all rooms in place. Names are unique
@@ -128,7 +128,9 @@ stderr. Keep any existing work and inspect the named path before retrying.
   with an ASCII letter or digit and use only ASCII letters, digits,
   periods, underscores and hyphens.
 - Creation accepts `--repo`, `--remote`, `--base-branch`, `--name` (pool
-  name) and `--time-zone` (system zoneinfo name). Pass `--sync none`.
+  name) and `--time-zone` (system zoneinfo name). Choose a [sync policy](policy.md)
+  with `--sync on-book`, `--sync both` or `--sync none`. The default for
+  a new repository is `on-book`. Existing repositories keep their policy.
   Output is JSON with or without `--json`. A failed clone exits 4 and
   omits the source and Git diagnostics. A refused destination exits 2.
 - These limits keep development fixtures separate. Opening an existing

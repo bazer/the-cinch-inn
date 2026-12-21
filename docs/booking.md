@@ -1,7 +1,7 @@
 # Booking a disposable room
 
-Each room is an independent clone. Booking requires the [sync policy](policy.md)
-`none` in this preview.
+Each room is an independent clone. The default [sync policy](policy.md)
+fetches on booking. The example uses `none` to work entirely locally.
 Use a fresh private workspace in `/tmp`. The client checks the preview
 identifier before opening a registry for writes. Keep it away from live
 pools. Cross-client access is still unqualified.
@@ -90,9 +90,10 @@ acquires locks in a fixed order.
    pending state. The [storage adapter](../src/storage/booking.cinch)
    commits the lease, binding and event together.
 3. [Git work](../src/platform/git.cinch) runs while the registry writer
-   is available to other processes. A branch switch uses a nonblocking
-   `flock -F` on the marker and protects ignored files. A retry checks
-   that the Git lock is available before resuming.
+   is available to other processes. Each switch, fetch and fast-forward
+   uses a nonblocking `flock -F` on the marker. The timeout supervisor
+   inherits the lock. A retry checks that Git has released it before
+   resuming. Switches and merges protect ignored files.
 4. The second registry transaction loads a new snapshot. The model
    compares the binding saved before Git ran with the live session,
    room, owner, token, reservation ID and pending operation. A rejected
@@ -116,6 +117,7 @@ pool writer. It then changes the reservation ID in both live rows, retaining
 the owner and token. The returning client must reject its stale result.
 
 The [recovery tests](recovery.md) cover process death at commit boundaries,
-a surviving Git child and two sessions racing for the last room. Automatic
-fetching, discovery, status and history remain for later stages. Some
+a surviving Git child and two sessions racing for the last room. The
+[synchronization suite](policy.md#booking-and-return) checks both automatic
+policies. Discovery, status and history remain for later stages. Some
 error messages mention commands that are still in development.

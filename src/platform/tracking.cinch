@@ -5,34 +5,82 @@ import data/string
 import domain/readiness
 import platform/git
 import data/bytes
-import platform/linux
 import text/hex
 import relation/eq
 import storage/catalog
 import text/scan (string-chomp, string-split-on)
 
-export source-digest, verified-source, local-source
+export source-digest, verified-source, remote-identity, bound-remote
 export Tracking (..), inspect-tracking, tracking-ref, local-ref
 
 source-digest: String -> String
 source-digest path = hex-encode (sha256-bytes (string-to-bytes path))
 
--- Use only the canonical local source whose digest was registered. Do
--- not expose the effective URL of an edited remote in reports.
-local-source: String -> Repository -> [IO] Option String
-local-source path repo = case git-output ["-C", path, "remote", "get-url", "--all", repo.remote] of
+-- Reject ambiguous effective URLs. Never pass a URI or SCP address to a
+-- helper command. Only the identity digest is stored in the registry.
+fetch-url: String -> Repository -> [IO] Option String
+fetch-url path repo = case git-output ["-C", path, "remote", "get-url", "--all", "--", repo.remote] of
   None -> None
-  Some output ->
-    let url = string-chomp output in
-    if not (string-has-prefix "/tmp/" url) || string-has-substring "\n" url then None
-    else case canonical url of
-      Some source -> if string-has-prefix "/tmp/" source then Some source else None
-      None -> None
+  Some output -> case string-split-on "\n" output of
+    [url] -> if output == string-concat url "\n" && not (string-has-substring "\r" url) then Some url else None
+    _ -> None
 
-verified-source: String -> Repository -> [IO] Option String
-verified-source path repo = case local-source path repo of
-  Some source -> if source-digest source == repo.identity then Some source else None
+-- A colon after the first slash belongs to a local path. For a URI
+-- remove credentials only from the authority, preserving @ in the path,
+-- query and fragment. SCP addresses are opaque to the identity check.
+network-prefix: String -> String
+network-prefix url = case string-split-on ":" url of
+  first : _ : _ -> if string-has-substring "/" first then "" else first
+  _ -> ""
+
+authority: List Char -> List Char -> String
+authority chars acc = case chars of
+  [] -> pack (reverse acc)
+  c : rest ->
+    if c == '@' then authority rest []
+    else if c == '/' || c == '?' || c == '#' then string-concat (pack (reverse acc)) (pack chars)
+    else authority rest (c : acc)
+
+-- Resolve local paths from the clone, including when a previously
+-- configured server is offline. A missing directory is a fetch failure.
+resolve-local: String -> String -> [IO] Option String
+resolve-local path url =
+  let raw = if string-has-prefix "/" url then url else string-concat-all [path, "/", url] in
+  case run-clean ["/usr/bin/realpath", "-m", "--", raw] of
+    None -> None
+    Some output -> case string-split-on "\n" output of
+      [source] -> if output == string-concat source "\n" && string-has-prefix "/tmp/" source then Some source else None
+      _ -> None
+
+remote-identity: String -> Repository -> [IO] Option String
+remote-identity path repo = case fetch-url path repo of
   None -> None
+  Some url ->
+    let prefix = network-prefix url in
+    let scheme = string-concat prefix "://" in
+    if prefix == "" then case resolve-local path url of
+      Some source -> Some (source-digest source)
+      None -> None
+    else if string-has-prefix scheme url then
+      let tail = string-slice url (string-length scheme) (string-length url) in
+      Some (source-digest (string-concat scheme (authority (unpack tail) [])))
+    else Some (source-digest url)
+
+bound-remote: String -> Repository -> [IO] Bool
+bound-remote path repo = case remote-identity path repo of
+  None -> False
+  Some identity -> identity == repo.identity
+
+-- Only a verified local source may be reused to provision more clones
+-- in the disposable preview. Never pass network credentials to clone.
+verified-source: String -> Repository -> [IO] Option String
+verified-source path repo = case fetch-url path repo of
+  None -> None
+  Some url ->
+    if not (network-prefix url == "") then None
+    else case resolve-local path url of
+      Some source -> if source-digest source == repo.identity then Some source else None
+      None -> None
 
 data Tracking = {
   check: Check,
@@ -91,9 +139,9 @@ validate path repo base tip =
   else distance path base tip
 
 inspect-tracking: String -> Repository -> [IO] Tracking
-inspect-tracking path repo = case verified-source path repo of
-  None -> invalid RemoteChanged
-  Some _ -> case revision path (local-ref repo) of
+inspect-tracking path repo =
+  if not (bound-remote path repo) then invalid RemoteChanged
+  else case revision path (local-ref repo) of
     None -> invalid UpstreamInvalid
     Some base -> case revision path (tracking-ref repo) of
       None -> invalid UpstreamInvalid

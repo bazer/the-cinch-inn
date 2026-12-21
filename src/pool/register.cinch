@@ -7,6 +7,7 @@ import data/option
 import data/path
 import data/result
 import data/string
+import domain/readiness
 import platform/git
 import platform/linux
 import platform/sqlite
@@ -43,51 +44,66 @@ local-base path base =
 checkout-name: Options -> String
 checkout-name opts = default-text opts.label (path-basename (path-from-string opts.source))
 
--- Check the caller-supplied clone before publishing an empty preview pool.
--- The same checks run again under the setup gate before writing a marker.
+new-repository: Options -> String -> Repository
+new-repository opts name =
+  Repository { name = name, base = default-text opts.base "main",
+               remote = default-text opts.remote "origin", identity = "", policy = default-text opts.sync "on-claim" }
+
+mismatch: PoolReply
+mismatch = diagnostic (problem 2 "remote_mismatch" "Room has a different fetch remote. Check --repo and the clone.")
+
+-- A local collection has no binding. Turning off fetch for a previously
+-- bound repository preserves its identity for future registrations.
+validate: String -> Repository -> [IO] Result PoolReply Repository
+validate path repo =
+  if not (valid-branch repo.base) then Err (diagnostic (usage-error "Invalid branch name."))
+  else if not (valid-branch repo.remote) then Err (diagnostic (usage-error "Invalid branch name."))
+  else if not (local-base path repo.base) then Err invalid-base
+  else if repo.policy == "none" && repo.identity == "" then Ok repo
+  else case remote-identity path repo of
+    None ->
+      if repo.policy == "none" then Err mismatch
+      else Err (diagnostic (problem 2 "remote_missing" "Check the fetch remote or specify --remote for a new repository."))
+    Some digest ->
+      let bound = Repository { ..repo, identity = digest } in
+      if not (repo.identity == "" || repo.identity == digest) then Err mismatch
+      else if repo.policy == "none" then Ok bound
+      else case inspect-tracking path bound of
+        refs -> case refs.check of
+          Eligible -> Ok bound
+          Ineligible issue -> Err (diagnostic (problem 4 (problem-name issue)
+            "Verify each clone's registered fetch remote, local base and upstream. Preserve unpublished commits before retrying."))
+
+-- Validate before publishing an empty preview pool, then recheck under
+-- the setup gate before the marker is staged.
 first-registration: Options -> String -> [IO] Option PoolReply
 first-registration opts root =
-  let base = default-text opts.base "main" in
   if not (independent-clone opts.source root) then Some invalid-clone
   else if not (valid-name (checkout-name opts)) then Some (diagnostic (usage-error "Invalid repository or checkout name."))
   else if opts.repo == "" then Some missing-repo
-  else if not (opts.sync == "none") then Some (diagnostic (usage-error "Use --sync none in this preview."))
-  else if not (valid-branch base) then Some (diagnostic (usage-error "Invalid branch name."))
-  else if not (local-base opts.source base) then Some invalid-base
-  else if exists (string-concat opts.source "/.git/repo-pool-bend.db") then Some foreign-marker
-  else None
-
-source-matches: String -> Repository -> [IO] Bool
-source-matches path repo =
-  if repo.identity == "" then True
-  else case verified-source path repo of
-    Some _ -> True
-    None -> False
+  else case validate opts.source (new-repository opts opts.repo) of
+    Err refused -> Some refused
+    Ok _ -> if exists (string-concat opts.source "/.git/repo-pool-bend.db") then Some foreign-marker else None
 
 enroll: Options -> Registry -> Db -> Repository -> Bool -> [IO] PoolReply
 enroll opts pool db repo first =
-  let room = Room { root = pool.root, id = pool.id, name = checkout-name opts,
-                    path = opts.source, config = repo } in
-  if not (valid-name room.name) then diagnostic (usage-error "Invalid repository or checkout name.")
+  let name = checkout-name opts in
+  if not (valid-name name) then diagnostic (usage-error "Invalid repository or checkout name.")
   else if not (repo.base == default-text opts.base repo.base && repo.remote == default-text opts.remote repo.remote &&
-               repo.policy == default-text opts.sync repo.policy) then
+               public-mode repo.policy == public-mode (default-text opts.sync repo.policy)) then
     diagnostic (problem 2 "repo_exists" "Different repository settings. Check git cinch pool and omit conflicting options.")
-  else if not (repo.policy == "none") then diagnostic (usage-error "Use --sync none in this preview.")
-  else if not (valid-branch repo.base) then diagnostic (usage-error "Invalid branch name.")
-  else if not (local-base room.path room.config.base) then invalid-base
-  else if not (source-matches room.path repo) then
-    diagnostic (problem 2 "remote_mismatch" "Room has a different fetch remote. Check --repo and the clone.")
-  else bind-existing pool db room repo first
+  else case validate opts.source repo of
+    Err refused -> refused
+    Ok bound ->
+      let room = Room { root = pool.root, id = pool.id, name = name, path = opts.source, config = bound } in
+      bind-existing pool db room bound first
 
 select-registration: Options -> Registry -> Db -> String -> List String -> [IO] PoolReply
 select-registration opts pool db name names =
   if elem name names then case repository db name of
     None -> broken
     Some repo -> enroll opts pool db repo False
-  else
-    let repo = Repository { name = name, base = default-text opts.base "main",
-                            remote = default-text opts.remote "origin", identity = "", policy = opts.sync } in
-    enroll opts pool db repo True
+  else enroll opts pool db (new-repository opts name) True
 
 register-room: Options -> Registry -> Db -> [IO] PoolReply
 register-room opts pool db =

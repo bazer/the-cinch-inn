@@ -1,0 +1,105 @@
+import data/bool
+import data/list
+import data/option
+import data/string
+import domain/readiness
+import domain/reservation
+import platform/git
+import platform/tracking
+import relation/eq
+import storage/catalog
+
+export ready-room, perform
+
+-- All observations are local, including preflight and offline return.
+-- A tracked repository must have the configured upstream even when
+-- its policy suppresses the fetch for this particular operation.
+observe: String -> Repository -> Work -> [IO] GitSnapshot
+observe path repo work =
+  let local = GitSnapshot { local = work.check, tracking = Eligible, branch = work.branch,
+                            head = work.head, baseHead = "", tip = "", ahead = "", behind = "" } in
+  if repo.policy == "none" || not (work.check == Eligible) then local
+  else case inspect-tracking path repo of
+    refs -> GitSnapshot { ..local, tracking = refs.check, baseHead = refs.baseHead,
+                          tip = refs.tip, ahead = refs.ahead, behind = refs.behind }
+
+ready-room: String -> Repository -> Work -> [IO] Check
+ready-room path repo work = ready (observe path repo work) repo.base
+
+data Job = {
+  room: Room,
+  op: Operation,
+  current: Operation -> [IO] Bool,
+}
+
+-- Check the original session, pending operation, room and configuration
+-- again between Git processes. The marker lock remains held throughout.
+change: Job -> String -> List String -> [IO] Bool
+change job deadline args =
+  if not (job.current job.op) then False
+  else mutate job.room.path (marker-file job.room) deadline args
+
+inspect: Job -> [IO] (Work, GitSnapshot)
+inspect job =
+  if not (job.current job.op) then
+    let invalid = failed-work BindingChanged in
+    (invalid, observe job.room.path job.room.config invalid)
+  else case examine job.room.path of
+    work -> (work, observe job.room.path job.room.config work)
+
+-- Merge the inspected commit ID, never a ref that can be redirected
+-- between inspection and merge. Recheck all three tips even on a no-op.
+advance: Job -> String -> [IO] Work
+advance job tip =
+  let base = job.room.config.base in
+  let args = ["-c", "submodule.recurse=false", "-c", "merge.autoStash=false",
+              "-c", string-concat-all ["branch.", base, ".mergeOptions="],
+              "merge", "--ff-only", "--no-autostash", "--no-overwrite-ignore",
+              "--no-edit", "--no-squash", "--no-stat", "--", tip] in
+  if not (change job "15s" args) then failed-work FastForwardFailed
+  else case inspect job of
+    (work, after) -> Work { ..work, check = verify after base tip }
+
+-- Ignore extra remote fetch mappings, pruning and automatic tag updates.
+-- A failed fetch never authorizes reuse of a stale tracking tip.
+fetch: Job -> [IO] Work
+fetch job =
+  let repo = job.room.config in
+  let refspec = string-concat-all ["+", local-ref repo, ":", tracking-ref repo] in
+  let args = ["fetch", "--no-recurse-submodules", "--no-tags", "--no-prune", "--no-prune-tags",
+              "--no-write-fetch-head", "--refmap=", "--no-auto-maintenance", "--", repo.remote, refspec] in
+  -- Never start a transport for a network or file:// URL in the preview.
+  case verified-source job.room.path repo of
+    None -> failed-work FetchFailed
+    Some _ ->
+      if not (change job "120s" args) then failed-work FetchFailed
+      else case inspect job of
+        (work, after) -> case ready after repo.base of
+          Ineligible issue -> Work { ..work, check = Ineligible issue }
+          Eligible -> advance job after.tip
+
+update: Job -> Work -> GitSnapshot -> [IO] Work
+update job work before =
+  let repo = job.room.config in
+  case ready before repo.base of
+    Ineligible issue -> Work { ..work, check = Ineligible issue }
+    Eligible ->
+      if repo.policy == "none" then work
+      else if job.op == Release && public-mode repo.policy == "on-book" then work
+      else fetch job
+
+switch-base: Job -> [IO] Work
+switch-base job =
+  let args = ["switch", "--no-guess", "--no-recurse-submodules", "--no-overwrite-ignore",
+              "--", job.room.config.base] in
+  if not (change job "15s" args) then failed-work SwitchFailed
+  else case inspect job of
+    (work, after) -> update job work after
+
+perform: Room -> Operation -> (Operation -> [IO] Bool) -> [IO] Work
+perform room op current =
+  let job = Job { room = room, op = op, current = current } in
+  case inspect job of
+    (work, before) -> case ready before room.config.base of
+      Ineligible WrongBranch -> if op == Release then switch-base job else failed-work WrongBranch
+      _ -> update job work before

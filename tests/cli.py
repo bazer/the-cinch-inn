@@ -70,7 +70,7 @@ class CliTest(unittest.TestCase):
                      ["status"], ["help", "book"]]:
             error = self.cli([self.bin], "cinch", *args, code=2)
             self.assertEqual(error, "Use git cinch help for available commands.\n")
-        rejected = self.cli([self.bin], "cinch", "--pool", "new", "pool", "create", "local", code=2)
+        rejected = self.cli([self.bin], "cinch", "--pool", "new", "pool", "create", "local", "--sync", "invalid", code=2)
         self.assertEqual(json.loads(rejected)["error"]["code"], "usage")
         self.assertEqual(list(self.home.iterdir()), [self.bin])
         data = self.home / "other" / ".repo-pool-bend"

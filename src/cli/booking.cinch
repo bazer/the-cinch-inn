@@ -65,7 +65,8 @@ reservation room current branch = case current.state of
         "{\"checkout\":", quote room.name, ",\"path\":", quote room.path,
         ",\"reservation_id\":", quote lease.key.id, ",\"owner\":", quote lease.key.owner,
         ",\"task\":", quote (protect lease.key.token lease.task), ",\"state\":", quote status, ",\"operation\":", quote op,
-        ",\"error\":", optional-text (protect lease.key.token current.error), ",\"pulled_at\":null,\"claimed_at\":", quote current.started,
+        ",\"error\":", optional-text (protect lease.key.token current.error), ",\"pulled_at\":", optional-text current.pulled,
+        ",\"claimed_at\":", quote current.started,
         ",\"updated_at\":", quote current.updated, extra, "}"]
 
 reservation-output: Room -> Reading -> Option String -> (Int, String)
@@ -109,6 +110,12 @@ problem-name reason = case reason of
 advice: Problem -> String
 advice reason = case reason of
   DirtyCheckout -> "Save your changes on a task branch and check git status."
+  FetchFailed -> "Check remote access and network availability."
+  BaseAhead -> "Preserve unpublished base commits on a branch and reconcile the base with its upstream."
+  RemoteChanged -> "Verify the configured remote against the registered repository."
+  UpstreamInvalid -> "Check the base branch and its configured upstream."
+  SwitchFailed -> "Check for conflicting files, including ignored files. Save them before switching branches."
+  FastForwardFailed -> "Check for diverged commits and conflicting files. Preserve local work."
   WrongBranch -> "Check the working tree and return to the base branch when safe."
   GitInProgress -> "Finish the current Git operation first."
   _ -> "Inspect git cinch status --details and resolve the reported problem."
@@ -122,13 +129,16 @@ not-ready room reason =
     ",\"details\":{\"reason\":", quote (problem-name reason), ",\"checkout\":", quote room.name,
     ",\"next\":", quote next, ",\"reservation_active\":true,\"changes\":null}}}\n"])
 
-blocked: Room -> Operation -> Problem -> String -> (Int, String)
-blocked room op reason changes =
+blocked: Room -> Reading -> Operation -> Problem -> String -> (Int, String)
+blocked room current op reason changes =
   let code = if op == Release then "release_blocked" else "claim_blocked" in
-  let summary = if op == Release then ": Return blocked. " else ": Booking blocked. " in
+  let summary = if op == Release then ": Return blocked. " else ": Claim blocked. " in
+  let details = if op == Claim then string-concat ",\"reservation\":" (reservation room current None) else "" in
+  let files = if op == Claim || string-has-substring "@" changes || string-has-substring "://" changes then ""
+              else string-slice changes 0 512 in
   let next = string-concat (advice reason) " Confirm the previous Git process has stopped. Run git cinch retry." in
   (4, string-concat-all [
     "{\"error\":{\"code\":", quote code, ",\"message\":",
     quote (string-concat-all [room.name, summary, "Reservation retained. ", next]),
-    ",\"details\":{\"reason\":", quote (problem-name reason), ",\"checkout\":", quote room.name,
-    ",\"next\":", quote next, ",\"reservation_active\":true,\"changes\":", optional-text changes, "}}}\n"])
+    ",\"details\":{\"reason\":", quote (problem-name reason), details, ",\"checkout\":", quote room.name,
+    ",\"next\":", quote next, ",\"reservation_active\":true,\"changes\":", optional-text files, "}}}\n"])

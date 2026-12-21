@@ -338,12 +338,14 @@ class ImportRecoveryTest(PoolCase):
         cmd = [*self.preview[:-1], "on-book"]
         self.assertTrue(self.run_import(cmd)["dry_run"])
         for url, error in [(self.root / "seed", "remote_mismatch"),
-                           ("https://user:SECRET@example.invalid/project", "remote_missing")]:
+                           ("https://user:SECRET@example.invalid/project", "remote_mismatch")]:
             self.assertEqual(invoke(self.root, "git", "-C", self.last, "remote", "set-url", "origin", url).returncode, 0)
             r = invoke(self.root, CINCH, "--pool", self.pool, *cmd, "--legacy-stopped")
             self.assertEqual(r.returncode, 2)
             self.assertNotIn("SECRET", r.stderr + r.stdout)
             self.assertEqual(json.loads(r.stderr)["error"]["code"], error)
+        self.assertEqual(invoke(self.root, "git", "-C", self.last, "remote", "remove", "origin").returncode, 0)
+        self.run_import(cmd, code=2, error="remote_missing")
         self.assertFalse(self.first_gate.exists())
         self.assertFalse(self.events())
 

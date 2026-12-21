@@ -10,10 +10,10 @@ routine booking to recovery after a crash.
 
 **Early preview.** [Book, resume and return a room](docs/booking.md) in
 a [disposable pool](docs/pool-creation.md) with one or more repositories,
-independent clones, local bare sources and `--sync none`.
-You can [preview and change sync policies](docs/policy.md) or
-[import a disposable Python pool](docs/import.md). Automatic
-fetching is still under development. Keep the preview away from live pools.
+independent clones and local bare sources. The default [sync policy](docs/policy.md)
+fetches on booking. Choose `both` to fetch again on return or `none` to
+work locally. You can also [import a disposable Python pool](docs/import.md).
+Keep the preview away from live pools.
 See the [roadmap](PLAN.md) for crash testing and compatibility criteria.
 
 ## Build and try it
@@ -21,8 +21,8 @@ See the [roadmap](PLAN.md) for crash testing and compatibility criteria.
 On x86-64 Linux, install Git, Make, Bash, curl, tar, gzip, sha256sum,
 a C toolchain, Clang 19 or newer, current stable Rust with Cargo, Node.js
 24, Python 3.11 or newer and the SQLite development library. The preview
-uses Git at `/usr/bin/git`, coreutils and `/bin/sh`. Tests also use
-util-linux `flock`. Branch switches and retries require it at runtime.
+uses Git at `/usr/bin/git`, GNU coreutils including `timeout`, `/bin/sh`
+and util-linux `flock` at runtime.
 Set `CINCH_CLANG` if Clang has a versioned name.
 The first build downloads and builds the pinned compiler under `.tools/`.
 Allow several minutes and a few GiB of free space.
@@ -54,7 +54,8 @@ without a pool or a reference client. Run `make verify` to include the
 Run `make test-recovery` for the [last-room race and crash tests](docs/recovery.md).
 Run `make test-pools` to check selection, registration, expansion,
 policy changes, legacy imports and interruption recovery.
-All four targets run under `make test`.
+Run `make test-sync` for fast-forward checks, offline returns and recovery
+from a real two-minute fetch timeout. All these targets run under `make test`.
 
 ## Compare the clients
 
