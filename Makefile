@@ -34,7 +34,7 @@ install: bin/git-cinch
 	@test -n "$(PREFIX)" || { echo 'Set PREFIX to a temporary directory.' >&2; exit 2; }
 	install -Dm755 $< "$(PREFIX)/bin/git-cinch"
 
-test: verify probes compare test-recovery test-pools test-sync
+test: verify probes compare test-recovery test-pools test-schema test-sync
 	python3 tests/cli.py
 
 .PHONY: test-completions
@@ -63,6 +63,11 @@ test-pools: bin/git-cinch bin/pause.so .tools/reference/git-inn
 	python3 comparison/test_room_address.py
 	python3 comparison/test_local_sources.py
 	python3 comparison/test_transport.py
+
+.PHONY: test-schema
+test-schema: bin/git-cinch bin/pause.so .tools/reference/git-inn
+	python3 comparison/test_schema.py
+	python3 comparison/test_schema_pool.py
 
 .PHONY: test-sync
 test-sync: bin/git-cinch .tools/reference/git-inn

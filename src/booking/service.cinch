@@ -14,6 +14,7 @@ import platform/linux
 import platform/sqlite
 import relation/eq
 import storage/catalog
+import storage/upgrade (bindings, create-bindings)
 import text/hex
 
 export booking-command
@@ -76,6 +77,15 @@ open-session: Request -> Registry -> Db -> [IO] (Int, String)
 open-session req pool db =
   let hash = hex-encode (sha256-bytes (string-to-bytes req.session)) in
   let file = string-concat-all [pool.root, "/.repo-pool-bend/session-", hash, ".db"] in
+  case bindings db of
+    None -> failure
+    Some False ->
+      if not (req.verb == "book") then no-session (req.verb == "room")
+      else if create-bindings db then lock-session req pool db file else failure
+    Some True -> lock-session req pool db file
+
+lock-session: Request -> Registry -> Db -> String -> [IO] (Int, String)
+lock-session req pool db file =
   if req.verb == "room" then route req pool db
   else if not (session-file file) then unavailable
   else with-db file False failure (\lock -> if begin-write lock True then route req pool db else busy)
@@ -85,4 +95,6 @@ booking-command dest verb args = case parse-request verb args of
   Err message -> usage-error message
   Ok req -> case resolve dest of
     Err issue -> issue
-    Ok path -> with-registry path unknown-pool (open-session req)
+    Ok path ->
+      if req.verb == "room" then with-compatible path unknown-pool (open-session req)
+      else with-upgrade path unknown-pool (open-session req)

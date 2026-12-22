@@ -15,6 +15,8 @@ import pool/report
 import relation/eq
 import storage/catalog
 import storage/schema
+import storage/layout (pending-table)
+import storage/upgrade (ensure-current)
 
 export extend-pool, expand-pool
 
@@ -48,7 +50,8 @@ grow fuel job count index added =
 provision: Registry -> Db -> Repository -> String -> Nat -> Nat -> List String -> [IO] PoolReply
 provision pool db repo source wanted count added =
   let job = Expansion { pool = pool, db = db, repo = repo, source = source, wanted = wanted } in
-  case rows db "SELECT name FROM checkouts UNION ALL SELECT name FROM pending_rooms" [] of
+  if not (execute-sql db pending-table) then broken
+  else case rows db "SELECT name FROM checkouts UNION ALL SELECT name FROM pending_rooms" [] of
     None -> broken
     Some all-rooms -> grow (nat-add wanted (nat-mul 2 (list-length all-rooms))) job count 0 added
 
@@ -85,9 +88,11 @@ expand-existing opts pool db repo = case room-names db repo.name of
 expand-pool: Options -> Registry -> Db -> [IO] PoolReply
 expand-pool opts pool db = case choose-repo db opts.repo of
   Err reply -> diagnostic reply
-  Ok name -> case repository db name of
-    None -> broken
-    Some repo -> expand-existing opts pool db repo
+  Ok name ->
+    if not (ensure-current db pool.root pool.id) then unavailable-pool
+    else case repository db name of
+      None -> broken
+      Some repo -> expand-existing opts pool db repo
 
 extend-repo: Options -> Registry -> Db -> Repository -> List String -> [IO] PoolReply
 extend-repo opts pool db repo added =

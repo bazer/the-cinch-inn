@@ -21,7 +21,7 @@ The preview creates [disposable pools](pool-creation.md). Never point it at a li
 | `pool register` | Path, name, repo, branch, remote, sync, JSON | Duplicate path, linked worktree | Both clients with local collections. Synchronized registration, competing pools and recovery tested in Cinch |
 | `pool expand to` | Count, repo, source, JSON | Interrupted growth, changed source | [Local paths and file URLs](../comparison/test_local_sources.py), idempotent expansion and process death tested |
 | `pool set-sync` | Policy, repo, dry run, JSON | Active rooms, stale configuration | [Policy changes](policy.md) compared. Concurrent changes and crash recovery tested in Cinch. See [network tests](../comparison/test_transport.py) |
-| `pool import` | File, root, legacy stopped, repo, branch, remote, sync, JSON | Unsafe import, bad schema | [Python v1 import](import.md) compared with JSON and terminal output. Interrupted import, replay, races and marker conflicts tested in Cinch. Older SQLite schemas open |
+| `pool import` | File, root, legacy stopped, repo, branch, remote, sync, JSON | Unsafe import, bad schema | [Python v1 import](import.md) compared with JSON and terminal output. Interrupted import, replay, races and marker conflicts tested in Cinch. [Schema 1–5](schema.md) previews, apply and rollback checked |
 | `status` | Room, fast, stale minutes, repo, details, table, JSON, watch, interval, width, color | Bad filter, interrupted watch | [JSON and redirected status](views.md) compared with Git and fast checks. Tables compared. Watch tested on pseudoterminals |
 | `history` | Room, owner, limit, before, heartbeats, repo, details, table, JSON, watch, interval, width, color | Invalid sequence, interrupted watch | [JSON and redirected history](views.md) compared with filters, paging and imported events. Tables compared. Watch tested on pseudoterminals |
 | `doctor` | Sandbox, session, probe remote, JSON | Unhealthy pool, remote failures | [Compared](diagnostics.md) with local sources, writer contention, missing markers and offline remotes. Explicit probes tested on loopback |
@@ -74,6 +74,13 @@ It checks that a blocked return preserves an unsaved file, then removes
 the test file and completes the return with `retry`. The separate tests
 linked above cover interactive sessions and concurrent commands.
 
+## Registry versions
+
+See [registry upgrades](schema.md) for when commands migrate schema 1–4
+to schema 5. The comparison uses a different fixture for each client.
+The preview still requires a private test pool and its preview identifier.
+Sharing a live pool remains unsupported.
+
 ## Reproduce the comparison
 
 - `make test-sync` compares both automatic [sync policies](policy.md),
@@ -84,6 +91,8 @@ linked above cover interactive sessions and concurrent commands.
   HTTPS and native Git servers cover clone, expansion, offline booking,
   retry and the sandbox probe. The HTTPS tests include Git's smart HTTP
   protocol and a static file server.
+- `make test-schema` checks supported layouts, interrupted transactions,
+  unsupported versions and recovery from offline copies.
 - `make test-ssh` runs the [SSH fixture](pool-creation.md#ssh-sources)
   separately from `make test`. CI runs both targets.
 - `make compare` verifies the captures, compares the public commands and

@@ -41,7 +41,10 @@ still-current ctx =
   else if not (registration-path ctx.room.path ctx.room.root) then False
   else if not (marker-matches ctx.gate ctx.room) then False
   else case preview-id ctx.room.root of
-    Some id -> if id == ctx.room.id then registered ctx.db ctx.room else False
+    Some id ->
+      if not (id == ctx.room.id) then False
+      else if ctx.request.verb == "room" then compatible-binding ctx.db ctx.room
+      else registered ctx.db ctx.room
     None -> False
 
 fresh: Context -> [IO] Option Reading

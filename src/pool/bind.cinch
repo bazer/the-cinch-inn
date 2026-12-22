@@ -11,6 +11,8 @@ import platform/sqlite
 import relation/eq
 import storage/catalog
 import storage/schema
+import storage/layout (pending-table)
+import storage/upgrade (upgrade-locked, ensure-current)
 
 export bind-existing, registration-conflict, foreign-marker
 
@@ -115,7 +117,8 @@ reserve pool db room repo first nonce files =
   let sql = "INSERT INTO pending_rooms(name,repository,files,nonce,head) VALUES(?,?,?,?,?)" in
   let job = Enrollment { db = db, pool = pool, room = room, files = files, nonce = nonce } in
   if not (begin-write db True) then diagnostic busy
-  else if not (matches-registry db pool) then changed
+  else if not (upgrade-locked db pool.root pool.id) then changed
+  else if not (execute-sql db pending-table) then broken
   else if not (bind-source db repo first) then changed
   else if not (change-one db sql [room.name, room.config.name, files, nonce, room.path]) then broken
   else if not (commit-write db) then broken
@@ -140,11 +143,14 @@ start pool db room repo first =
 pending-marker: Registry -> Db -> Room -> Repository -> Bool -> [IO] PoolReply
 pending-marker pool db room repo first =
   let sql = "SELECT name,repository,files,nonce,head FROM pending_rooms WHERE name=? OR head=?" in
-  case rows db sql [room.name, room.path] of
+  if scalar db "SELECT count(*) FROM sqlite_schema WHERE name='pending_rooms'" [] == Some "0" then
+    start pool db room repo first
+  else case rows db sql [room.name, room.path] of
     Some [] -> start pool db room repo first
     Some [[name, owner, files, nonce, path]] ->
       if not (name == room.name && owner == room.config.name && path == room.path) then registration-conflict
       else if not (string-length nonce == 32 && not (string-has-substring "/" nonce)) then changed
+      else if not (ensure-current db pool.root pool.id) then changed
       else publish-marker (Enrollment { db = db, pool = pool, room = room, files = files, nonce = nonce })
     None -> broken
     _ -> registration-conflict

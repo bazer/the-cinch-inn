@@ -43,6 +43,7 @@ menu-for: String -> String -> Registry -> Db -> [IO] Result PoolReply Menu
 menu-for name branch pool db =
   let sql = "SELECT name FROM checkouts WHERE ?1='' OR name=?1 ORDER BY name" in
   if not (exec-sql db "BEGIN" []) then Err broken
+  else if not (cleanup-schema db) then Err no-tracking
   else case rows db sql [name] of
     None -> Err broken
     Some records -> case names records [] of
@@ -105,7 +106,7 @@ approve root menu items = case items of
     case answer (string-concat-all (concat [map entry items, [prompt]])) of
       reply ->
         if elem reply ["y", "Y", "yes", "YES"] then
-          with-registry root unavailable-pool (remove-interactive menu.identity items)
+          with-compatible root unavailable-pool (remove-interactive menu.identity items)
         else report 0 "Cancelled."
 
 present: Destination -> String -> String -> PoolReply -> [IO] PoolReply

@@ -1,3 +1,4 @@
+import cli/booking (usage-error)
 import cli/json
 import cli/pool
 import data/bool
@@ -17,7 +18,14 @@ import relation/eq
 import storage/catalog
 import text/scan (string-drop, string-split-on)
 
+export cleanup-schema, no-tracking
 export Selection (..), reviewed-items, remove-reviewed, remove-interactive
+
+no-tracking: PoolReply
+no-tracking = diagnostic (usage-error "Cleanup requires a supported pool with tracking metadata.")
+
+cleanup-schema: Db -> [IO] Bool
+cleanup-schema db = elem (scalar db "PRAGMA user_version" []) [Some "2", Some "3", Some "4", Some "5"]
 
 data ReviewBinding = { path: String, config: Repository, files: String, comparison: List String }
 data Selection = { name: String, ref: String, tip: String, approval: Option ReviewBinding }
@@ -106,7 +114,7 @@ data Job = { db: Db, room: Room, gate: Db, item: Selection, version: String, app
 current: Job -> [IO] Bool
 current job =
   if not (same-file job.db && same-file job.gate && marker-matches job.gate job.room &&
-          registered job.db job.room && registration-path job.room.path job.room.root &&
+          cleanup-schema job.db && compatible-binding job.db job.room && registration-path job.room.path job.room.root &&
           same-room job.item job.room) then False
   else case held-room job.db job.room.name of
     Some "" -> case scalar job.db "PRAGMA data_version" [] of
@@ -211,6 +219,7 @@ remove-reviewed = execute summary
 execute: String -> List Selection -> Bool -> Registry -> Db -> [IO] PoolReply
 execute sql items apply pool db =
   if not (exec-sql db "PRAGMA query_only=ON" []) then broken
+  else if not (cleanup-schema db) then no-tracking
   else case row db sql [actions pool db apply items []] of
     Some [message, failures] -> report (if failures == "0" then 0 else 4) message
     _ -> broken

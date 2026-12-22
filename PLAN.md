@@ -165,7 +165,7 @@ release the room. A different task from the winner must return
 
 ### 6. Qualify on-disk compatibility
 
-- [ ] Test copies of fixtures for schemas 1–5. Verify migrations preserve
+- [x] Test copies of [schema 1–5 fixtures](docs/schema.md). Verify migrations preserve
   reservations, history, remote bindings and policies. Reject unsupported
   schemas without modifying them. Rehearse backup and restore.
 - [ ] Use disposable pools to check both directions of handoff, including

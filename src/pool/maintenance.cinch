@@ -52,7 +52,10 @@ inspect room = case review room of
     string-join (map branch result.branches) ",", "]}"]
 
 held-room: Db -> String -> [IO] Option String
-held-room db name = scalar db (string-concat-all [
+held-room db name =
+  if scalar db "SELECT count(*) FROM sqlite_schema WHERE name='sessions'" [] == Some "0" then
+    scalar db "SELECT CASE WHEN EXISTS(SELECT 1 FROM leases WHERE checkout=?1) THEN 'reserved' ELSE '' END" [name]
+  else scalar db (string-concat-all [
   "SELECT CASE WHEN EXISTS(SELECT 1 FROM leases WHERE checkout=?1) THEN 'reserved' ",
   "WHEN EXISTS(SELECT 1 FROM sessions WHERE checkout=?1) THEN 'binding_without_lease' ELSE '' END"]) [name]
 
@@ -114,6 +117,8 @@ render db json result = case result of
 preview: String -> Bool -> Registry -> Db -> [IO] PoolReply
 preview repo json pool db =
   if not (exec-sql db "BEGIN" []) then broken
+  else if scalar db "PRAGMA user_version" [] == Some "1" then
+    diagnostic (problem 2 "schema_version" "Maintenance requires tracking metadata in schema 2 or later.")
   else case scalar db "SELECT ?1='' OR EXISTS(SELECT 1 FROM repositories WHERE name=?1)" [repo] of
     Some "0" -> diagnostic (problem 2 "repo_not_found" "Unknown repository.")
     Some "1" -> case rows db "SELECT name FROM checkouts WHERE ?1='' OR repository=?1 ORDER BY name" [repo] of

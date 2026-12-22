@@ -29,7 +29,7 @@ invalid = Err (problem 2 "binding_invalid" "Checkout marker does not match the p
 verify: String -> String -> String -> String -> Registry -> Db -> [IO] Bool
 verify path root id name pool db =
   if not (root == pool.root && id == pool.id) then False
-  else case locate db pool name of
+  else case compatible-room db pool name of
     None -> False
     Some room -> room.path == path && registration-path path root
 

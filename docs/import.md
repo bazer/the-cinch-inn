@@ -1,11 +1,11 @@
 # Import a disposable Python Repo Pool
 
 `git cinch --pool PATH pool import` reads a version 1 Python `repo-pool.json`.
-This
-preview accepts test data under a private workspace in `/tmp`. Keep it
-away from live clones. Use a fresh destination or a disposable schema 5
-pool created by this build. Upgrading older SQLite pools and sharing a
-pool between clients are separate [roadmap items](../PLAN.md).
+The preview accepts test data under a private workspace in `/tmp`. Keep it
+away from live clones. Use a fresh destination or a disposable pool
+created by this build. On a supported [older registry](schema.md), an
+import preview preserves the original schema. Applying a new import
+upgrades the registry in the same transaction.
 
 ## Try a complete import
 
