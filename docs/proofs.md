@@ -111,8 +111,12 @@ reference helper lemmas `reject_base` and `reject_tip`.
   The claim laws pin the start event. The retry, claim, release and failure
   journal lemmas pin events for retries and completions. A temporary
   change from Reserved to NotReady on takeover failed compilation.
-- Public status and history token projections are open until the query
-  builders exist. The [Stage 3B tests](booking.md) cover Git, the stored
+- Public status and history projections are **tested**. The
+  [view tests](../comparison/test_views.py) include a live token in a
+  task, error, branch and filename and check that it stays private.
+  The [query builders](../src/storage/views.cinch) use explicit JSON
+  fields. A formal proof of these projections remains open.
+- The [Stage 3B tests](booking.md) cover Git, the stored
   session slot, transaction rollback and stale completions.
   The [Stage 3C tests](recovery.md) cover process death. The [Stage 2C models](concurrency.md) check
   concurrent interleavings over finite inputs.

@@ -178,6 +178,8 @@ release the room. A different task from the winner must return
 
 ### 7. Publish the comparison and first release
 
+- [x] Add [reproducible build, runtime and source measurements](docs/benchmarks.md)
+  with a CI check of the native measurement protocol.
 - [ ] Compare the native binaries on the same Linux host with equivalent
   fixtures. Report cold and incremental build times, peak memory, binary
   size, and median and 95th percentile latency for booking, return and

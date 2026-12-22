@@ -96,4 +96,8 @@ Run `make compare-lifecycle` to compare a complete booking and return
 including its event history with Git Inn 0.8.0. Run `make compare` for pool
 creation, rollback, locking and the rest of the comparison suite. The
 [compatibility table](docs/compatibility.md) lists the supported commands,
-known differences and tests reserved for later stages.
+known differences and coverage limits.
+
+See [native measurements](docs/benchmarks.md) to compare build time,
+peak memory, binary size, booking and return latency, status and Git fetch
+on the same Linux host. The scripts use private clones and temporary pools.
