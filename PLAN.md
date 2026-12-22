@@ -145,6 +145,8 @@ release the room. A different task from the winner must return
   suggestions. Validate command forms before selecting a pool.
 - [x] Add [shell completions](docs/completions.md) for Bash, Zsh and Fish.
   Test both `git cinch` and `git-cinch` with the command catalog.
+- [x] Compare booking, return, lookup, heartbeat and recovery messages
+  on terminals and with redirected output.
 - [ ] Run every row in the compatibility table against both clients.
   Check generated instructions and completions use `git cinch` throughout.
 

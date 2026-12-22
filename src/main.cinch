@@ -7,6 +7,7 @@ import pool/discovery
 import terminal/screen (reply)
 import cli/pool
 import booking/service
+import terminal/booking
 import cli/show
 import cli/diagnostics
 import cli/maintenance
@@ -62,7 +63,7 @@ write-reply fd text status =
 
 respond: Reply -> [IO] Int
 respond reply = case reply of
-  BookingCommand root verb args -> case booking-command root verb args of
+  BookingCommand root verb args -> case booking-reply verb args (booking-command root verb args) of
     (0, text) -> write-reply 1 text 0
     (code, text) -> write-reply 2 text code
   InspectionCommand root verb args -> case diagnose root verb args of

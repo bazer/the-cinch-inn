@@ -6,6 +6,11 @@ Use a fresh private workspace in `/tmp`. The client checks the preview
 identifier before opening a registry for writes. Keep it away from live
 pools. Cross-client access is still unqualified.
 
+When standard output is a terminal, booking commands print a short
+confirmation or a recovery message. Redirecting output or using `--json`
+keeps the machine-readable result. A successful `room --path` prints only
+the verified path. Errors go to standard error in either mode.
+
 ## Try it
 
 Run `make` and then paste this block at the repository root. The environment

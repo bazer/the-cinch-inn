@@ -1,0 +1,58 @@
+import data/bool
+import data/list
+import data/option
+import data/result
+import data/string
+import platform/linux
+import relation/eq
+import terminal/display (safe)
+import text/json/value (JsonValue, json-document, json-document-value, json-object-lookup, json-value-string)
+
+export booking-reply
+
+-- Format only the fields intended for display, after the operation has
+-- released the registry and session locks. Keep task and owner private.
+field: JsonValue -> String -> String
+field object key = case json-object-lookup object key of
+  None -> ""
+  Some item -> case json-value-string item of
+    Some text -> safe text
+    None -> ""
+
+failure: JsonValue -> String
+failure error =
+  let message = field error "message" in
+  let code = field error "code" in
+  let changes = case json-object-lookup error "details" of
+        None -> ""
+        Some details -> field details "changes" in
+  if code == "storage_error" then "SQLite failed. Inspect status before retrying."
+  else if changes == "" then message
+  else string-concat-all [message, " Changes: ", changes]
+
+success: String -> JsonValue -> String
+success verb body =
+  let name = field body "checkout" in
+  let path = field body "path" in
+  let state = field body "state" in
+  let branch = field body "branch" in
+  let current = if branch == "" then "detached HEAD" else branch in
+  if field body "status" == "free" then string-concat-all ["Returned ", name, " (free)"]
+  else if verb == "room" then string-concat-all [name, "  ", field body "repository", "  ", current, "\n", path]
+  else if verb == "resume" then
+    string-concat-all ["Resumed ", name, " (", state, ")\nBranch: ", current, "\n", path]
+  else string-concat-all ["Booked ", name, " (", state, ")\n", path]
+
+booking-reply: String -> List String -> (Int, String) -> [IO] (Int, String)
+booking-reply verb args response = case response of
+  (code, text) ->
+    if elem "--json" args || (code == 0 && elem "--path" args) || not stdout-terminal then response
+    else case json-document (string-to-bytes text) of
+      Err _ -> response
+      Ok document ->
+        let body = json-document-value document in
+        let message = if code == 0 then success verb body
+                      else case json-object-lookup body "error" of
+                        None -> "Could not read the error response."
+                        Some error -> failure error in
+        (code, string-concat message "\n")
