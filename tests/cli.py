@@ -49,7 +49,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(list(self.bin.iterdir()), [self.bin / "git-cinch"])
         for paths in [[self.bin], [REFERENCE], [self.bin, REFERENCE], [REFERENCE, self.bin]]:
             if self.bin in paths:
-                self.assertEqual(self.cli(paths, "cinch", "--version"), "git-cinch 0.1.0-dev\n")
+                self.assertEqual(self.cli(paths, "cinch", "--version"), "git-cinch 0.1.0\n")
             if REFERENCE in paths:
                 self.assertEqual(self.cli(paths, "inn", "--version"), "git-inn 0.8.0\n")
 
@@ -68,7 +68,7 @@ class CliTest(unittest.TestCase):
         details = self.cli([self.bin], "cinch", "--version", "--details")
         revision = next(line.split("=")[1] for line in (ROOT / "scripts/toolchain.sh")
                         .read_text().splitlines() if line.startswith("revision="))
-        self.assertEqual(details, f"git-cinch 0.1.0-dev\ncinch seed {revision}\nschema 5\n")
+        self.assertEqual(details, f"git-cinch 0.1.0\ncinch seed {revision}\nschema 5\n")
 
     def test_unsupported_commands_preserve_storage(self):
         for args, code in [(["book", "secret"], "usage"), (["status"], "pool_not_found")]:

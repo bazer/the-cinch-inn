@@ -22,7 +22,7 @@ import prim/sys
 import relation/eq
 
 version: String
-version = "git-cinch 0.1.0-dev\n"
+version = "git-cinch 0.1.0\n"
 
 data Reply
   | Show: String -> Reply
