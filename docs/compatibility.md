@@ -10,7 +10,7 @@ The preview creates [disposable pools](pool-creation.md). Never point it at a li
 | --- | --- | --- | --- |
 | Global selection | `--pool`, `REPO_POOL`, discovery, `--repo` | Invalid pool, ambiguous repository | [Discovery](discovery.md) compared for options, environment, parent directories and external markers. Booking accepts `--repo` |
 | `help`, `help commands` | Text, `-h`, direct `--help` | Unknown topic | [Catalog](../src/cli/catalog.cinch) checked against the capture. [Topic pages and usage diagnostics](../comparison/test_help.py) compared with Git Inn |
-| `--version` | Text, `--details` | Extra operand, invalid flag | Identity checked separately. Extra operand compared |
+| `--version` | Text, `--details` | Extra operand, invalid flag | Identity checked separately. Extra operands, unknown, repeated and invalid flags compared |
 | `pool create` | Source, count, name, zone, repo, branch, remote, sync, JSON | Interrupted setup, invalid source | All three policies. Multiple repositories, schema, output and interrupted creation checked |
 | `book` | Task, repo, session, JSON | No room, busy, conflict, failed claim | Both clients, repeat, conflict, failed fetch and no room. Concurrent same-session calls tested |
 | `room` | Session, path, JSON | Missing session, unsafe path, changed binding | Both clients, path, JSON, stale heartbeat and [GitHub address handling](../comparison/test_room_address.py). Control characters withheld from terminal and path output. Marker and binding refusals tested |
@@ -60,6 +60,20 @@ rooms and recovery after a local source becomes available.
 The preview only manages its own
 disposable pools. It rejects unsupported commands with exit 2.
 
+## Public command coverage
+
+[The CLI comparison](../comparison/test_public.py) invokes each client
+through Git with a private command search path. It requires a successful
+call for each of the 17 [command topics](../comparison/test_help.py).
+It checks version and help separately and compares JSON, event order,
+exit codes and output streams across independent pools.
+
+The test parses the five agent examples into words, checks the selected
+executable, pool and repository, and runs them as another session.
+It checks that a blocked return preserves an unsaved file, then removes
+the test file and completes the return with `retry`. The separate tests
+linked above cover interactive sessions and concurrent commands.
+
 ## Reproduce the comparison
 
 - `make test-sync` compares both automatic [sync policies](policy.md),
@@ -72,9 +86,9 @@ disposable pools. It rejects unsupported commands with exit 2.
   protocol and a static file server.
 - `make test-ssh` runs the [SSH fixture](pool-creation.md#ssh-sources)
   separately from `make test`. CI runs both targets.
-- `make compare` verifies the captures, compares pool creation and common commands, and
-  runs the reference lifecycle twice in independent fixtures. It deliberately
-  changes an ID, event order, error code and exit status to test the comparator.
+- `make compare` verifies the captures, compares the public commands and
+  runs the reference lifecycle twice in independent fixtures. It changes
+  an ID, event order, error code and exit status to test the comparator.
 - `python3 comparison/compare.py .tools/reference/git-inn --history` runs the
   full positive control, including event history.
 - `make compare-lifecycle` compares the actual Cinch binary to the reference.

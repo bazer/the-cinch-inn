@@ -113,6 +113,7 @@ probes: bin/probe
 compare: compare-lifecycle
 	python3 comparison/test_compare.py
 	python3 comparison/test_help.py
+	python3 comparison/test_public.py
 	python3 comparison/test_create.py
 	python3 comparison/test_booking.py
 	python3 comparison/test_booking_terminal.py
