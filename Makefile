@@ -30,9 +30,22 @@ bin/git-cinch: $(application) $(native) .tools/cinch src/build/width.cinch Makef
 		--native-object "$$($(CC) -print-file-name=libsqlite3.so)" -o $@
 	test -x $@ && touch $@
 
+.PHONY: uninstall package test-release
+export PREFIX TAG
 install: bin/git-cinch
-	@test -n "$(PREFIX)" || { echo 'Set PREFIX to a temporary directory.' >&2; exit 2; }
-	install -Dm755 $< "$(PREFIX)/bin/git-cinch"
+	@test -n "$$PREFIX" || { echo 'Set PREFIX to the installation directory.' >&2; exit 2; }
+	install -DTm755 -- "$<" "$$PREFIX/bin/git-cinch"
+
+uninstall:
+	@test -n "$$PREFIX" || { echo 'Set PREFIX to the installation directory.' >&2; exit 2; }
+	@cmp -s -- bin/git-cinch "$$PREFIX/bin/git-cinch" || { echo 'Installed binary differs or is missing.' >&2; exit 1; }
+	rm -- "$$PREFIX/bin/git-cinch"
+
+package: bin/git-cinch
+	bash scripts/package.sh "$$TAG"
+
+test-release: package .tools/reference/git-inn
+	python3 tests/release.py
 
 test: verify probes compare test-recovery test-pools test-schema test-handoff test-sync
 	python3 tests/cli.py

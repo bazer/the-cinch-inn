@@ -23,6 +23,16 @@ with a read-only preview. Start with a new pool on a local filesystem.
 Keep each clone under a single manager.
 See the [roadmap](PLAN.md) for crash testing and compatibility criteria.
 
+## Install Git Cinch
+
+[Install the Linux x86-64 binary](docs/installation.md) from the
+[0.1.0 release](https://github.com/bazer/the-cinch-inn/releases/tag/v0.1.0)
+and verify its SHA-256 checksum. The guide covers
+[agent sessions](docs/installation.md#agent-example) and
+[removal](docs/installation.md#remove). The executable works alongside
+`git inn` and uses a separate command name. Read the
+[compatibility limits](docs/handoff.md) before choosing a pool.
+
 ## Build and try it
 
 On x86-64 Linux, install Git, Make, Bash, curl, tar, gzip, sha256sum,
@@ -56,6 +66,7 @@ version requests work outside a pool.
 prefix=$(mktemp -d)
 make install PREFIX="$prefix"
 PATH="$prefix/bin:$PATH" git cinch help
+make uninstall PREFIX="$prefix"
 ```
 
 Only `git-cinch` is installed. No aliases, shell startup files or other
