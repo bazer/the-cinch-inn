@@ -89,7 +89,14 @@ class HelpTest(unittest.TestCase):
                     self.assertNotIn("SECRET", result.stderr)
                     problem = json.loads(result.stderr)["error"]
                     self.assertEqual(problem["code"], "usage")
-                    messages.append(problem["message"].replace("git inn ", "git cinch "))
+                    message = problem["message"].replace("git inn ", "git cinch ")
+                    if "--source" in args:
+                        # Cinch disables HTTP helpers, so it omits that suggestion.
+                        warning = "Supply a source without credentials, query or fragment."
+                        hint = " Use a Git credential helper." if cli == REFERENCE else ""
+                        self.assertEqual(message, warning + hint)
+                        message = warning
+                    messages.append(message)
             self.assertEqual(marker.read_bytes(), b"broken marker")
             self.assertEqual(marker.stat().st_ctime_ns, before)
             self.assertEqual(list(marker.parent.glob(marker.name + "*")), [marker])

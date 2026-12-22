@@ -9,7 +9,26 @@ import terminal/display (safe)
 import text/scan (string-drop)
 import text/uri (uri-decode)
 
-export local-source, source-path, file-url, file-path
+export validated-source, source-path, file-url, file-path, network-url
+
+-- Keep the original URL for Git. Reject ambiguous escapes and decoded
+-- controls before Git can send a request to the server.
+safe-tail: String -> Bool
+safe-tail tail = case uri-decode tail of
+  Err _ -> False
+  Ok decoded -> safe decoded == decoded && not (string-has-substring " " tail)
+
+-- Only addresses using one of the supported transports are eligible for
+-- cloning. Never put a credential-bearing URL in a child argument.
+network-url: String -> Bool
+network-url source =
+  let tail = if string-has-prefix "https://" source then string-drop 8 source
+             else if string-has-prefix "http://" source then string-drop 7 source
+             else if string-has-prefix "git://" source then string-drop 6 source
+             else "" in
+  not (tail == "" || string-has-prefix "/" tail || string-has-prefix "-" tail) &&
+    not (any (\part -> string-has-substring part tail) ["@", "?", "#", "\\"]) &&
+    safe-tail tail
 
 file-url: String -> Bool
 file-url source = string-has-prefix "file://" source
@@ -42,7 +61,9 @@ source-path source =
     None -> None
     Some path -> if string-has-prefix "/tmp/" path then Some path else None
 
-local-source: String -> [IO] Option String
-local-source source = case source-path source of
-  None -> None
-  Some path -> if file-url source then Some source else Some path
+validated-source: String -> [IO] Option String
+validated-source source =
+  if network-url source then Some source
+  else case source-path source of
+    None -> None
+    Some path -> if file-url source then Some source else Some path

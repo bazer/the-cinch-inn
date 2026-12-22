@@ -74,7 +74,7 @@ offline-source source =
 -- Provisioning may identify an offline source to report the selected
 -- destination. Clone still verifies the physical repository before use.
 provision-source: String -> [IO] Option String
-provision-source source = case local-source source of
+provision-source source = case validated-source source of
   Some path -> Some path
   None -> offline-source source
 
@@ -100,8 +100,8 @@ bound-remote path repo = case remote-identity path repo of
   None -> False
   Some identity -> identity == repo.identity
 
--- Only a verified local source may be reused to provision more clones
--- in the disposable preview. Never pass network credentials to clone.
+-- Check the exact source before contacting the remote. Never pass
+-- a credential-bearing URL to clone, fetch or a sandbox probe.
 verified-source: String -> Repository -> [IO] Option String
 verified-source path repo = configured-source path repo False
 
@@ -112,9 +112,9 @@ configured-source: String -> Repository -> Bool -> [IO] Option String
 configured-source path repo cloning = case fetch-url path repo of
   None -> None
   Some url ->
-    if file-url url then
+    if file-url url || network-url url then
       if not (source-digest url == repo.identity) then None
-      else if cloning then provision-source url else local-source url
+      else if cloning then provision-source url else validated-source url
     else if not (network-prefix url == "") then None
     else case resolve-local path url of
       Some source -> if source-digest source == repo.identity then Some source else None

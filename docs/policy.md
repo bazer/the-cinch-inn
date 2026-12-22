@@ -108,12 +108,13 @@ A retry starts with fresh checks and repeats the recorded operation.
 ### Preview limits and tests
 
 Use trusted independent clones with a [local source](pool-creation.md#local-file-urls)
-below `/tmp`. The client can compare the identity of a configured URL during
-registration and import. It excludes user information from a URI
+below `/tmp` or a [network source](pool-creation.md#network-sources).
+The client compares the identity of a configured URL during registration
+and import. It excludes user information from a URI
 authority, preserves the path, query and fragment, and treats SCP-style
 addresses as opaque. The registry stores a digest. Multiple fetch URLs
-are rejected. Network URLs cannot be used to fetch or expand in this
-preview. Use trusted local Git configuration and hooks.
+are rejected. Fetch and expansion require a single verified source
+with a permitted protocol. Use trusted local Git configuration and hooks.
 
 Run `make test-sync` for the [process tests](../comparison/test_sync.py).
 Both automatic policies are compared with Git Inn 0.8.0 in independent

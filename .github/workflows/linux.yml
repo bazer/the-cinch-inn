@@ -15,7 +15,7 @@ jobs:
           persist-credentials: false
       - run: |
           sudo apt-get update
-          sudo apt-get install -y clang-19 libsqlite3-dev util-linux zsh fish bash-completion
+          sudo apt-get install -y clang-19 libsqlite3-dev util-linux zsh fish bash-completion openssl
           rustc --version
           node --version
       - run: make toolchain

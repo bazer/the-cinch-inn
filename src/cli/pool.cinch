@@ -124,7 +124,7 @@ options: Options -> List String -> Result String Options
 options opts args = case args of
   [] ->
     if unsafe-source opts then
-      Err "Supply a source without credentials, query or fragment. Use a Git credential helper."
+      Err "Supply a source without credentials, query or fragment."
     else if opts.action == "set-sync" then
       if opts.sync == "" then invalid-policy else Ok opts
     else if opts.action == "import" then

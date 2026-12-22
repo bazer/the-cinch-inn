@@ -103,7 +103,7 @@ local room valid =
         None -> missing "Check read access to the Git index."
         Some _ -> ok
 
--- Consult the bound local source only when explicitly requested. Use
+-- Consult the bound source only when explicitly requested. Use
 -- ls-remote with the exact base ref and no credential helper or prompts.
 remote: Room -> [IO] Finding
 remote room =
@@ -114,9 +114,8 @@ remote room =
   else case verified-source room.path repo of
     None -> bad
     Some source ->
-      let args = ["-C", room.path, "-c", "credential.interactive=false", "-c", "credential.helper=",
-                  "ls-remote", "--exit-code", "--refs", "--", source, local-ref repo] in
-      case timed-git "5s" args of
+      let args = ["ls-remote", "--exit-code", "--refs", "--", source, local-ref repo] in
+      case transport-git source "5s" args of
         None -> missing "Check connectivity, noninteractive access and the remote base branch."
         Some _ -> ok
 

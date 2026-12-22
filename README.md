@@ -10,7 +10,8 @@ routine booking to recovery after a crash.
 
 **Early preview.** [Book, resume and return a room](docs/booking.md) in
 a [disposable pool](docs/pool-creation.md) with one or more repositories,
-independent clones and local repositories, including [file URLs](docs/pool-creation.md#local-file-urls).
+independent clones, [local repositories](docs/pool-creation.md#local-file-urls)
+and [network sources](docs/pool-creation.md#network-sources).
 The default [sync policy](docs/policy.md)
 fetches on booking. Choose `both` to fetch again on return or `none` to
 work locally. You can also [import a disposable Python pool](docs/import.md).
@@ -67,8 +68,10 @@ Run `make test-recovery` for the [last-room race and crash tests](docs/recovery.
 Run `make test-pools` to check selection, registration, expansion,
 policy changes, legacy imports, [pool discovery](docs/discovery.md) and
 interruption recovery.
-Run `make test-sync` for fast-forward checks, offline returns and recovery
-from a real two-minute fetch timeout. All these targets run under `make test`.
+The network tests use `openssl` for temporary certificates and Git's
+`daemon` and `http-backend` commands on loopback. Run `make test-sync`
+for fast-forward checks, offline returns and recovery from a real
+two-minute fetch timeout. All these targets run under `make test`.
 
 ## Compare the clients
 

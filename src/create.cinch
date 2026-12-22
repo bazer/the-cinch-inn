@@ -80,7 +80,7 @@ prepare root opts repo = case random-id of
 -- rooms, so even a failed clone reports the selected destination.
 creation-source: String -> String -> [IO] Option String
 creation-source target source =
-  if exists target then provision-source source else local-source source
+  if exists target then provision-source source else validated-source source
 
 create-pool: String -> Options -> [IO] PoolReply
 create-pool target opts = case creation-source target opts.source of
