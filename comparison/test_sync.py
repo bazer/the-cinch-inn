@@ -289,7 +289,7 @@ class SyncSafety(PoolCase):
             ("web", "https://user:SECRET@example.invalid/team/a@b?key=value#part",
              "https://example.invalid/team/a@b?key=value#part"),
             ("ssh", "git@example.invalid:project/repo.git", "git@example.invalid:project/repo.git"),
-            ("file", self.server.as_uri(), self.server.as_uri()),
+            ("file", (self.root / "offline.git").as_uri(), (self.root / "offline.git").as_uri()),
         ]:
             with self.subTest(name=name):
                 room = self.root / name

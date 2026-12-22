@@ -138,7 +138,7 @@ class CreateTest(unittest.TestCase):
         self.assertEqual(list(unsafe.iterdir()), [])
         before = set(self.root.iterdir())
         self.rejected(self.create(source="https://user:SECRET@example.invalid/test.git"))
-        for remote in ["missing.git", "seed"]:
+        for remote in ["missing.git", "seed/.git/objects"]:
             result = self.create(source=remote)
             self.rejected(result, 4, "clone_failed")
             self.assertNotIn("SECRET", result.stderr)

@@ -62,7 +62,7 @@ find-source pool db repo names = case names of
     None -> find-source pool db repo rest
     Some room ->
       if not (usable-marker room) then find-source pool db repo rest
-      else case verified-source room.path repo of
+      else case clone-source room.path repo of
         None -> find-source pool db repo rest
         Some source -> Some source
 
@@ -76,10 +76,10 @@ expand-existing opts pool db repo = case room-names db repo.name of
     else if opts.source == "" then case find-source pool db repo names of
       None -> diagnostic (problem 2 "source_required" "No safe clone source found. Supply --source matching the registered remote.")
       Some source -> provision pool db repo source opts.total count []
-    else case canonical opts.source of
+    else case provision-source opts.source of
       None -> mismatch
       Some source ->
-        if not (string-has-prefix "/tmp/" source && source-digest source == repo.identity) then mismatch
+        if not (source-digest source == repo.identity) then mismatch
         else provision pool db repo source opts.total count []
 
 expand-pool: Options -> Registry -> Db -> [IO] PoolReply

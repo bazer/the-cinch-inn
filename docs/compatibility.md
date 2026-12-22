@@ -19,7 +19,7 @@ The preview creates [disposable pools](pool-creation.md). Never point it at a li
 | `retry` | Session, JSON | Busy, pending claim, failed return | Both clients, blocked claim and return. Also tested interrupted transactions and busy Git |
 | `pool` | JSON | Invalid pool | Ordered multi-repository inventory compared |
 | `pool register` | Path, name, repo, branch, remote, sync, JSON | Duplicate path, linked worktree | Both clients with local collections. Synchronized registration, competing pools and recovery tested in Cinch |
-| `pool expand to` | Count, repo, source, JSON | Interrupted growth, changed source | Local sources, idempotent expansion and process death tested |
+| `pool expand to` | Count, repo, source, JSON | Interrupted growth, changed source | [Local paths and file URLs](../comparison/test_local_sources.py), idempotent expansion and process death tested |
 | `pool set-sync` | Policy, repo, dry run, JSON | Active rooms, stale configuration | [Policy changes](policy.md) compared. Concurrent changes and crash recovery tested in Cinch. Local fetch only |
 | `pool import` | File, root, legacy stopped, repo, branch, remote, sync, JSON | Unsafe import, bad schema | [Python v1 import](import.md) compared with JSON and terminal output. Interrupted import, replay, races and marker conflicts tested in Cinch. Older SQLite schemas open |
 | `status` | Room, fast, stale minutes, repo, details, table, JSON, watch, interval, width, color | Bad filter, interrupted watch | [JSON and redirected status](views.md) compared with Git and fast checks. Tables compared. Watch tested on pseudoterminals |
