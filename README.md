@@ -11,7 +11,8 @@ routine booking to recovery after a crash.
 **Early preview.** [Book, resume and return a room](docs/booking.md) in
 a [disposable pool](docs/pool-creation.md) with one or more repositories,
 independent clones, [local repositories](docs/pool-creation.md#local-file-urls)
-and [network sources](docs/pool-creation.md#network-sources).
+and [network sources](docs/pool-creation.md#network-sources), including
+[SSH](docs/pool-creation.md#ssh-sources).
 The default [sync policy](docs/policy.md)
 fetches on booking. Choose `both` to fetch again on return or `none` to
 work locally. You can also [import a disposable Python pool](docs/import.md).
@@ -72,6 +73,11 @@ The network tests use `openssl` for temporary certificates and Git's
 `daemon` and `http-backend` commands on loopback. Run `make test-sync`
 for fast-forward checks, offline returns and recovery from a real
 two-minute fetch timeout. All these targets run under `make test`.
+
+Run `make test-ssh` separately with Docker or use
+`make test-ssh CONTAINER_ENGINE=podman`. The test builds an image and
+exercises both clients in a disposable container with only loopback,
+temporary keys and its own SSH agent. No home directories are mounted.
 
 ## Compare the clients
 

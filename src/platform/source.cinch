@@ -1,4 +1,5 @@
 import data/bool
+import data/char
 import data/list
 import data/option
 import data/result
@@ -6,10 +7,32 @@ import data/string
 import platform/linux
 import relation/eq
 import terminal/display (safe)
-import text/scan (string-drop)
+import text/scan (string-drop, string-split-on)
 import text/uri (uri-decode)
 
-export validated-source, source-path, file-url, file-path, network-url
+export validated-source, source-path, file-url, file-path, network-url, ssh-source
+
+-- A colon denotes an SCP address only before the first slash. Reject
+-- remote-helper syntax (name::value) and ambiguous user or host names.
+host-part: String -> Bool
+host-part part =
+  not (part == "" || string-has-prefix "-" part) &&
+  all (\c -> is-ascii-alpha-numeric c || c == '.' || c == '_' || c == '-') (unpack part)
+
+scp-address: String -> Bool
+scp-address source = case string-split-on ":" source of
+  [address, path] ->
+    not (path == "" || string-has-prefix ":" path || string-has-substring "://" source) &&
+    source == string-concat-all [address, ":", path] && safe source == source &&
+    not (any (\part -> string-has-substring part source) ["?", "#", "\\"]) &&
+    (case string-split-on "@" address of
+      [user, host] -> host-part user && host-part host && address == string-concat-all [user, "@", host]
+      [host] -> host-part host && host == address
+      _ -> False)
+  _ -> False
+
+ssh-source: String -> Bool
+ssh-source source = string-has-prefix "ssh://" source || scp-address source
 
 -- Keep the original URL for Git. Reject ambiguous escapes and decoded
 -- controls before Git can send a request to the server.
@@ -18,17 +41,24 @@ safe-tail tail = case uri-decode tail of
   Err _ -> False
   Ok decoded -> safe decoded == decoded && not (string-has-substring " " tail)
 
+-- Git decodes an SSH authority before selecting the account and host.
+-- Allow escapes in the path only, so the verified host stays literal.
+literal-host: String -> Bool
+literal-host tail = case string-split-on "/" tail of
+  host : _ -> not (string-has-substring "%" host)
+  [] -> False
+
 -- Only addresses using one of the supported transports are eligible for
 -- cloning. Never put a credential-bearing URL in a child argument.
 network-url: String -> Bool
 network-url source =
   let tail = if string-has-prefix "https://" source then string-drop 8 source
              else if string-has-prefix "http://" source then string-drop 7 source
-             else if string-has-prefix "git://" source then string-drop 6 source
+             else if string-has-prefix "git://" source || string-has-prefix "ssh://" source then string-drop 6 source
              else "" in
-  not (tail == "" || string-has-prefix "/" tail || string-has-prefix "-" tail) &&
+  scp-address source || (not (tail == "" || string-has-prefix "/" tail || string-has-prefix "-" tail) &&
     not (any (\part -> string-has-substring part tail) ["@", "?", "#", "\\"]) &&
-    safe-tail tail
+    (not (string-has-prefix "ssh://" source) || literal-host tail) && safe-tail tail)
 
 file-url: String -> Bool
 file-url source = string-has-prefix "file://" source

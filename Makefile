@@ -41,6 +41,10 @@ test: verify probes compare test-recovery test-pools test-sync
 test-completions: bin/git-cinch
 	bash tests/completions.sh
 
+.PHONY: test-ssh
+test-ssh: bin/git-cinch .tools/reference/git-inn
+	bash tests/ssh.sh
+
 .PHONY: test-recovery
 test-recovery: bin/git-cinch bin/pause.so
 	python3 comparison/test_recovery.py
