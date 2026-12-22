@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Build the SSH test fixture without sending the checkout to the builder.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+runner=${CONTAINER_ENGINE:-docker}
+tmp=$(mktemp -d)
+image="localhost/cinch-ssh-test:${tmp##*/}"
+built=false
+cleanup() {
+    if "$built"; then
+        "$runner" image rm "$image" >/dev/null
+    fi
+    rmdir "$tmp"
+}
+trap cleanup EXIT
+if "$runner" image inspect "$image" >/dev/null 2>&1; then
+    echo "Expected an unused SSH test image tag." >&2
+    exit 1
+fi
+"$runner" build -t "$image" -f - "$tmp" < tests/ssh.Dockerfile
+built=true
+
+# Run with only loopback, a clean home and an ephemeral SSH agent.
+tar cf - bin/git-cinch .tools/reference/{git-inn,git-inn.bin,libsqlite3.so.0} \
+    comparison/{compare,ssh_loopback}.py |
+    "$runner" run --rm --network=none --cap-drop=ALL -i "$image"

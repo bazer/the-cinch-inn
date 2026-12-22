@@ -44,6 +44,13 @@ reference's suggestion to use a Git credential helper. The preview
 disables HTTP credential helpers and requires a server that allows
 unauthenticated reads. See [network sources](pool-creation.md#network-sources).
 
+The [SSH comparison](../comparison/ssh_loopback.py) checks strict host
+verification, authentication, expansion, explicit probes and recovery
+after losing access. When the initial clone fails, both clients report
+exit 4 and leave no room. Git Inn 0.8.0 can leave a pool directory with
+`.repo-pool-bend` inside. Cinch discards its temporary directory. Both
+accept the original creation request after access is restored.
+
 [Booking and return messages](../comparison/test_booking_terminal.py) are
 compared on terminals, including retries, errors and explicit JSON.
 [Pool reports](../comparison/test_pool_terminal.py) cover inventory,
@@ -63,6 +70,8 @@ disposable pools. It rejects unsupported commands with exit 2.
   HTTPS and native Git servers cover clone, expansion, offline booking,
   retry and the sandbox probe. The HTTPS tests include Git's smart HTTP
   protocol and a static file server.
+- `make test-ssh` runs the [SSH fixture](pool-creation.md#ssh-sources)
+  separately from `make test`. CI runs both targets.
 - `make compare` verifies the captures, compares pool creation and common commands, and
   runs the reference lifecycle twice in independent fixtures. It deliberately
   changes an ID, event order, error code and exit status to test the comparator.

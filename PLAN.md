@@ -156,6 +156,9 @@ release the room. A different task from the winner must return
 - [x] Compare [network sources](docs/pool-creation.md#network-sources) with
   HTTP, HTTPS and native Git servers on loopback. Check offline recovery,
   explicit probes and the absence of private addresses in output.
+- [x] Verify [SSH sources](docs/pool-creation.md#ssh-sources) with an
+  isolated SSH agent and known host. Exercise both address formats,
+  failed authentication and recovery on booking and return.
 - [ ] Run every row in the compatibility table against both clients.
   Check generated instructions and completions use `git cinch` throughout.
 

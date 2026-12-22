@@ -35,6 +35,7 @@ transport source =
   if string-has-prefix "https://" source then "https"
   else if string-has-prefix "http://" source then "http"
   else if string-has-prefix "git://" source then "git"
+  else if ssh-source source then "ssh"
   else "file"
 
 clean-input: List String -> String -> [IO] Option String
@@ -48,6 +49,20 @@ tls-settings protocol =
   else case env-get-or "GIT_SSL_CAINFO" "" of
     Ok path -> if path == "" then [] else [string-concat "GIT_SSL_CAINFO=" path]
     Err _ -> []
+
+-- Preserve the user's agent socket only for SSH. Never take a shell
+-- command from a checkout or forward an interactive prompt.
+ssh-settings: String -> [IO] List String
+ssh-settings protocol =
+  if not (protocol == "ssh") then []
+  else
+    let ssh = string-concat-all [
+          "GIT_SSH_COMMAND=/usr/bin/ssh -o BatchMode=yes -o StrictHostKeyChecking=yes",
+          " -o UpdateHostKeys=no -o ForwardAgent=no -o ClearAllForwardings=yes"] in
+    let fixed = [ssh, "GIT_SSH_VARIANT=ssh", "SSH_ASKPASS=/bin/false"] in
+    case env-get-or "SSH_AUTH_SOCK" "" of
+      Ok path -> if string-has-prefix "/" path then string-concat "SSH_AUTH_SOCK=" path : fixed else fixed
+      Err _ -> fixed
 
 -- URL-specific settings take precedence over generic -c options. Pin
 -- these properties for this exact source as well. Pass keys and values
@@ -66,12 +81,13 @@ run-protocol source args input = do
   let protocol = transport source
   allowed <- permitted protocol
   trust <- tls-settings protocol
+  agent <- ssh-settings protocol
   let clean = ["PATH=/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
                string-concat "GIT_ALLOW_PROTOCOL=" allowed, "GIT_ASKPASS=/bin/false",
                "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1",
                "GIT_NO_REPLACE_OBJECTS=1", "/bin/sh", "-c",
                "umask 077; exec \"$@\" 2>/dev/null", "git-cinch"]
-  case process-run (command (path-from-string "/usr/bin/env") (concat [["-i"], http-settings protocol source, trust, clean, args])) input of
+  case process-run (command (path-from-string "/usr/bin/env") (concat [["-i"], http-settings protocol source, trust, agent, clean, args])) input of
     Ok (0, output) -> string-from-bytes output
     _ -> None
 

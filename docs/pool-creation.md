@@ -198,6 +198,35 @@ Only provisioning, automatic synchronization and an explicit
 fetch keeps the reservation. Restore access and run `retry` with
 the original session.
 
+## SSH sources
+
+Use an SSH host you trust, for example `ssh://git.example.org:2222/team/project.git`
+or `git@git.example.org:team/project.git`. Use the second form to supply
+a username. As in Git Inn 0.8.0, URLs containing both `://` and `@` are
+refused. Write the SSH host and port literally. Percent escapes are
+supported in the URL path only. Choose `--repo project` when the
+address has no usable basename.
+
+The client uses `/usr/bin/ssh` with batch mode and strict host key checking.
+Verify the host key independently and configure access for the current
+user in advance. The client can pass an absolute `SSH_AUTH_SOCK` to SSH.
+It ignores the caller's `GIT_SSH_COMMAND` and a clone's `core.sshCommand`.
+Use trusted SSH configuration. The client disables SSH agent and port
+forwarding, automatic host key updates and password prompts. A missing
+or changed host key blocks the transfer.
+
+If the first clone fails, restore access and repeat the same creation
+request. If an automatic fetch fails, the reservation stays active.
+Restore access and run `retry` with the original session.
+
+To reproduce the test, run `make test-ssh` with Docker or
+`make test-ssh CONTAINER_ENGINE=podman`. The build downloads a Debian
+base image and installs Git, Python and OpenSSH. The runner sends only
+the two clients, the reference's private SQLite library and the test
+files into a fresh container. The test generates temporary keys, serves
+one bare repository on loopback and checks both clients in separate
+pools. It uses no external network during execution.
+
 ## Creation and publication
 
 [The Cinch command](../src/create.cinch) reserves a private sibling
