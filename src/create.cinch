@@ -10,6 +10,7 @@ import data/string
 import effect/process
 import platform/git
 import platform/linux
+import platform/source
 import platform/sqlite
 import pool/grow
 import pool/discovery
@@ -78,9 +79,8 @@ prepare root opts repo = case random-id of
 -- An existing pool records its new repository before provisioning
 -- rooms, so even a failed clone reports the selected destination.
 creation-source: String -> String -> [IO] Option String
-creation-source target source = case canonical source of
-  Some path -> Some path
-  None -> if exists target then offline-source source else None
+creation-source target source =
+  if exists target then provision-source source else local-source source
 
 create-pool: String -> Options -> [IO] PoolReply
 create-pool target opts = case creation-source target opts.source of
@@ -91,7 +91,7 @@ create-pool target opts = case creation-source target opts.source of
     let repo = Repository { name = name, base = default-text opts.base "main",
                             remote = default-text opts.remote "origin", policy = default-text opts.sync "on-claim",
                             identity = source-digest source } in
-    if not (string-has-prefix "/tmp/" source) || string-has-substring "\n" source ||
+    if string-has-substring "\n" source ||
        string-has-substring "\r" source || string-has-substring "#" source || string-has-substring "?" source then clone-failed target
     else if name == "" || not (valid-filter name) then diagnostic (usage-error "Invalid repository or checkout name.")
     else if not (valid-branch repo.base) then diagnostic (usage-error "Invalid branch name.")

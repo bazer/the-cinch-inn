@@ -10,7 +10,8 @@ routine booking to recovery after a crash.
 
 **Early preview.** [Book, resume and return a room](docs/booking.md) in
 a [disposable pool](docs/pool-creation.md) with one or more repositories,
-independent clones and local bare sources. The default [sync policy](docs/policy.md)
+independent clones and local repositories, including [file URLs](docs/pool-creation.md#local-file-urls).
+The default [sync policy](docs/policy.md)
 fetches on booking. Choose `both` to fetch again on return or `none` to
 work locally. You can also [import a disposable Python pool](docs/import.md).
 Inspect [status and history](docs/views.md) in a table, live or as JSON.

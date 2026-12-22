@@ -10,6 +10,7 @@ import effect/process
 import effect/fs (fs-list)
 import text/scan (string-chomp, string-split-on, string-drop)
 import platform/linux
+import platform/source
 import relation/eq
 
 export in-progress, timed-git, clean-input, run-clean, git-output, clone-room, current-branch, Work (..), examine, failed-work, mutate, git-idle
@@ -53,11 +54,18 @@ verify-room room source base remote =
       else matches ["-C", room, "status", "--porcelain"] ""
     None -> False
 
+local-repository: String -> [IO] Bool
+local-repository source = case source-path source of
+  None -> False
+  Some path ->
+    if matches ["--git-dir", path, "rev-parse", "--is-bare-repository"] "true\n" then True
+    else independent path && matches ["-C", path, "rev-parse", "--show-toplevel"] (string-concat path "\n")
+
 clone-room: String -> String -> String -> String -> [IO] Bool
 clone-room room source base remote =
   let clone = ["clone", "-q", "--no-local", "--no-recurse-submodules", "--origin", remote,
                "--branch", base, "--", source, room] in
-  if not (matches ["--git-dir", source, "rev-parse", "--is-bare-repository"] "true\n") then False
+  if not (local-repository source) then False
   else if not (private-directory room) then False
   else case timed-git "120s" clone of
     Some "" -> verify-room room source base remote

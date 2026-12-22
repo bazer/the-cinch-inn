@@ -68,7 +68,7 @@ fetch job =
   let refspec = string-concat-all ["+", local-ref repo, ":", tracking-ref repo] in
   let args = ["fetch", "--no-recurse-submodules", "--no-tags", "--no-prune", "--no-prune-tags",
               "--no-write-fetch-head", "--refmap=", "--no-auto-maintenance", "--", repo.remote, refspec] in
-  -- Never start a transport for a network or file:// URL in the preview.
+  -- Only start a transport for a verified local source.
   case verified-source job.room.path repo of
     None -> failed-work FetchFailed
     Some _ ->

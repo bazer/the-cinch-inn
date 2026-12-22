@@ -118,7 +118,7 @@ across the pool. Repeating creation must match the existing source and
 any explicit configuration.
 
 Expansion checks the effective remote of registered rooms against the
-saved source identity. Supply `--source PATH` if no room has the expected
+saved source identity. Supply `--source SOURCE` if no room has the expected
 remote. A different source cannot change the binding. The report lists
 the paths added by this invocation and all registered paths. An unhealthy
 pool can produce a report on stdout and exit 4 even if new clones were
@@ -133,7 +133,9 @@ stderr. Keep any existing work and inspect the named path before retrying.
   destination must belong to the caller and disallow group and other
   writes. Use a new destination or a registry created by this preview.
   The client checks ancestors for pool metadata and Git repositories.
-- Use a trusted local bare source under `/tmp` with a commit on `main`
+- Use a trusted bare repository or an independent working tree with its
+  own `.git` directory below `/tmp`. Only committed content is cloned.
+  The source must have a commit on `main`
   or the branch passed to `--base-branch`. Avoid newlines, `?` and `#`
   in source paths. The repository name defaults to the resolved source
   directory without the final `.git`. Repository and remote names start
@@ -148,6 +150,30 @@ stderr. Keep any existing work and inspect the named path before retrying.
 - These limits keep development fixtures separate. Opening an existing
   pool with another client remains unsupported pending Stage 6.
 
+## Local file URLs
+
+An absolute `file:///tmp/…` or `file://localhost/tmp/…` URL works for
+creation and expansion. Use a canonical path, including any percent
+encoding needed for spaces or Unicode. To try a file URL, insert these
+commands after `git clone` inside the example's subshell.
+
+```sh
+url=$(python3 -c 'from pathlib import Path; print(Path("server.git").resolve().as_uri())')
+git cinch --pool "$PWD/another" pool create "$url" 1
+git cinch --pool "$PWD/another" pool expand to 2 --source "$url"
+```
+
+Git keeps the exact URL. A local path and a file URL have distinct source
+identities, even when both locate the same repository. The preview
+decodes the URL to validate the physical temporary path. It rejects
+malformed escapes, control characters, directional overrides, symlink
+aliases and nonlocal hosts.
+
+If the original source goes offline, you can still repeat `pool create`
+at the current total. A request for additional rooms reports the failed
+clone and its destination. Restore the original source and repeat the
+request. A different path or URL cannot replace the saved binding.
+
 ## Creation and publication
 
 [The Cinch command](../src/create.cinch) reserves a private sibling
@@ -161,7 +187,7 @@ Git directory, branch, remote and clean status.
 paths in the unpublished directory. The private directory
 `.repo-pool-bend` contains the schema 5 WAL registry `pool.db`, an empty
 `rooms.db` lock file, a Git ignore file and a preview identifier. The
-registry stores a SHA-256 digest of the local remote path. It creates
+registry stores a SHA-256 digest of the source identity. It creates
 the private `sessions` table eagerly. Git Inn 0.8.0 creates it on first
 use. The room's `.git/repo-pool-bend.db` stores the same pool ID, the
 checkout name, the final root and a separate publication nonce.
