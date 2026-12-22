@@ -1,0 +1,849 @@
+{
+  "inn": {
+    "commit": "831357f7cad778ad6e586af0617261400cd78b6c",
+    "totals": {
+      "proofs": 1055,
+      "runtime": 6498
+    },
+    "files": [
+      {
+        "path": "proofs/LAWS.bend",
+        "category": "proofs",
+        "first": 1,
+        "lines": 239,
+        "nonblank": 209
+      },
+      {
+        "path": "proofs/PROOF.bend",
+        "category": "proofs",
+        "first": 1,
+        "lines": 367,
+        "nonblank": 310
+      },
+      {
+        "path": "proofs/SESSION_PROOF.bend",
+        "category": "proofs",
+        "first": 1,
+        "lines": 211,
+        "nonblank": 185
+      },
+      {
+        "path": "proofs/SYNC_PROOF.bend",
+        "category": "proofs",
+        "first": 1,
+        "lines": 187,
+        "nonblank": 169
+      },
+      {
+        "path": "proofs/equality.bend",
+        "category": "proofs",
+        "first": 1,
+        "lines": 51,
+        "nonblank": 43
+      },
+      {
+        "path": "src/application/cleanup.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 358,
+        "nonblank": 326
+      },
+      {
+        "path": "src/application/common.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 120,
+        "nonblank": 96
+      },
+      {
+        "path": "src/application/config.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 179,
+        "nonblank": 165
+      },
+      {
+        "path": "src/application/digest.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 52,
+        "nonblank": 45
+      },
+      {
+        "path": "src/application/discovery.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 70,
+        "nonblank": 65
+      },
+      {
+        "path": "src/application/expand.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 83,
+        "nonblank": 77
+      },
+      {
+        "path": "src/application/instructions.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 31,
+        "nonblank": 29
+      },
+      {
+        "path": "src/application/legacy.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 343,
+        "nonblank": 319
+      },
+      {
+        "path": "src/application/maintenance.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 233,
+        "nonblank": 214
+      },
+      {
+        "path": "src/application/policy.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 106,
+        "nonblank": 97
+      },
+      {
+        "path": "src/application/recovery.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 160,
+        "nonblank": 144
+      },
+      {
+        "path": "src/application/return.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 158,
+        "nonblank": 141
+      },
+      {
+        "path": "src/application/room.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 111,
+        "nonblank": 101
+      },
+      {
+        "path": "src/application/rooms.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 221,
+        "nonblank": 202
+      },
+      {
+        "path": "src/application/sandbox.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 220,
+        "nonblank": 194
+      },
+      {
+        "path": "src/application/service.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 277,
+        "nonblank": 250
+      },
+      {
+        "path": "src/application/sessions.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 183,
+        "nonblank": 165
+      },
+      {
+        "path": "src/application/views.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 246,
+        "nonblank": 220
+      },
+      {
+        "path": "src/cli/args.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 101,
+        "nonblank": 86
+      },
+      {
+        "path": "src/cli/build.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 7,
+        "nonblank": 6
+      },
+      {
+        "path": "src/cli/catalog.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 232,
+        "nonblank": 212
+      },
+      {
+        "path": "src/cli/validate.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 119,
+        "nonblank": 108
+      },
+      {
+        "path": "src/domain/phase.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 39,
+        "nonblank": 36
+      },
+      {
+        "path": "src/domain/pool.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 219,
+        "nonblank": 184
+      },
+      {
+        "path": "src/domain/projection.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 19,
+        "nonblank": 15
+      },
+      {
+        "path": "src/domain/readiness.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 124,
+        "nonblank": 108
+      },
+      {
+        "path": "src/domain/session.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 128,
+        "nonblank": 110
+      },
+      {
+        "path": "src/git/github.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 56,
+        "nonblank": 50
+      },
+      {
+        "path": "src/git/local.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 187,
+        "nonblank": 157
+      },
+      {
+        "path": "src/git/remote.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 130,
+        "nonblank": 115
+      },
+      {
+        "path": "src/git/sync.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 106,
+        "nonblank": 93
+      },
+      {
+        "path": "src/git/transaction.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 89,
+        "nonblank": 78
+      },
+      {
+        "path": "src/main.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 236,
+        "nonblank": 222
+      },
+      {
+        "path": "src/storage/db.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 133,
+        "nonblank": 113
+      },
+      {
+        "path": "src/storage/leases.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 121,
+        "nonblank": 110
+      },
+      {
+        "path": "src/storage/registry.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 333,
+        "nonblank": 296
+      },
+      {
+        "path": "src/storage/schema.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 96,
+        "nonblank": 86
+      },
+      {
+        "path": "src/storage/sessions.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 134,
+        "nonblank": 118
+      },
+      {
+        "path": "src/terminal/display.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 133,
+        "nonblank": 116
+      },
+      {
+        "path": "src/terminal/history.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 52,
+        "nonblank": 46
+      },
+      {
+        "path": "src/terminal/screen.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 132,
+        "nonblank": 116
+      },
+      {
+        "path": "src/terminal/watch.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 328,
+        "nonblank": 293
+      },
+      {
+        "path": "src/terminal/zone.bend",
+        "category": "runtime",
+        "first": 1,
+        "lines": 93,
+        "nonblank": 82
+      }
+    ]
+  },
+  "cinch": {
+    "commit": "e588746a683ea54de7fc7c474fbf4aa4b6d4aab4",
+    "totals": {
+      "runtime": 7507,
+      "models": 423,
+      "tests": 285,
+      "proofs": 435,
+      "native": 491
+    },
+    "files": [
+      {
+        "path": "src/booking/service.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 100,
+        "nonblank": 92
+      },
+      {
+        "path": "src/booking/transaction.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 306,
+        "nonblank": 279
+      },
+      {
+        "path": "src/cli/booking.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 149,
+        "nonblank": 128
+      },
+      {
+        "path": "src/cli/catalog.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 176,
+        "nonblank": 156
+      },
+      {
+        "path": "src/cli/diagnostics.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 51,
+        "nonblank": 47
+      },
+      {
+        "path": "src/cli/json.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 18,
+        "nonblank": 14
+      },
+      {
+        "path": "src/cli/maintenance.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 79,
+        "nonblank": 72
+      },
+      {
+        "path": "src/cli/options.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 48,
+        "nonblank": 40
+      },
+      {
+        "path": "src/cli/pool.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 177,
+        "nonblank": 156
+      },
+      {
+        "path": "src/cli/repository.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 20,
+        "nonblank": 18
+      },
+      {
+        "path": "src/cli/request.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 78,
+        "nonblank": 69
+      },
+      {
+        "path": "src/cli/show.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 27,
+        "nonblank": 24
+      },
+      {
+        "path": "src/cli/validate.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 110,
+        "nonblank": 99
+      },
+      {
+        "path": "src/cli/view.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 154,
+        "nonblank": 142
+      },
+      {
+        "path": "src/concurrency.cinch",
+        "category": "models",
+        "first": 1,
+        "lines": 390,
+        "nonblank": 333
+      },
+      {
+        "path": "src/create.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 158,
+        "nonblank": 144
+      },
+      {
+        "path": "src/domain-tests.cinch",
+        "category": "tests",
+        "first": 1,
+        "lines": 285,
+        "nonblank": 253
+      },
+      {
+        "path": "src/domain/readiness.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 88,
+        "nonblank": 74
+      },
+      {
+        "path": "src/domain/readiness.cinch",
+        "category": "proofs",
+        "first": 89,
+        "lines": 50,
+        "nonblank": 44
+      },
+      {
+        "path": "src/domain/reservation.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 236,
+        "nonblank": 197
+      },
+      {
+        "path": "src/domain/reservation.cinch",
+        "category": "proofs",
+        "first": 237,
+        "lines": 285,
+        "nonblank": 244
+      },
+      {
+        "path": "src/domain/session.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 176,
+        "nonblank": 145
+      },
+      {
+        "path": "src/domain/session.cinch",
+        "category": "proofs",
+        "first": 177,
+        "lines": 100,
+        "nonblank": 84
+      },
+      {
+        "path": "src/main.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 86,
+        "nonblank": 79
+      },
+      {
+        "path": "src/native/linux.c",
+        "category": "native",
+        "first": 1,
+        "lines": 226,
+        "nonblank": 204
+      },
+      {
+        "path": "src/native/sqlite.c",
+        "category": "native",
+        "first": 1,
+        "lines": 139,
+        "nonblank": 125
+      },
+      {
+        "path": "src/native/terminal.c",
+        "category": "native",
+        "first": 1,
+        "lines": 126,
+        "nonblank": 116
+      },
+      {
+        "path": "src/phase-codec.cinch",
+        "category": "models",
+        "first": 1,
+        "lines": 33,
+        "nonblank": 26
+      },
+      {
+        "path": "src/platform/git.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 211,
+        "nonblank": 185
+      },
+      {
+        "path": "src/platform/github.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 75,
+        "nonblank": 67
+      },
+      {
+        "path": "src/platform/inspection.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 80,
+        "nonblank": 71
+      },
+      {
+        "path": "src/platform/linux.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 143,
+        "nonblank": 116
+      },
+      {
+        "path": "src/platform/removal.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 110,
+        "nonblank": 99
+      },
+      {
+        "path": "src/platform/source.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 97,
+        "nonblank": 86
+      },
+      {
+        "path": "src/platform/sqlite.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 220,
+        "nonblank": 189
+      },
+      {
+        "path": "src/platform/sync.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 105,
+        "nonblank": 94
+      },
+      {
+        "path": "src/platform/terminal.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 57,
+        "nonblank": 49
+      },
+      {
+        "path": "src/platform/tracking.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 186,
+        "nonblank": 162
+      },
+      {
+        "path": "src/pool/bind.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 167,
+        "nonblank": 148
+      },
+      {
+        "path": "src/pool/branches.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 169,
+        "nonblank": 149
+      },
+      {
+        "path": "src/pool/discovery.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 121,
+        "nonblank": 108
+      },
+      {
+        "path": "src/pool/grow.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 123,
+        "nonblank": 113
+      },
+      {
+        "path": "src/pool/health.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 50,
+        "nonblank": 46
+      },
+      {
+        "path": "src/pool/instructions.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 43,
+        "nonblank": 40
+      },
+      {
+        "path": "src/pool/legacy.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 193,
+        "nonblank": 174
+      },
+      {
+        "path": "src/pool/maintenance.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 129,
+        "nonblank": 117
+      },
+      {
+        "path": "src/pool/migrate.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 151,
+        "nonblank": 138
+      },
+      {
+        "path": "src/pool/policy.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 150,
+        "nonblank": 135
+      },
+      {
+        "path": "src/pool/publish.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 134,
+        "nonblank": 119
+      },
+      {
+        "path": "src/pool/register.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 116,
+        "nonblank": 102
+      },
+      {
+        "path": "src/pool/removal.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 225,
+        "nonblank": 199
+      },
+      {
+        "path": "src/pool/report.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 93,
+        "nonblank": 84
+      },
+      {
+        "path": "src/pool/sandbox.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 179,
+        "nonblank": 155
+      },
+      {
+        "path": "src/storage/booking.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 148,
+        "nonblank": 135
+      },
+      {
+        "path": "src/storage/catalog.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 230,
+        "nonblank": 198
+      },
+      {
+        "path": "src/storage/layout.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 92,
+        "nonblank": 81
+      },
+      {
+        "path": "src/storage/legacy.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 181,
+        "nonblank": 165
+      },
+      {
+        "path": "src/storage/schema.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 62,
+        "nonblank": 54
+      },
+      {
+        "path": "src/storage/upgrade.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 77,
+        "nonblank": 67
+      },
+      {
+        "path": "src/storage/views.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 178,
+        "nonblank": 163
+      },
+      {
+        "path": "src/terminal/approval.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 129,
+        "nonblank": 115
+      },
+      {
+        "path": "src/terminal/booking.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 52,
+        "nonblank": 48
+      },
+      {
+        "path": "src/terminal/cells.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 41,
+        "nonblank": 36
+      },
+      {
+        "path": "src/terminal/cursor.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 80,
+        "nonblank": 70
+      },
+      {
+        "path": "src/terminal/display.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 149,
+        "nonblank": 130
+      },
+      {
+        "path": "src/terminal/fields.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 39,
+        "nonblank": 32
+      },
+      {
+        "path": "src/terminal/pool.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 93,
+        "nonblank": 81
+      },
+      {
+        "path": "src/terminal/screen.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 157,
+        "nonblank": 142
+      },
+      {
+        "path": "src/terminal/watch.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 168,
+        "nonblank": 151
+      },
+      {
+        "path": "src/terminal/zone.cinch",
+        "category": "runtime",
+        "first": 1,
+        "lines": 67,
+        "nonblank": 59
+      }
+    ]
+  }
+}

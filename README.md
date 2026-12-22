@@ -98,6 +98,7 @@ creation, rollback, locking and the rest of the comparison suite. The
 [compatibility table](docs/compatibility.md) lists the supported commands,
 known differences and coverage limits.
 
-See [native measurements](docs/benchmarks.md) to compare build time,
-peak memory, binary size, booking and return latency, status and Git fetch
-on the same Linux host. The scripts use private clones and temporary pools.
+The [native comparison](docs/comparison.md) includes build times, peak
+memory, binary sizes, booking and return latency, status, Git fetch and
+verification coverage. [Reproduce the measurements](docs/benchmarks.md)
+on one Linux host using independent temporary pools.

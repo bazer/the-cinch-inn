@@ -1,0 +1,420 @@
+{
+  "host": {
+    "kernel": "7.3.9-1-default",
+    "arch": "x86_64",
+    "cpu": "AMD Ryzen 9 5900X 12-Core Processor",
+    "cpus_available": 24,
+    "os": "Debian GNU/Linux forky/sid",
+    "libc": "glibc 2.43",
+    "python": "3.14.11",
+    "sqlite": "3.54.1"
+  },
+  "count": 3,
+  "revisions": {
+    "inn": "831357f7cad778ad6e586af0617261400cd78b6c",
+    "cinch": "e588746a683ea54de7fc7c474fbf4aa4b6d4aab4"
+  },
+  "tools": {
+    "cc": "cc (Debian 16.2.0-9) 16.2.0",
+    "clang": "Debian clang version 21.1.8 (16)",
+    "node": "v24.24.0",
+    "make": "GNU Make 4.4.1",
+    "git": "git version 2.53.0",
+    "bend": "bend 2.0.41"
+  },
+  "compiler_sha256": {
+    "inn": "35aed5ddaea34dafe308a1d8a4e8afef00707719d8a5faff3a0fcc293507e028",
+    "cinch": "58dded3f5ef8c962e1910519a310a543e3027d6db05a9b7c4a9be9de3cdfe4cf"
+  },
+  "commands": {
+    "inn": [
+      "make",
+      "build"
+    ],
+    "cinch": [
+      "make",
+      "-o",
+      ".tools/cinch",
+      "all"
+    ]
+  },
+  "samples": [
+    {
+      "run": 1,
+      "client": "inn",
+      "stage": "clean",
+      "ns": 79111027521,
+      "max_rss_kib": 11421808,
+      "size_bytes": 4909400,
+      "sha256": "485c0226718041d32dcca968ca04b66aa4a1c95c5481d4f14e77e67e5aacd3ed",
+      "details": [
+        "git-inn 0.8.0",
+        "commit 831357f7cad778ad6e586af0617261400cd78b6c",
+        "bend 2.0.41",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 1,
+      "client": "inn",
+      "stage": "unchanged",
+      "ns": 56596496,
+      "max_rss_kib": 27280,
+      "size_bytes": 4909400,
+      "sha256": "485c0226718041d32dcca968ca04b66aa4a1c95c5481d4f14e77e67e5aacd3ed",
+      "details": [
+        "git-inn 0.8.0",
+        "commit 831357f7cad778ad6e586af0617261400cd78b6c",
+        "bend 2.0.41",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 1,
+      "client": "inn",
+      "stage": "edit",
+      "ns": 70538399839,
+      "max_rss_kib": 9963396,
+      "size_bytes": 4909400,
+      "sha256": "283d776fa3195a9719ea91d1f8f864ab4d5c1ea70cd7a1a2af203bdebfc03705",
+      "details": [
+        "git-inn 0.8.0",
+        "commit 831357f7cad778ad6e586af0617261400cd78b6c",
+        "bend 2.0.41",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 1,
+      "client": "cinch",
+      "stage": "clean",
+      "ns": 147597579785,
+      "max_rss_kib": 758528,
+      "size_bytes": 15202136,
+      "sha256": "e6b8a8cd58801ec191d2d325e7fa9a169acd1719c2bdf595614897474bdb9b19",
+      "details": [
+        "git-cinch 0.1.0",
+        "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 1,
+      "client": "cinch",
+      "stage": "unchanged",
+      "ns": 8925660,
+      "max_rss_kib": 11760,
+      "size_bytes": 15202136,
+      "sha256": "e6b8a8cd58801ec191d2d325e7fa9a169acd1719c2bdf595614897474bdb9b19",
+      "details": [
+        "git-cinch 0.1.0",
+        "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 1,
+      "client": "cinch",
+      "stage": "edit",
+      "ns": 79126544905,
+      "max_rss_kib": 701520,
+      "size_bytes": 15202136,
+      "sha256": "a0ab1f5df79ba5aa30b065bec3a1228269b14382551063bc0013ee5a7558a08b",
+      "details": [
+        "git-cinch 0.1.0",
+        "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 2,
+      "client": "cinch",
+      "stage": "clean",
+      "ns": 146701238854,
+      "max_rss_kib": 750780,
+      "size_bytes": 15202136,
+      "sha256": "e6b8a8cd58801ec191d2d325e7fa9a169acd1719c2bdf595614897474bdb9b19",
+      "details": [
+        "git-cinch 0.1.0",
+        "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 2,
+      "client": "cinch",
+      "stage": "unchanged",
+      "ns": 9184843,
+      "max_rss_kib": 11544,
+      "size_bytes": 15202136,
+      "sha256": "e6b8a8cd58801ec191d2d325e7fa9a169acd1719c2bdf595614897474bdb9b19",
+      "details": [
+        "git-cinch 0.1.0",
+        "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 2,
+      "client": "cinch",
+      "stage": "edit",
+      "ns": 80690580118,
+      "max_rss_kib": 702780,
+      "size_bytes": 15202136,
+      "sha256": "a0ab1f5df79ba5aa30b065bec3a1228269b14382551063bc0013ee5a7558a08b",
+      "details": [
+        "git-cinch 0.1.0",
+        "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 2,
+      "client": "inn",
+      "stage": "clean",
+      "ns": 79315510058,
+      "max_rss_kib": 9797068,
+      "size_bytes": 4909400,
+      "sha256": "485c0226718041d32dcca968ca04b66aa4a1c95c5481d4f14e77e67e5aacd3ed",
+      "details": [
+        "git-inn 0.8.0",
+        "commit 831357f7cad778ad6e586af0617261400cd78b6c",
+        "bend 2.0.41",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 2,
+      "client": "inn",
+      "stage": "unchanged",
+      "ns": 52828114,
+      "max_rss_kib": 28180,
+      "size_bytes": 4909400,
+      "sha256": "485c0226718041d32dcca968ca04b66aa4a1c95c5481d4f14e77e67e5aacd3ed",
+      "details": [
+        "git-inn 0.8.0",
+        "commit 831357f7cad778ad6e586af0617261400cd78b6c",
+        "bend 2.0.41",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 2,
+      "client": "inn",
+      "stage": "edit",
+      "ns": 70644278849,
+      "max_rss_kib": 10514004,
+      "size_bytes": 4909400,
+      "sha256": "283d776fa3195a9719ea91d1f8f864ab4d5c1ea70cd7a1a2af203bdebfc03705",
+      "details": [
+        "git-inn 0.8.0",
+        "commit 831357f7cad778ad6e586af0617261400cd78b6c",
+        "bend 2.0.41",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 3,
+      "client": "inn",
+      "stage": "clean",
+      "ns": 79918304521,
+      "max_rss_kib": 9663556,
+      "size_bytes": 4909400,
+      "sha256": "485c0226718041d32dcca968ca04b66aa4a1c95c5481d4f14e77e67e5aacd3ed",
+      "details": [
+        "git-inn 0.8.0",
+        "commit 831357f7cad778ad6e586af0617261400cd78b6c",
+        "bend 2.0.41",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 3,
+      "client": "inn",
+      "stage": "unchanged",
+      "ns": 50163033,
+      "max_rss_kib": 28668,
+      "size_bytes": 4909400,
+      "sha256": "485c0226718041d32dcca968ca04b66aa4a1c95c5481d4f14e77e67e5aacd3ed",
+      "details": [
+        "git-inn 0.8.0",
+        "commit 831357f7cad778ad6e586af0617261400cd78b6c",
+        "bend 2.0.41",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 3,
+      "client": "inn",
+      "stage": "edit",
+      "ns": 71170055007,
+      "max_rss_kib": 11634796,
+      "size_bytes": 4909400,
+      "sha256": "283d776fa3195a9719ea91d1f8f864ab4d5c1ea70cd7a1a2af203bdebfc03705",
+      "details": [
+        "git-inn 0.8.0",
+        "commit 831357f7cad778ad6e586af0617261400cd78b6c",
+        "bend 2.0.41",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 3,
+      "client": "cinch",
+      "stage": "clean",
+      "ns": 147711129621,
+      "max_rss_kib": 753748,
+      "size_bytes": 15202136,
+      "sha256": "e6b8a8cd58801ec191d2d325e7fa9a169acd1719c2bdf595614897474bdb9b19",
+      "details": [
+        "git-cinch 0.1.0",
+        "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 3,
+      "client": "cinch",
+      "stage": "unchanged",
+      "ns": 9215544,
+      "max_rss_kib": 12396,
+      "size_bytes": 15202136,
+      "sha256": "e6b8a8cd58801ec191d2d325e7fa9a169acd1719c2bdf595614897474bdb9b19",
+      "details": [
+        "git-cinch 0.1.0",
+        "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 3,
+      "client": "cinch",
+      "stage": "edit",
+      "ns": 79549225334,
+      "max_rss_kib": 703728,
+      "size_bytes": 15202136,
+      "sha256": "a0ab1f5df79ba5aa30b065bec3a1228269b14382551063bc0013ee5a7558a08b",
+      "details": [
+        "git-cinch 0.1.0",
+        "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a",
+        "schema 5"
+      ]
+    }
+  ],
+  "summary": [
+    {
+      "client": "inn",
+      "stage": "clean",
+      "ns": {
+        "min": 79111027521,
+        "median": 79315510058,
+        "max": 79918304521
+      },
+      "max_rss_kib": {
+        "min": 9663556,
+        "median": 9797068,
+        "max": 11421808
+      },
+      "size_bytes": {
+        "min": 4909400,
+        "median": 4909400,
+        "max": 4909400
+      }
+    },
+    {
+      "client": "inn",
+      "stage": "unchanged",
+      "ns": {
+        "min": 50163033,
+        "median": 52828114,
+        "max": 56596496
+      },
+      "max_rss_kib": {
+        "min": 27280,
+        "median": 28180,
+        "max": 28668
+      },
+      "size_bytes": {
+        "min": 4909400,
+        "median": 4909400,
+        "max": 4909400
+      }
+    },
+    {
+      "client": "inn",
+      "stage": "edit",
+      "ns": {
+        "min": 70538399839,
+        "median": 70644278849,
+        "max": 71170055007
+      },
+      "max_rss_kib": {
+        "min": 9963396,
+        "median": 10514004,
+        "max": 11634796
+      },
+      "size_bytes": {
+        "min": 4909400,
+        "median": 4909400,
+        "max": 4909400
+      }
+    },
+    {
+      "client": "cinch",
+      "stage": "clean",
+      "ns": {
+        "min": 146701238854,
+        "median": 147597579785,
+        "max": 147711129621
+      },
+      "max_rss_kib": {
+        "min": 750780,
+        "median": 753748,
+        "max": 758528
+      },
+      "size_bytes": {
+        "min": 15202136,
+        "median": 15202136,
+        "max": 15202136
+      }
+    },
+    {
+      "client": "cinch",
+      "stage": "unchanged",
+      "ns": {
+        "min": 8925660,
+        "median": 9184843,
+        "max": 9215544
+      },
+      "max_rss_kib": {
+        "min": 11544,
+        "median": 11760,
+        "max": 12396
+      },
+      "size_bytes": {
+        "min": 15202136,
+        "median": 15202136,
+        "max": 15202136
+      }
+    },
+    {
+      "client": "cinch",
+      "stage": "edit",
+      "ns": {
+        "min": 79126544905,
+        "median": 79549225334,
+        "max": 80690580118
+      },
+      "max_rss_kib": {
+        "min": 701520,
+        "median": 702780,
+        "max": 703728
+      },
+      "size_bytes": {
+        "min": 15202136,
+        "median": 15202136,
+        "max": 15202136
+      }
+    }
+  ]
+}

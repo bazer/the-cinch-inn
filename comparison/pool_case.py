@@ -71,22 +71,25 @@ class PoolCase(unittest.TestCase):
             with subprocess.Popen(words, cwd=discover_from or self.root, env=env, stdout=subprocess.PIPE,
                                   stderr=subprocess.PIPE) as client:
                 try:
-                    deadline = time.monotonic() + 15
-                    while time.monotonic() < deadline:
-                        status = os.waitid(os.P_PID, client.pid,
-                                           os.WSTOPPED | os.WEXITED | os.WNOHANG | os.WNOWAIT)
-                        if status is not None:
-                            self.assertEqual((status.si_code, status.si_status),
-                                             (os.CLD_STOPPED, signal.SIGSTOP))
-                            break
-                        time.sleep(0.005)
-                    else:
-                        self.fail("Client did not reach the requested publication or commit")
+                    self.wait_for_pause(client)
                     yield client
                 finally:
                     if client.poll() is None:
                         client.kill()
                         client.communicate(timeout=10)
+
+    def wait_for_pause(self, client):
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            status = os.waitid(os.P_PID, client.pid,
+                               os.WSTOPPED | os.WEXITED | os.WNOHANG | os.WNOWAIT)
+            if status is not None:
+                self.assertEqual((status.si_code, status.si_status),
+                                 (os.CLD_STOPPED, signal.SIGSTOP))
+                os.waitid(os.P_PID, client.pid, os.WSTOPPED)
+                return
+            time.sleep(0.005)
+        self.fail("Client did not reach the requested test boundary")
 
     def sql(self, sql, args=()):
         with closing(sqlite3.connect(self.registry)) as db, db:

@@ -180,11 +180,11 @@ release the room. A different task from the winner must return
 
 - [x] Add [reproducible build, runtime and source measurements](docs/benchmarks.md)
   with a CI check of the native measurement protocol.
-- [ ] Compare the native binaries on the same Linux host with equivalent
+- [x] [Compare the native binaries](docs/comparison.md) on the same Linux host with equivalent
   fixtures. Report cold and incremental build times, peak memory, binary
   size, and median and 95th percentile latency for booking, return and
   status at 1, 6 and 24 rooms. Measure Git fetch time separately.
-- [ ] Publish the commands, tool versions, run counts and raw results.
+- [x] Publish the [commands](docs/benchmarks.md), tool versions, run counts and [raw results](comparison/results).
   Count implementation and proof lines separately. Compare proof coverage,
   counterexamples, integration failures and time spent resolving them.
   Report agent usage only where comparable records exist.

@@ -11,7 +11,7 @@ import storage/upgrade (can-upgrade, ensure-current)
 import relation/eq
 
 export Registry (..), Repository (..), Room (..), with-registry, with-preview-registry, matches-registry, public-mode
-export direct-id, with-snapshot, with-upgrade, with-compatible, compatible-room, compatible-binding
+export direct-id, with-snapshot, with-upgrade, with-compatible, with-booking-registry, compatible-room, compatible-binding
 export names, repo-names, room-names, repository, compatible-repository, locate, marker-file, marker-matches, registered, usable-marker
 
 data Registry = { root: String, id: String }
@@ -49,6 +49,12 @@ with-registry path refused action = open-registry path Current refused refused a
 
 with-upgrade: forall a. String -> a -> (Registry -> Db -> [IO] a) -> [IO] a
 with-upgrade path refused action = open-registry path Upgrade refused refused action
+
+-- Under sustained contention a booking can be retried. Distinguish that
+-- outcome from a stable, unrecognized registry without retrying the action.
+with-booking-registry: forall a. String -> Bool -> a -> a -> (Registry -> Db -> [IO] a) -> [IO] a
+with-booking-registry path lookup refused changed action =
+  open-registry path (if lookup then Compatible else Upgrade) refused changed action
 
 -- A lookup or a sandbox probe must work without migrating a registry.
 -- This mode never calls ensure-current or creates a missing table.
@@ -105,12 +111,13 @@ identify db root hint =
 -- even when no command reached its writer. Inspect that WAL read-only
 -- first. A concurrent change can invalidate a snapshot, so retry only
 -- this observation. A live connection always validates again.
-compatible-file: Nat -> String -> String -> String -> [IO] Option Registry
+-- None means no stable observation. Some None means a stable rejection.
+compatible-file: Nat -> String -> String -> String -> [IO] Option (Option Registry)
 compatible-file fuel file root hint =
   if not (exists (string-concat file "-wal")) then
-    with-db file True None (\db -> identify db root hint)
+    Some (with-db file True None (\db -> identify db root hint))
   else case with-snapshot file (Some None) None (\db -> Some (identify db root hint)) of
-    Some observed -> observed
+    Some observed -> Some observed
     None -> if fuel == 0 then None else compatible-file (saturating-sub fuel 1) file root hint
 
 data Access
@@ -140,9 +147,12 @@ open-registry path access refused changed action = case canonical path of
         with-snapshot file refused changed (\db -> case identify db root hint of
           Some pool -> action pool db
           None -> refused)
-      else case compatible-file 3 file root hint of
-        None -> refused
-        Some pool -> with-db file False refused (\db ->
+      -- A single booking writes twice. Allow a burst of concurrent claims
+      -- (including 24 rooms) and checkpoint activity, bounded to 64 reads.
+      else case compatible-file 63 file root hint of
+        None -> changed
+        Some None -> refused
+        Some (Some pool) -> with-db file False refused (\db ->
           if validate-live db pool hint access then action pool db else refused)
 
 names: List (List String) -> List String -> Option (List String)

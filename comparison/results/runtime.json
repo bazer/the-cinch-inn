@@ -1,0 +1,5043 @@
+{
+  "host": {
+    "kernel": "7.3.9-1-default",
+    "arch": "x86_64",
+    "cpu": "AMD Ryzen 9 5900X 12-Core Processor",
+    "cpus_available": 24,
+    "os": "Debian GNU/Linux forky/sid",
+    "libc": "glibc 2.43",
+    "python": "3.14.11",
+    "sqlite": "3.54.1"
+  },
+  "git": "git version 2.53.0",
+  "tools": {
+    "inn": {
+      "sha256": "485c0226718041d32dcca968ca04b66aa4a1c95c5481d4f14e77e67e5aacd3ed",
+      "size_bytes": 4909400,
+      "details": [
+        "git-inn 0.8.0",
+        "commit 831357f7cad778ad6e586af0617261400cd78b6c",
+        "bend 2.0.41",
+        "schema 5"
+      ]
+    },
+    "cinch": {
+      "sha256": "e6b8a8cd58801ec191d2d325e7fa9a169acd1719c2bdf595614897474bdb9b19",
+      "size_bytes": 15202136,
+      "details": [
+        "git-cinch 0.1.0",
+        "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a",
+        "schema 5"
+      ]
+    }
+  },
+  "count": 30,
+  "warmup": 3,
+  "sizes": [
+    1,
+    6,
+    24
+  ],
+  "samples": [
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": -2,
+      "ns": 97719199
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": -2,
+      "ns": 89362354
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": -2,
+      "ns": 58388076
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": -2,
+      "ns": 88751507
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": -2,
+      "ns": 62741875
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": -2,
+      "ns": 31143220
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": -2,
+      "ns": 13419370
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": -1,
+      "ns": 86799335
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": -1,
+      "ns": 59639080
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": -1,
+      "ns": 29938556
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": -1,
+      "ns": 99428017
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": -1,
+      "ns": 90453247
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": -1,
+      "ns": 60664762
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": -1,
+      "ns": 12389989
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 0,
+      "ns": 97167132
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 0,
+      "ns": 85211427
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 0,
+      "ns": 60056714
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 0,
+      "ns": 82842081
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 0,
+      "ns": 61818134
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 0,
+      "ns": 29934926
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 0,
+      "ns": 13331810
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 1,
+      "ns": 84497229
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 1,
+      "ns": 62503082
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 1,
+      "ns": 28426789
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 1,
+      "ns": 98068212
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 1,
+      "ns": 86786005
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 1,
+      "ns": 59830342
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 1,
+      "ns": 11954924
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 2,
+      "ns": 104301272
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 2,
+      "ns": 87270771
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 2,
+      "ns": 67240795
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 2,
+      "ns": 85272098
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 2,
+      "ns": 62170979
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 2,
+      "ns": 30760336
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 2,
+      "ns": 13095797
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 3,
+      "ns": 85203218
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 3,
+      "ns": 60269167
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 3,
+      "ns": 30389672
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 3,
+      "ns": 95249790
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 3,
+      "ns": 82351185
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 3,
+      "ns": 59100864
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 3,
+      "ns": 12847794
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 4,
+      "ns": 104302972
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 4,
+      "ns": 84602190
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 4,
+      "ns": 59069474
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 4,
+      "ns": 82281804
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 4,
+      "ns": 63130789
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 4,
+      "ns": 31074279
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 4,
+      "ns": 13600873
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 5,
+      "ns": 85110326
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 5,
+      "ns": 59670200
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 5,
+      "ns": 29314909
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 5,
+      "ns": 98503937
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 5,
+      "ns": 84056204
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 5,
+      "ns": 60367479
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 5,
+      "ns": 12213727
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 6,
+      "ns": 99583199
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 6,
+      "ns": 86650963
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 6,
+      "ns": 60803353
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 6,
+      "ns": 81443225
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 6,
+      "ns": 59734702
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 6,
+      "ns": 30707105
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 6,
+      "ns": 12662662
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 7,
+      "ns": 83113624
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 7,
+      "ns": 61008805
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 7,
+      "ns": 28901165
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 7,
+      "ns": 96058330
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 7,
+      "ns": 83114074
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 7,
+      "ns": 56839798
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 7,
+      "ns": 12604202
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 8,
+      "ns": 94834716
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 8,
+      "ns": 81080461
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 8,
+      "ns": 61242948
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 8,
+      "ns": 81326363
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 8,
+      "ns": 57521686
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 8,
+      "ns": 33233283
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 8,
+      "ns": 14705695
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 9,
+      "ns": 85327629
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 9,
+      "ns": 66846231
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 9,
+      "ns": 31022068
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 9,
+      "ns": 97244293
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 9,
+      "ns": 82156163
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 9,
+      "ns": 57509256
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 9,
+      "ns": 13569552
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 10,
+      "ns": 98992972
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 10,
+      "ns": 85759874
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 10,
+      "ns": 60800063
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 10,
+      "ns": 80887618
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 10,
+      "ns": 67138364
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 10,
+      "ns": 31193730
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 10,
+      "ns": 15221661
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 11,
+      "ns": 84638361
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 11,
+      "ns": 58754300
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 11,
+      "ns": 30513063
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 11,
+      "ns": 96953699
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 11,
+      "ns": 86715034
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 11,
+      "ns": 55051778
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 11,
+      "ns": 14276110
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 12,
+      "ns": 98710579
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 12,
+      "ns": 89042001
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 12,
+      "ns": 55685296
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 12,
+      "ns": 82526108
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 12,
+      "ns": 58200714
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 12,
+      "ns": 28700192
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 12,
+      "ns": 13193108
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 13,
+      "ns": 84092555
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 13,
+      "ns": 58745900
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 13,
+      "ns": 29724834
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 13,
+      "ns": 91683030
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 13,
+      "ns": 82850521
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 13,
+      "ns": 60913065
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 13,
+      "ns": 12917056
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 14,
+      "ns": 103444642
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 14,
+      "ns": 84930144
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 14,
+      "ns": 61000095
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 14,
+      "ns": 81423945
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 14,
+      "ns": 63943529
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 14,
+      "ns": 29990667
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 14,
+      "ns": 12736452
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 15,
+      "ns": 82908482
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 15,
+      "ns": 59824662
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 15,
+      "ns": 29208258
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 15,
+      "ns": 94948487
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 15,
+      "ns": 87205730
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 15,
+      "ns": 60770773
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 15,
+      "ns": 12587102
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 16,
+      "ns": 96887539
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 16,
+      "ns": 81591367
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 16,
+      "ns": 59797192
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 16,
+      "ns": 79463893
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 16,
+      "ns": 57233893
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 16,
+      "ns": 29643573
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 16,
+      "ns": 12598541
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 17,
+      "ns": 78388500
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 17,
+      "ns": 55755676
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 17,
+      "ns": 29109897
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 17,
+      "ns": 90605188
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 17,
+      "ns": 77312619
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 17,
+      "ns": 54926507
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 17,
+      "ns": 12954016
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 18,
+      "ns": 91714991
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 18,
+      "ns": 80682836
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 18,
+      "ns": 60193796
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 18,
+      "ns": 79513163
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 18,
+      "ns": 59737971
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 18,
+      "ns": 31433063
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 18,
+      "ns": 13249579
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 19,
+      "ns": 80769277
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 19,
+      "ns": 56726497
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 19,
+      "ns": 29562793
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 19,
+      "ns": 94438421
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 19,
+      "ns": 80365063
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 19,
+      "ns": 59552939
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 19,
+      "ns": 13745355
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 20,
+      "ns": 95870687
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 20,
+      "ns": 79688295
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 20,
+      "ns": 59127704
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 20,
+      "ns": 81729018
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 20,
+      "ns": 56215752
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 20,
+      "ns": 30385391
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 20,
+      "ns": 13675304
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 21,
+      "ns": 83787381
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 21,
+      "ns": 60265848
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 21,
+      "ns": 32064191
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 21,
+      "ns": 94960058
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 21,
+      "ns": 86165448
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 21,
+      "ns": 62579113
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 21,
+      "ns": 13713494
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 22,
+      "ns": 96045369
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 22,
+      "ns": 80250971
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 22,
+      "ns": 57480246
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 22,
+      "ns": 79815766
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 22,
+      "ns": 57233623
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 22,
+      "ns": 29541212
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 22,
+      "ns": 14235631
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 23,
+      "ns": 80763348
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 23,
+      "ns": 56810588
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 23,
+      "ns": 29435371
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 23,
+      "ns": 89847470
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 23,
+      "ns": 87552644
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 23,
+      "ns": 58255894
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 23,
+      "ns": 13422820
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 24,
+      "ns": 96972139
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 24,
+      "ns": 81984441
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 24,
+      "ns": 57557067
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 24,
+      "ns": 78580213
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 24,
+      "ns": 56755537
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 24,
+      "ns": 29475801
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 24,
+      "ns": 13064747
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 25,
+      "ns": 81882180
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 25,
+      "ns": 60706202
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 25,
+      "ns": 34665900
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 25,
+      "ns": 93082206
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 25,
+      "ns": 86748634
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 25,
+      "ns": 60951445
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 25,
+      "ns": 14661305
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 26,
+      "ns": 103884798
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 26,
+      "ns": 81075491
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 26,
+      "ns": 58296105
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 26,
+      "ns": 78166748
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 26,
+      "ns": 56379534
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 26,
+      "ns": 29684494
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 26,
+      "ns": 13356080
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 27,
+      "ns": 81940211
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 27,
+      "ns": 56088851
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 27,
+      "ns": 30042868
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 27,
+      "ns": 94800136
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 27,
+      "ns": 83244166
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 27,
+      "ns": 57593027
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 27,
+      "ns": 13590973
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 28,
+      "ns": 95554963
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 28,
+      "ns": 80025509
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 28,
+      "ns": 59166485
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 28,
+      "ns": 82391576
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 28,
+      "ns": 55635266
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 28,
+      "ns": 30008217
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 28,
+      "ns": 12876754
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 29,
+      "ns": 78609253
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 29,
+      "ns": 56529655
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 29,
+      "ns": 30690324
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 29,
+      "ns": 91722731
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 29,
+      "ns": 83901393
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 29,
+      "ns": 58078652
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 29,
+      "ns": 12863704
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "book",
+      "run": 30,
+      "ns": 103442722
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "leave",
+      "run": 30,
+      "ns": 86264829
+    },
+    {
+      "client": "inn",
+      "rooms": 1,
+      "command": "status",
+      "run": 30,
+      "ns": 57934041
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "book",
+      "run": 30,
+      "ns": 83443868
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "leave",
+      "run": 30,
+      "ns": 56848548
+    },
+    {
+      "client": "cinch",
+      "rooms": 1,
+      "command": "status",
+      "run": 30,
+      "ns": 32201972
+    },
+    {
+      "client": "git",
+      "rooms": 1,
+      "command": "fetch",
+      "run": 30,
+      "ns": 13563232
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": -2,
+      "ns": 96905739
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": -2,
+      "ns": 86480152
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": -2,
+      "ns": 193179350
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": -2,
+      "ns": 87039078
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": -2,
+      "ns": 63424742
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": -2,
+      "ns": 147820971
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": -2,
+      "ns": 13497911
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": -1,
+      "ns": 91387077
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": -1,
+      "ns": 59820222
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": -1,
+      "ns": 146215243
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": -1,
+      "ns": 98034681
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": -1,
+      "ns": 86115118
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": -1,
+      "ns": 189038264
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": -1,
+      "ns": 12904045
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 0,
+      "ns": 99829392
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 0,
+      "ns": 88326102
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 0,
+      "ns": 194109171
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 0,
+      "ns": 92980815
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 0,
+      "ns": 59075934
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 0,
+      "ns": 144713146
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 0,
+      "ns": 12961906
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 1,
+      "ns": 90048112
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 1,
+      "ns": 60411108
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 1,
+      "ns": 148315756
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 1,
+      "ns": 102873586
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 1,
+      "ns": 85845025
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 1,
+      "ns": 193408303
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 1,
+      "ns": 13452331
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 2,
+      "ns": 104735807
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 2,
+      "ns": 90598368
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 2,
+      "ns": 188912663
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 2,
+      "ns": 85781714
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 2,
+      "ns": 62825846
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 2,
+      "ns": 145751707
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 2,
+      "ns": 12332569
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 3,
+      "ns": 89916580
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 3,
+      "ns": 63715866
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 3,
+      "ns": 150120577
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 3,
+      "ns": 100908794
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 3,
+      "ns": 87658224
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 3,
+      "ns": 191051237
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 3,
+      "ns": 12470840
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 4,
+      "ns": 100490559
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 4,
+      "ns": 79080988
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 4,
+      "ns": 183630223
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 4,
+      "ns": 81052991
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 4,
+      "ns": 57725348
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 4,
+      "ns": 145350483
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 4,
+      "ns": 12493180
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 5,
+      "ns": 82659068
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 5,
+      "ns": 58263605
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 5,
+      "ns": 145529415
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 5,
+      "ns": 93671592
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 5,
+      "ns": 82377706
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 5,
+      "ns": 202501635
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 5,
+      "ns": 13999847
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 6,
+      "ns": 103996278
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 6,
+      "ns": 89429834
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 6,
+      "ns": 200296901
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 6,
+      "ns": 88671436
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 6,
+      "ns": 55662435
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 6,
+      "ns": 147468376
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 6,
+      "ns": 12580282
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 7,
+      "ns": 83373447
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 7,
+      "ns": 57100662
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 7,
+      "ns": 146933162
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 7,
+      "ns": 97245352
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 7,
+      "ns": 81266663
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 7,
+      "ns": 189006213
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 7,
+      "ns": 12524141
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 8,
+      "ns": 95615715
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 8,
+      "ns": 81391595
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 8,
+      "ns": 187790690
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 8,
+      "ns": 83247016
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 8,
+      "ns": 57738719
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 8,
+      "ns": 148788241
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 8,
+      "ns": 12660853
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 9,
+      "ns": 84301657
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 9,
+      "ns": 56744617
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 9,
+      "ns": 147740960
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 9,
+      "ns": 94604783
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 9,
+      "ns": 84974935
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 9,
+      "ns": 188555169
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 9,
+      "ns": 12653102
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 10,
+      "ns": 97902230
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 10,
+      "ns": 80549755
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 10,
+      "ns": 190843864
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 10,
+      "ns": 90337775
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 10,
+      "ns": 57746178
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 10,
+      "ns": 148202485
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 10,
+      "ns": 13817705
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 11,
+      "ns": 83968433
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 11,
+      "ns": 55381122
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 11,
+      "ns": 145559476
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 11,
+      "ns": 96122760
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 11,
+      "ns": 84023684
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 11,
+      "ns": 201156920
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 11,
+      "ns": 12472560
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 12,
+      "ns": 100972784
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 12,
+      "ns": 82374005
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 12,
+      "ns": 190566251
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 12,
+      "ns": 84522390
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 12,
+      "ns": 58419826
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 12,
+      "ns": 152551853
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 12,
+      "ns": 13256519
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 13,
+      "ns": 84399348
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 13,
+      "ns": 60468329
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 13,
+      "ns": 152375892
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 13,
+      "ns": 99682990
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 13,
+      "ns": 82779790
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 13,
+      "ns": 195656769
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 13,
+      "ns": 12662392
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 14,
+      "ns": 95797777
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 14,
+      "ns": 80752928
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 14,
+      "ns": 185431764
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 14,
+      "ns": 83018933
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 14,
+      "ns": 58110323
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 14,
+      "ns": 144073679
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 14,
+      "ns": 12181627
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 15,
+      "ns": 83802592
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 15,
+      "ns": 56326962
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 15,
+      "ns": 144140380
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 15,
+      "ns": 95618834
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 15,
+      "ns": 82833071
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 15,
+      "ns": 197930764
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 15,
+      "ns": 13508441
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 16,
+      "ns": 105534145
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 16,
+      "ns": 89367384
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 16,
+      "ns": 191320029
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 16,
+      "ns": 90147683
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 16,
+      "ns": 64403454
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 16,
+      "ns": 161236322
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 16,
+      "ns": 13046616
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 17,
+      "ns": 96039609
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 17,
+      "ns": 59641530
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 17,
+      "ns": 145166631
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 17,
+      "ns": 98951552
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 17,
+      "ns": 87034078
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 17,
+      "ns": 190152417
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 17,
+      "ns": 14058978
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 18,
+      "ns": 100983365
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 18,
+      "ns": 87079969
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 18,
+      "ns": 186601737
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 18,
+      "ns": 86349500
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 18,
+      "ns": 60294887
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 18,
+      "ns": 147170783
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 18,
+      "ns": 11932264
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 19,
+      "ns": 85042385
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 19,
+      "ns": 64168691
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 19,
+      "ns": 149469460
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 19,
+      "ns": 104925809
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 19,
+      "ns": 85608982
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 19,
+      "ns": 197380338
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 19,
+      "ns": 12382149
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 20,
+      "ns": 103498532
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 20,
+      "ns": 84862784
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 20,
+      "ns": 187572528
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 20,
+      "ns": 88201031
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 20,
+      "ns": 58434736
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 20,
+      "ns": 165958865
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 20,
+      "ns": 13818896
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 21,
+      "ns": 83954183
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 21,
+      "ns": 57249073
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 21,
+      "ns": 158833155
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 21,
+      "ns": 107764991
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 21,
+      "ns": 83087204
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 21,
+      "ns": 191073307
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 21,
+      "ns": 12955766
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 22,
+      "ns": 100405798
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 22,
+      "ns": 83980523
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 22,
+      "ns": 185823388
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 22,
+      "ns": 78379570
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 22,
+      "ns": 55678206
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 22,
+      "ns": 144240071
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 22,
+      "ns": 12462710
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 23,
+      "ns": 89521786
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 23,
+      "ns": 56184121
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 23,
+      "ns": 144410482
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 23,
+      "ns": 93719883
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 23,
+      "ns": 81397974
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 23,
+      "ns": 198072975
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 23,
+      "ns": 12007015
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 24,
+      "ns": 94229819
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 24,
+      "ns": 90432386
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 24,
+      "ns": 189242606
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 24,
+      "ns": 85629582
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 24,
+      "ns": 64111410
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 24,
+      "ns": 145420463
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 24,
+      "ns": 12882985
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 25,
+      "ns": 88178621
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 25,
+      "ns": 58941822
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 25,
+      "ns": 150484941
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 25,
+      "ns": 101137066
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 25,
+      "ns": 88039209
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 25,
+      "ns": 186902770
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 25,
+      "ns": 13057437
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 26,
+      "ns": 96978290
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 26,
+      "ns": 91746321
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 26,
+      "ns": 193471814
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 26,
+      "ns": 88234841
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 26,
+      "ns": 65591227
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 26,
+      "ns": 148658760
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 26,
+      "ns": 13021746
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 27,
+      "ns": 92189336
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 27,
+      "ns": 58320785
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 27,
+      "ns": 148783411
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 27,
+      "ns": 96685026
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 27,
+      "ns": 84792483
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 27,
+      "ns": 200290441
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 27,
+      "ns": 13459632
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 28,
+      "ns": 102470342
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 28,
+      "ns": 84913334
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 28,
+      "ns": 183623193
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 28,
+      "ns": 89706138
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 28,
+      "ns": 61428410
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 28,
+      "ns": 145226461
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 28,
+      "ns": 13073807
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 29,
+      "ns": 82154473
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 29,
+      "ns": 55534954
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 29,
+      "ns": 145671637
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 29,
+      "ns": 94813965
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 29,
+      "ns": 80456694
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 29,
+      "ns": 193744937
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 29,
+      "ns": 13186949
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "book",
+      "run": 30,
+      "ns": 95606204
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "leave",
+      "run": 30,
+      "ns": 81400925
+    },
+    {
+      "client": "inn",
+      "rooms": 6,
+      "command": "status",
+      "run": 30,
+      "ns": 193261582
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "book",
+      "run": 30,
+      "ns": 84968255
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "leave",
+      "run": 30,
+      "ns": 55029358
+    },
+    {
+      "client": "cinch",
+      "rooms": 6,
+      "command": "status",
+      "run": 30,
+      "ns": 149840984
+    },
+    {
+      "client": "git",
+      "rooms": 6,
+      "command": "fetch",
+      "run": 30,
+      "ns": 13904816
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": -2,
+      "ns": 92671401
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": -2,
+      "ns": 79803846
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": -2,
+      "ns": 669406521
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": -2,
+      "ns": 86226028
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": -2,
+      "ns": 56685687
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": -2,
+      "ns": 574995500
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": -2,
+      "ns": 14241761
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": -1,
+      "ns": 83327327
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": -1,
+      "ns": 58622309
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": -1,
+      "ns": 606220401
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": -1,
+      "ns": 96583894
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": -1,
+      "ns": 80345123
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": -1,
+      "ns": 672852341
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": -1,
+      "ns": 12783212
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 0,
+      "ns": 99094844
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 0,
+      "ns": 82359485
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 0,
+      "ns": 670704036
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 0,
+      "ns": 86137018
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 0,
+      "ns": 74363215
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 0,
+      "ns": 608584328
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 0,
+      "ns": 12450290
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 1,
+      "ns": 85191416
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 1,
+      "ns": 55773537
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 1,
+      "ns": 596975587
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 1,
+      "ns": 98443267
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 1,
+      "ns": 80216272
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 1,
+      "ns": 687027849
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 1,
+      "ns": 12785444
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 2,
+      "ns": 96963639
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 2,
+      "ns": 83213185
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 2,
+      "ns": 675016994
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 2,
+      "ns": 79013317
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 2,
+      "ns": 58073914
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 2,
+      "ns": 576939642
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 2,
+      "ns": 12992356
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 3,
+      "ns": 84759572
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 3,
+      "ns": 56302343
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 3,
+      "ns": 568320005
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 3,
+      "ns": 94391220
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 3,
+      "ns": 81792819
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 3,
+      "ns": 677714664
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 3,
+      "ns": 12279008
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 4,
+      "ns": 95780286
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 4,
+      "ns": 85192787
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 4,
+      "ns": 681691050
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 4,
+      "ns": 86951778
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 4,
+      "ns": 57462225
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 4,
+      "ns": 584126853
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 4,
+      "ns": 13018206
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 5,
+      "ns": 82650278
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 5,
+      "ns": 55682946
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 5,
+      "ns": 565071979
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 5,
+      "ns": 94643663
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 5,
+      "ns": 79843588
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 5,
+      "ns": 664675908
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 5,
+      "ns": 13130867
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 6,
+      "ns": 95444912
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 6,
+      "ns": 82095722
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 6,
+      "ns": 690802722
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 6,
+      "ns": 84320957
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 6,
+      "ns": 57767239
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 6,
+      "ns": 568242245
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 6,
+      "ns": 12678663
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 7,
+      "ns": 78905507
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 7,
+      "ns": 57646157
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 7,
+      "ns": 595698223
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 7,
+      "ns": 95229290
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 7,
+      "ns": 80950940
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 7,
+      "ns": 664393586
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 7,
+      "ns": 13161267
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 8,
+      "ns": 94943207
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 8,
+      "ns": 80658186
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 8,
+      "ns": 685490502
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 8,
+      "ns": 84299057
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 8,
+      "ns": 59233445
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 8,
+      "ns": 561308456
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 8,
+      "ns": 13242140
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 9,
+      "ns": 83378137
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 9,
+      "ns": 58080413
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 9,
+      "ns": 569410407
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 9,
+      "ns": 98313335
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 9,
+      "ns": 84439139
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 9,
+      "ns": 650693521
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 9,
+      "ns": 12319838
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 10,
+      "ns": 98913951
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 10,
+      "ns": 85473640
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 10,
+      "ns": 677088178
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 10,
+      "ns": 86607233
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 10,
+      "ns": 58912442
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 10,
+      "ns": 576512967
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 10,
+      "ns": 12196077
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 11,
+      "ns": 89320434
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 11,
+      "ns": 59066194
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 11,
+      "ns": 585877302
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 11,
+      "ns": 100028204
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 11,
+      "ns": 86067888
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 11,
+      "ns": 666362087
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 11,
+      "ns": 12667063
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 12,
+      "ns": 98929072
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 12,
+      "ns": 85688993
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 12,
+      "ns": 705015481
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 12,
+      "ns": 85529201
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 12,
+      "ns": 59704381
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 12,
+      "ns": 564934528
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 12,
+      "ns": 12818914
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 13,
+      "ns": 82070832
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 13,
+      "ns": 56714867
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 13,
+      "ns": 589686606
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 13,
+      "ns": 101813904
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 13,
+      "ns": 80752508
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 13,
+      "ns": 686113839
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 13,
+      "ns": 13391141
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 14,
+      "ns": 97638367
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 14,
+      "ns": 81435155
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 14,
+      "ns": 708666783
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 14,
+      "ns": 84567360
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 14,
+      "ns": 54709904
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 14,
+      "ns": 564182189
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 14,
+      "ns": 13181708
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 15,
+      "ns": 83939923
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 15,
+      "ns": 54601623
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 15,
+      "ns": 579561272
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 15,
+      "ns": 95614764
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 15,
+      "ns": 80337783
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 15,
+      "ns": 675092965
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 15,
+      "ns": 13138578
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 16,
+      "ns": 96531355
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 16,
+      "ns": 86476712
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 16,
+      "ns": 695314963
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 16,
+      "ns": 104854868
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 16,
+      "ns": 62367241
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 16,
+      "ns": 573392083
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 16,
+      "ns": 12936035
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 17,
+      "ns": 86848686
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 17,
+      "ns": 59587550
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 17,
+      "ns": 569804552
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 17,
+      "ns": 99908703
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 17,
+      "ns": 87901118
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 17,
+      "ns": 699835653
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 17,
+      "ns": 13440691
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 18,
+      "ns": 104483694
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 18,
+      "ns": 83845682
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 18,
+      "ns": 676511091
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 18,
+      "ns": 82944952
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 18,
+      "ns": 54618003
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 18,
+      "ns": 569712531
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 18,
+      "ns": 12586752
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 19,
+      "ns": 85531091
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 19,
+      "ns": 55248411
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 19,
+      "ns": 576218274
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 19,
+      "ns": 95011878
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 19,
+      "ns": 86145438
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 19,
+      "ns": 667982505
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 19,
+      "ns": 12209227
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 20,
+      "ns": 102904736
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 20,
+      "ns": 82443836
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 20,
+      "ns": 660784024
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 20,
+      "ns": 87308041
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 20,
+      "ns": 60566841
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 20,
+      "ns": 582793199
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 20,
+      "ns": 13234598
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 21,
+      "ns": 86357170
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 21,
+      "ns": 66291005
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 21,
+      "ns": 573654156
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 21,
+      "ns": 94565253
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 21,
+      "ns": 81933261
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 21,
+      "ns": 673521467
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 21,
+      "ns": 12465491
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 22,
+      "ns": 97099741
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 22,
+      "ns": 80389733
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 22,
+      "ns": 665410407
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 22,
+      "ns": 82594708
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 22,
+      "ns": 56218281
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 22,
+      "ns": 570954105
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 22,
+      "ns": 13647723
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 23,
+      "ns": 91243886
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 23,
+      "ns": 56672136
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 23,
+      "ns": 571636863
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 23,
+      "ns": 99434737
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 23,
+      "ns": 82316705
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 23,
+      "ns": 661689895
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 23,
+      "ns": 13119157
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 24,
+      "ns": 94688354
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 24,
+      "ns": 80500054
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 24,
+      "ns": 667484859
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 24,
+      "ns": 83480598
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 24,
+      "ns": 56308582
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 24,
+      "ns": 573535074
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 24,
+      "ns": 12846175
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 25,
+      "ns": 83521679
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 25,
+      "ns": 55997469
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 25,
+      "ns": 581060769
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 25,
+      "ns": 96686096
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 25,
+      "ns": 79527324
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 25,
+      "ns": 674456638
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 25,
+      "ns": 13032197
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 26,
+      "ns": 94844646
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 26,
+      "ns": 82267355
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 26,
+      "ns": 715772312
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 26,
+      "ns": 90431286
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 26,
+      "ns": 60967205
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 26,
+      "ns": 629299311
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 26,
+      "ns": 14352611
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 27,
+      "ns": 86882936
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 27,
+      "ns": 60363728
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 27,
+      "ns": 609932614
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 27,
+      "ns": 106879221
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 27,
+      "ns": 86564403
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 27,
+      "ns": 681065363
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 27,
+      "ns": 12372040
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 28,
+      "ns": 93540581
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 28,
+      "ns": 88219491
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 28,
+      "ns": 672636768
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 28,
+      "ns": 87399472
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 28,
+      "ns": 61499261
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 28,
+      "ns": 572275720
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 28,
+      "ns": 12398090
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 29,
+      "ns": 88380573
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 29,
+      "ns": 61307449
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 29,
+      "ns": 573513554
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 29,
+      "ns": 99598629
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 29,
+      "ns": 83411958
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 29,
+      "ns": 659501150
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 29,
+      "ns": 12250137
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "book",
+      "run": 30,
+      "ns": 97636317
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "leave",
+      "run": 30,
+      "ns": 81904460
+    },
+    {
+      "client": "inn",
+      "rooms": 24,
+      "command": "status",
+      "run": 30,
+      "ns": 679560385
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "book",
+      "run": 30,
+      "ns": 88697147
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "leave",
+      "run": 30,
+      "ns": 58771020
+    },
+    {
+      "client": "cinch",
+      "rooms": 24,
+      "command": "status",
+      "run": 30,
+      "ns": 567536547
+    },
+    {
+      "client": "git",
+      "rooms": 24,
+      "command": "fetch",
+      "run": 30,
+      "ns": 12262967
+    }
+  ],
+  "summary": [
+    {
+      "rooms": 1,
+      "client": "inn",
+      "command": "book",
+      "median_ns": 96051849.5,
+      "p95_ns": 104301272
+    },
+    {
+      "rooms": 1,
+      "client": "inn",
+      "command": "leave",
+      "median_ns": 83572779.5,
+      "p95_ns": 87552644
+    },
+    {
+      "rooms": 1,
+      "client": "inn",
+      "command": "status",
+      "median_ns": 59147094.5,
+      "p95_ns": 62579113
+    },
+    {
+      "rooms": 1,
+      "client": "cinch",
+      "command": "book",
+      "median_ns": 81911195.5,
+      "p95_ns": 85272098
+    },
+    {
+      "rooms": 1,
+      "client": "cinch",
+      "command": "leave",
+      "median_ns": 58750100.0,
+      "p95_ns": 66846231
+    },
+    {
+      "rooms": 1,
+      "client": "cinch",
+      "command": "status",
+      "median_ns": 30025542.5,
+      "p95_ns": 33233283
+    },
+    {
+      "rooms": 1,
+      "client": "git",
+      "command": "fetch",
+      "median_ns": 13221343.5,
+      "p95_ns": 14705695
+    },
+    {
+      "rooms": 6,
+      "client": "inn",
+      "command": "book",
+      "median_ns": 99317271.0,
+      "p95_ns": 105534145
+    },
+    {
+      "rooms": 6,
+      "client": "inn",
+      "command": "leave",
+      "median_ns": 84408083.5,
+      "p95_ns": 90598368
+    },
+    {
+      "rooms": 6,
+      "client": "inn",
+      "command": "status",
+      "median_ns": 190947550.5,
+      "p95_ns": 201156920
+    },
+    {
+      "rooms": 6,
+      "client": "cinch",
+      "command": "book",
+      "median_ns": 85335983.5,
+      "p95_ns": 92189336
+    },
+    {
+      "rooms": 6,
+      "client": "cinch",
+      "command": "leave",
+      "median_ns": 58292195.0,
+      "p95_ns": 64403454
+    },
+    {
+      "rooms": 6,
+      "client": "cinch",
+      "command": "status",
+      "median_ns": 147604668.0,
+      "p95_ns": 161236322
+    },
+    {
+      "rooms": 6,
+      "client": "git",
+      "command": "fetch",
+      "median_ns": 12919375.5,
+      "p95_ns": 13999847
+    },
+    {
+      "rooms": 24,
+      "client": "inn",
+      "command": "book",
+      "median_ns": 97031690.0,
+      "p95_ns": 104483694
+    },
+    {
+      "rooms": 24,
+      "client": "inn",
+      "command": "leave",
+      "median_ns": 82292030.0,
+      "p95_ns": 87901118
+    },
+    {
+      "rooms": 24,
+      "client": "inn",
+      "command": "status",
+      "median_ns": 675802028.0,
+      "p95_ns": 708666783
+    },
+    {
+      "rooms": 24,
+      "client": "cinch",
+      "command": "book",
+      "median_ns": 85360308.5,
+      "p95_ns": 91243886
+    },
+    {
+      "rooms": 24,
+      "client": "cinch",
+      "command": "leave",
+      "median_ns": 57920576.5,
+      "p95_ns": 62367241
+    },
+    {
+      "rooms": 24,
+      "client": "cinch",
+      "command": "status",
+      "median_ns": 573524314.0,
+      "p95_ns": 609932614
+    },
+    {
+      "rooms": 24,
+      "client": "git",
+      "command": "fetch",
+      "median_ns": 12891105.0,
+      "p95_ns": 13647723
+    }
+  ]
+}
