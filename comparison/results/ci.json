@@ -1,0 +1,94 @@
+[
+  {
+    "conclusion": "failure",
+    "createdAt": "2026-12-13T18:45:33Z",
+    "event": "pull_request",
+    "headSha": "ca64b8b3213e78bfda670d75c403f58e9267c754",
+    "jobs": [
+      {
+        "completedAt": "2026-12-13T18:47:01Z",
+        "conclusion": "success",
+        "name": "proofs",
+        "startedAt": "2026-12-13T18:45:35Z"
+      },
+      {
+        "completedAt": "2026-12-13T18:53:56Z",
+        "conclusion": "failure",
+        "name": "source",
+        "startedAt": "2026-12-13T18:45:35Z"
+      },
+      {
+        "completedAt": "2026-12-13T18:50:04Z",
+        "conclusion": "success",
+        "name": "native",
+        "startedAt": "2026-12-13T18:45:35Z"
+      }
+    ],
+    "updatedAt": "2026-12-13T18:53:57Z",
+    "url": "https://github.com/bazer/the-git-inn/actions/runs/49148833311",
+    "workflowName": "Linux checks"
+  },
+  {
+    "conclusion": "success",
+    "createdAt": "2026-12-13T19:12:20Z",
+    "event": "pull_request",
+    "headSha": "f192f02d0147e8f9091c90267fe53fca77a1cc58",
+    "jobs": [
+      {
+        "completedAt": "2026-12-13T20:19:51Z",
+        "conclusion": "success",
+        "name": "source",
+        "startedAt": "2026-12-13T19:12:23Z"
+      },
+      {
+        "completedAt": "2026-12-13T19:17:01Z",
+        "conclusion": "success",
+        "name": "native",
+        "startedAt": "2026-12-13T19:12:23Z"
+      },
+      {
+        "completedAt": "2026-12-13T19:14:01Z",
+        "conclusion": "success",
+        "name": "proofs",
+        "startedAt": "2026-12-13T19:12:22Z"
+      }
+    ],
+    "updatedAt": "2026-12-13T20:19:51Z",
+    "url": "https://github.com/bazer/the-git-inn/actions/runs/49151685780",
+    "workflowName": "Linux checks"
+  },
+  {
+    "conclusion": "failure",
+    "createdAt": "2026-12-21T21:50:17Z",
+    "event": "pull_request",
+    "headSha": "f69d159c227f21d932475d6b16d560abe3bd4929",
+    "jobs": [
+      {
+        "completedAt": "2026-12-21T21:59:45Z",
+        "conclusion": "failure",
+        "name": "test",
+        "startedAt": "2026-12-21T21:50:21Z"
+      }
+    ],
+    "updatedAt": "2026-12-21T21:59:46Z",
+    "url": "https://github.com/bazer/the-cinch-inn/actions/runs/50907491608",
+    "workflowName": "Linux"
+  },
+  {
+    "conclusion": "success",
+    "createdAt": "2026-12-21T22:04:03Z",
+    "event": "pull_request",
+    "headSha": "919883d158ef42ad1d84491156ae32ac6f9f7492",
+    "jobs": [
+      {
+        "completedAt": "2026-12-21T22:15:36Z",
+        "conclusion": "success",
+        "name": "test",
+        "startedAt": "2026-12-21T22:04:08Z"
+      }
+    ],
+    "updatedAt": "2026-12-21T22:15:37Z",
+    "url": "https://github.com/bazer/the-cinch-inn/actions/runs/50910051115",
+    "workflowName": "Linux"
+  }
+]

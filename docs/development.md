@@ -33,8 +33,9 @@ On Linux x86-64 in a Debian container (Rust 1.99.1, Clang 21), one
 peak RSS. The first CLI build took 79.57 s and 568,056 KiB. After editing
 the usage error and keeping the standard library cache, a clean application
 build plus CLI tests took 14.57 s and 394,124 KiB. The unstripped executable
-was 10,936,096 bytes. These single observations guide development. Stage 7
-will measure distributions under controlled conditions.
+was 10,936,096 bytes. These early observations use a much smaller client. See the
+[full native comparison](comparison.md) for repeated measurements of both
+clients on the same host.
 
 ## Stage 1B boundary probes
 
@@ -52,8 +53,9 @@ for SQLite and Linux in Stage 3.
 [The smoke model](../probes/model.cinch) assumes a child retains a lock
 when its parent dies. It checks three reachable states with the default
 4,096-state cap, no fairness assumptions and no liveness claim. This tests
-the checker and the cap policy. Actual process lifetime still needs crash
-tests. The seed takes `--deny-todo` on `check` and `build`, and
+the checker and the cap policy. See the [crash tests](recovery.md) for
+actual process lifetime. The seed takes `--deny-todo` on `check` and
+`build`, and
 `--model-fail-on-capped` on `model inspect`. These probes declare no axioms.
 The two project-specific foreign calls in the probe manifest are
 `probe_transactions` and `probe_interrupt`.
