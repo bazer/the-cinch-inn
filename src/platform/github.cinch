@@ -1,0 +1,75 @@
+import data/bool
+import data/char
+import data/list
+import data/nat
+import data/option
+import data/string
+import platform/git
+import platform/tracking (url-identity, single-url)
+import relation/eq
+import storage/catalog
+import text/scan (string-split-on)
+
+export room-repository
+
+-- Only a whole, conventional GitHub address may contribute text to
+-- public output. Do not recover a name from arbitrary URL fragments.
+address: String -> List String -> String
+address url prefixes = case prefixes of
+  [] -> ""
+  prefix : rest ->
+    if string-has-prefix prefix url then string-slice url (string-length prefix) (string-length url)
+    else address url rest
+
+strip: String -> String -> String
+strip suffix name =
+  if not (string-has-suffix suffix name) then name
+  else string-slice name 0 (saturating-sub (string-length name) (string-length suffix))
+
+valid-owner: String -> Bool
+valid-owner name =
+  not (name == "" || string-length name > 39 || string-has-prefix "-" name ||
+       string-has-suffix "-" name || string-has-substring "--" name) &&
+  all (\c -> is-ascii-alpha-numeric c || c == '-') (unpack name)
+
+valid-project: String -> Bool
+valid-project name =
+  not (elem name ["", ".", ".."] || string-length name > 100) &&
+  all (\c -> is-ascii-alpha-numeric c || c == '-' || c == '.' || c == '_') (unpack name)
+
+public-name: String -> String -> String
+public-name url fallback =
+  let tail = address url ["https://github.com/", "http://github.com/", "git@github.com:",
+                          "ssh://git@github.com/", "ssh://github.com/", "git://github.com/"] in
+  let path = strip "/" tail in
+  case string-split-on "/" path of
+    [owner, raw] ->
+      let project = strip ".git" raw in
+      if path == string-concat-all [owner, "/", raw] && valid-owner owner && valid-project project then
+        string-concat-all [owner, "/", project]
+      else fallback
+    _ -> fallback
+
+-- Read one byte beyond the limit to distinguish an oversized response
+-- from a complete line. Neither command receives the URL as an argument.
+lookup-url: Room -> [IO] Option String
+lookup-url room =
+  let read = ["-C", room.path, "remote", "get-url", "--all", "--", room.config.remote] in
+  let bounded = ["/usr/bin/timeout", "--kill-after=1s", "15s", "/bin/bash", "-o", "pipefail",
+                 "-c", "/usr/bin/git \"$@\" | /usr/bin/head -c 513", "git-cinch"] in
+  case run-clean (concat [bounded, read]) of
+    None -> None
+    Some output -> if string-byte-length output > 512 then None else single-url output
+
+-- Verify and display the same observation even if Git config changes
+-- during lookup. A local collection need not have a remote at all.
+room-repository: Room -> [IO] Option String
+room-repository room =
+  let repo = room.config in
+  case lookup-url room of
+    None -> if repo.identity == "" then Some repo.name else None
+    Some url ->
+      if repo.identity == "" then Some (public-name url repo.name)
+      else case url-identity room.path url of
+        Some identity -> if repo.identity == identity then Some (public-name url repo.name) else None
+        None -> None

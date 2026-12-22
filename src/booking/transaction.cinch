@@ -12,11 +12,12 @@ import domain/session
 import platform/git
 import platform/linux
 import platform/sync
-import platform/tracking (bound-remote)
+import platform/github (room-repository)
 import platform/sqlite
 import relation/eq
 import storage/booking
 import storage/catalog
+import text/scan (string-chomp)
 
 export Context (..), process-request, try-candidate
 
@@ -230,17 +231,24 @@ lookup-age state = case millis of
 
 checked-room: Context -> Reading -> Lease -> [IO] (Int, String)
 checked-room ctx current lease =
-  if not (ctx.room.config.identity == "") && not (bound-remote ctx.room.path ctx.room.config) then
-    problem 4 "remote_changed" "Cannot verify the registered fetch remote."
-  else case current-branch ctx.room.path of
-    branch ->
+  let path = ctx.room.path in
+  if not (git-output ["-C", path, "rev-parse", "--show-toplevel"] == Some (string-concat path "\n")) then
+    problem 4 "binding_invalid" "Cannot verify the checkout and its marker."
+  else inspect-room ctx current lease
+
+inspect-room: Context -> Reading -> Lease -> [IO] (Int, String)
+inspect-room ctx current lease = case room-repository ctx.room of
+  None -> problem 4 "remote_changed" "Cannot verify the registered fetch remote."
+  Some name -> case git-output ["-C", ctx.room.path, "branch", "--show-current"] of
+    None -> problem 4 "branch_unavailable" "Cannot read the current branch."
+    Some branch ->
       if not (still-current ctx) then unavailable
       else case fresh ctx of
         Some after ->
           if not (same-slot current.slot after.slot && current.state == after.state) then stale-binding
           else case lookup-age after.state of
             Some refused -> refused
-            None -> room-output ctx.room ctx.request.pathOnly (protect lease.key.token branch)
+            None -> room-output ctx.room ctx.request.pathOnly (protect lease.key.token (string-chomp branch)) (protect lease.key.token name)
         None -> failure
 
 lookup-room: Context -> Reading -> [IO] (Int, String)

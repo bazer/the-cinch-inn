@@ -1,10 +1,11 @@
 import cli/json (quote)
 import data/option
 import data/string
+import relation/eq
 import terminal/display (safe)
 import text/json/value (JsonValue, json-object-lookup, json-value-string)
 
-export field, scalar-text, quoted-field, quoted-text
+export field, checked-field, scalar-text, quoted-field, quoted-text
 
 value-text: JsonValue -> String
 value-text item = case json-value-string item of
@@ -23,6 +24,14 @@ quoted-field: JsonValue -> String -> String
 quoted-field object key = case json-object-lookup object key of
   None -> quote ""
   Some item -> quoted-text item
+
+-- Never show a modified path that could refer to a different checkout.
+checked-field: JsonValue -> String -> String -> String
+checked-field object key fallback = case json-object-lookup object key of
+  None -> fallback
+  Some item ->
+    let text = value-text item in
+    if safe text == text then text else fallback
 
 field: JsonValue -> String -> String
 field object key = case json-object-lookup object key of

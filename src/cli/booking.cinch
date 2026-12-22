@@ -8,10 +8,11 @@ import platform/git
 import relation/eq
 import storage/booking
 import storage/catalog
+import terminal/display (safe)
 
 export problem, usage-error, failure, unavailable, stale-binding, busy, unknown-pool
 export no-checkout, conflict, no-session, pending, blocked, not-ready, problem-name
-export room-output, reservation-output, release-output
+export unsafe-path, room-output, reservation-output, release-output
 
 problem: Int -> String -> String -> (Int, String)
 problem code tag message = (code, string-concat-all [
@@ -46,11 +47,15 @@ no-session room =
   if room then problem 3 "no_session" "No booking for this session. Check the pool and --session."
   else problem 3 "no_session" "No booking for this session. Check the pool and --session or run git cinch book."
 
-room-output: Room -> Bool -> String -> (Int, String)
-room-output room path-only branch =
-  if path-only then (0, string-concat room.path "\n")
+unsafe-path: String
+unsafe-path = "Path contains controls. Use room --json for the exact path."
+
+room-output: Room -> Bool -> String -> String -> (Int, String)
+room-output room path-only branch repository =
+  if path-only && not (safe room.path == room.path) then problem 4 "unsafe_path" unsafe-path
+  else if path-only then (0, string-concat room.path "\n")
   else (0, string-concat-all [
-    "{\"checkout\":", quote room.name, ",\"path\":", quote room.path, ",\"repository\":", quote room.config.name,
+    "{\"checkout\":", quote room.name, ",\"path\":", quote room.path, ",\"repository\":", quote repository,
     ",\"branch\":", optional-text branch, ",\"base\":", quote room.config.base, ",\"state\":\"claimed\"}\n"])
 
 reservation: Room -> Reading -> Option String -> String
