@@ -30,7 +30,7 @@ execute dest verb words args =
   if not (all (\opt -> elem opt.key allowed) args) then bad (string-concat "Unsupported option. " help)
   else if not (is-empty words) then bad (string-concat-all ["Expected git cinch ", verb, ". ", help])
   else if not (valid-filter repo) then bad "Invalid repository or checkout name."
-  else if guide then with-target dest (\root -> with-registry root unavailable-pool (instructions repo))
+  else if guide then with-target dest (\root -> with-upgrade root unavailable-pool (instructions repo))
   else if not (has args "--sandbox") && (probe || not (session == "")) then
     bad "Use --sandbox with --probe-remote or --session."
   else case has args "--json" || not stdout-terminal of
@@ -38,7 +38,7 @@ execute dest verb words args =
       if has args "--sandbox" then case selection dest of
         Err issue -> diagnostic issue
         Ok root -> sandbox root session probe json
-      else with-target dest (\root -> with-registry root unavailable-pool (health json))
+      else with-target dest (\root -> with-upgrade root unavailable-pool (health json))
 
 -- An unhealthy report goes to stdout with exit code 4. Only a command
 -- error such as a bad option goes to stderr.

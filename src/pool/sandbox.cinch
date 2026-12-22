@@ -132,7 +132,7 @@ rooms pool db git probe names acc = case names of
   [] -> Some (reverse acc)
   name : rest ->
     if not (valid-filter name) then None
-    else case locate db pool name of
+    else case compatible-room db pool name of
       None -> None
       Some room -> case room-checks room git probe of
         here -> rooms pool db git probe rest (concat [reverse here, acc])
@@ -168,7 +168,7 @@ inspect root git probe =
   if root == "" then unknown
   else if test "-f" file && not (test "-w" dir && test "-w" file) then
     inventory skipped (denied "Allow writes to pool.db and its private directory.") unchecked
-  else with-registry root unknown (probe-pool git probe)
+  else with-compatible root unknown (probe-pool git probe)
 
 sandbox: String -> String -> Bool -> Bool -> [IO] PoolReply
 sandbox root session probe json = do

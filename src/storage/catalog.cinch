@@ -1,15 +1,17 @@
 import data/bool
 import data/list
+import data/nat
 import data/option
 import data/string
 import platform/git (run-clean)
 import platform/linux
 import platform/sqlite
+import storage/upgrade (can-upgrade, ensure-current)
 import relation/eq
 
 export Registry (..), Repository (..), Room (..), with-registry, with-preview-registry, matches-registry, public-mode
-export with-snapshot
-export names, repo-names, room-names, repository, locate, marker-file, marker-matches, registered, usable-marker
+export with-snapshot, with-upgrade, with-compatible, compatible-room, compatible-binding
+export names, repo-names, room-names, repository, compatible-repository, locate, marker-file, marker-matches, registered, usable-marker
 
 data Registry = { root: String, id: String }
 
@@ -42,7 +44,15 @@ matches-registry db pool = case scalar db "PRAGMA user_version" [] of
 -- Check immutable identity before allowing journal recovery. Read the
 -- actual inventory only through the live connection, including its WAL.
 with-registry: forall a. String -> a -> (Registry -> Db -> [IO] a) -> [IO] a
-with-registry path refused action = open-registry path False refused refused action
+with-registry path refused action = open-registry path Current refused refused action
+
+with-upgrade: forall a. String -> a -> (Registry -> Db -> [IO] a) -> [IO] a
+with-upgrade path refused action = open-registry path Upgrade refused refused action
+
+-- A lookup or a sandbox probe must work without migrating a registry.
+-- This mode never calls ensure-current or creates a missing table.
+with-compatible: forall a. String -> a -> (Registry -> Db -> [IO] a) -> [IO] a
+with-compatible path refused action = open-registry path Compatible refused refused action
 
 -- Preview reads neither checkpoint nor update SQLite's shared WAL index.
 -- A changing file set invalidates the whole observation. Retrying is safe.
@@ -67,19 +77,46 @@ with-snapshot file refused changed action = case stamp file of
       None -> changed
 
 with-preview-registry: forall a. String -> a -> a -> (Registry -> Db -> [IO] a) -> [IO] a
-with-preview-registry path refused changed action = open-registry path True refused changed action
+with-preview-registry path refused changed action = open-registry path Preview refused changed action
 
-open-registry: forall a. String -> Bool -> a -> a -> (Registry -> Db -> [IO] a) -> [IO] a
-open-registry path preview refused changed action = case canonical path of
+-- Closing a normal SQLite connection may checkpoint a committed WAL
+-- even when no command reached its writer. Inspect that WAL read-only
+-- first. A concurrent change can invalidate a snapshot, so retry only
+-- this observation. A live connection always validates again.
+compatible-file: Nat -> String -> Registry -> [IO] Bool
+compatible-file fuel file pool =
+  if not (exists (string-concat file "-wal")) then
+    with-db file True False (\db -> can-upgrade db pool.root pool.id)
+  else case with-snapshot file (Some False) None (\db -> Some (can-upgrade db pool.root pool.id)) of
+    Some ok -> ok
+    None -> if fuel == 0 then False else compatible-file (saturating-sub fuel 1) file pool
+
+data Access
+  | Current
+  | Preview
+  | Upgrade
+  | Compatible
+  deriving (Eq)
+
+open-registry: forall a. String -> Access -> a -> a -> (Registry -> Db -> [IO] a) -> [IO] a
+open-registry path access refused changed action = case canonical path of
   None -> refused
   Some root -> case preview-id root of
     None -> refused
     Some id ->
       let pool = Registry { root = root, id = id } in
       let file = string-concat root "/.repo-pool-bend/pool.db" in
-      if not (with-db file True False (\db -> matches-registry db pool)) then refused
-      else if preview then with-snapshot file refused changed (\db -> if matches-registry db pool then action pool db else refused)
-      else with-db file False refused (\db -> if matches-registry db pool then action pool db else refused)
+      if access == Preview then
+        with-snapshot file refused changed (\db ->
+          if can-upgrade db pool.root pool.id then action pool db else refused)
+      else if not (compatible-file 3 file pool) then refused
+      else with-db file False refused (\db -> do
+        valid <- case access of
+          Upgrade -> ensure-current db pool.root pool.id
+          Compatible -> can-upgrade db pool.root pool.id
+          Current -> matches-registry db pool
+          Preview -> False
+        if valid then action pool db else refused)
 
 names: List (List String) -> List String -> Option (List String)
 names records acc = case records of
@@ -97,6 +134,14 @@ room-names db repo = case rows db "SELECT name FROM checkouts WHERE repository=?
   None -> None
   Some records -> names records []
 
+compatible-repository: Db -> String -> [IO] Option Repository
+compatible-repository db name =
+  if scalar db "PRAGMA user_version" [] == Some "1" then
+    case scalar db "SELECT base_branch FROM repositories WHERE name=?" [name] of
+      Some base -> Some (Repository { name = name, base = base, remote = "origin", identity = "", policy = "none" })
+      None -> None
+  else repository db name
+
 repository: Db -> String -> [IO] Option Repository
 repository db name =
   let sql = "SELECT base_branch,remote,remote_identity,sync_mode FROM repositories WHERE name=?" in
@@ -106,9 +151,18 @@ repository db name =
     _ -> None
 
 locate: Db -> Registry -> String -> [IO] Option Room
-locate db pool name =
+locate db pool name = locate-using db pool name "r.remote,r.remote_identity,r.sync_mode"
+
+-- The first schema predates remote bindings. Probe a local room only.
+compatible-room: Db -> Registry -> String -> [IO] Option Room
+compatible-room db pool name = case scalar db "PRAGMA user_version" [] of
+  Some "1" -> locate-using db pool name "'origin','','none'"
+  _ -> locate db pool name
+
+locate-using: Db -> Registry -> String -> String -> [IO] Option Room
+locate-using db pool name columns =
   let sql = string-concat-all [
-        "SELECT c.path,c.repository,r.base_branch,r.remote,r.remote_identity,r.sync_mode ",
+        "SELECT c.path,c.repository,r.base_branch,", columns, " ",
         "FROM checkouts c JOIN repositories r ON r.name=c.repository WHERE c.name=?"] in
   case row db sql [name] of
     Some [path, repo, base, remote, identity, policy] ->
@@ -121,10 +175,17 @@ locate db pool name =
 registered: Db -> Room -> [IO] Bool
 registered db room =
   let pool = Registry { root = room.root, id = room.id } in
-  if not (matches-registry db pool) then False
-  else case locate db pool room.name of
-    Some current -> current.path == room.path && current.config == room.config
-    None -> False
+  matches-registry db pool && unchanged room (locate db pool room.name)
+
+compatible-binding: Db -> Room -> [IO] Bool
+compatible-binding db room =
+  let pool = Registry { root = room.root, id = room.id } in
+  can-upgrade db room.root room.id && unchanged room (compatible-room db pool room.name)
+
+unchanged: Room -> Option Room -> Bool
+unchanged room result = case result of
+  Some current -> current.path == room.path && current.config == room.config
+  None -> False
 
 marker-file: Room -> String
 marker-file room = string-concat room.path "/.git/repo-pool-bend.db"

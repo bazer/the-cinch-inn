@@ -1,0 +1,77 @@
+import data/bool
+import data/list
+import data/option
+import data/string
+import platform/sqlite
+import storage/layout
+import relation/eq
+
+export can-upgrade, upgrade-locked, ensure-current, bindings, create-bindings
+
+identity: Db -> String -> String -> [IO] Bool
+identity db root id = case scalar db "SELECT id FROM settings WHERE singleton=1 AND root=?" [root] of
+  Some observed -> observed == id
+  None -> False
+
+can-upgrade: Db -> String -> String -> [IO] Bool
+can-upgrade db root id = case scalar db "PRAGMA user_version" [] of
+  None -> False
+  Some version -> matches-layout db version && identity db root id
+
+-- Version one had no network operations. Retain its offline semantics.
+from-one: List Sql
+from-one = [
+  Statement "ALTER TABLE repositories ADD COLUMN remote TEXT NOT NULL DEFAULT 'origin'" [],
+  Statement "ALTER TABLE repositories ADD COLUMN remote_identity TEXT NOT NULL DEFAULT ''" [],
+  Statement "ALTER TABLE leases ADD COLUMN error TEXT NOT NULL DEFAULT ''" [],
+  Statement "ALTER TABLE leases ADD COLUMN pulled_at INTEGER" [],
+  Statement "ALTER TABLE events ADD COLUMN error TEXT NOT NULL DEFAULT ''" [],
+  Statement "ALTER TABLE events ADD COLUMN head TEXT NOT NULL DEFAULT ''" []]
+
+from-two: List Sql
+from-two = [
+  Statement imports-sql [],
+  Statement "ALTER TABLE events ADD COLUMN source_id TEXT" [],
+  Statement "ALTER TABLE events ADD COLUMN source_json TEXT" []]
+
+-- Widen the constraint without rebuilding the referenced repository table.
+-- The old ff-only spelling must survive the migration unchanged.
+steps: String -> List Sql
+steps version =
+  let first = version == "1" in
+  let mode = Statement "ALTER TABLE repositories ADD COLUMN sync_mode TEXT NOT NULL DEFAULT 'none' CHECK(sync_mode IN ('none','ff-only','both','on-claim'))" [] in
+  concat [
+    if first then from-one else [],
+    if first || version == "2" then from-two else [],
+    if version == "4" then [] else [Statement "ALTER TABLE settings ADD COLUMN time_zone TEXT NOT NULL DEFAULT 'UTC'" []],
+    if first then [mode] else [
+      Statement "ALTER TABLE repositories RENAME COLUMN sync_mode TO previous_mode" [],
+      mode,
+      Statement "UPDATE repositories SET sync_mode=previous_mode" [],
+      Statement "ALTER TABLE repositories DROP COLUMN previous_mode" []],
+    [Expect "SELECT count(*) FROM pragma_foreign_key_check" "0",
+     Expect "PRAGMA integrity_check" "ok", Statement "PRAGMA user_version=5" []]]
+
+upgrade-locked: Db -> String -> String -> [IO] Bool
+upgrade-locked db root id = case scalar db "PRAGMA user_version" [] of
+  None -> False
+  Some version ->
+    same-file db && identity db root id &&
+    matches-layout db version &&
+    (version == "5" || (run-statements db (steps version) && matches-layout db "5")) &&
+    same-file db && identity db root id
+
+ensure-current: Db -> String -> String -> [IO] Bool
+ensure-current db root id = case scalar db "PRAGMA user_version" [] of
+  None -> False
+  Some "5" -> matches-layout db "5" && identity db root id
+  Some version -> matches-layout db version && begin-write db True && upgrade-locked db root id && commit-write db
+
+bindings: Db -> [IO] Option Bool
+bindings db = case scalar db "SELECT count(*) FROM sqlite_schema WHERE name='sessions' AND type='table'" [] of
+  Some "1" -> Some True
+  Some "0" -> Some False
+  _ -> None
+
+create-bindings: Db -> [IO] Bool
+create-bindings db = execute-sql db sessions-table

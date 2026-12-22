@@ -13,6 +13,7 @@ import platform/sqlite
 import platform/tracking
 import relation/eq
 import storage/catalog
+import storage/upgrade (can-upgrade, upgrade-locked)
 
 export set-sync
 
@@ -37,22 +38,28 @@ summary job changed =
 
 -- Read the configuration used by Git and the room set in the same snapshot.
 policy-snapshot: Db -> String -> [IO] Option (Repository, String)
-policy-snapshot db name =
+policy-snapshot db name = do
+  version <- scalar db "PRAGMA user_version" []
+  let columns = if version == Some "1" then "'none','origin',''"
+                else "sync_mode,remote,remote_identity"
   let sql = string-concat-all [
-        "SELECT sync_mode,remote,remote_identity,base_branch,",
+        "SELECT ", columns, ",base_branch,",
         "(SELECT json_group_array(json_array(name,path)) FROM ",
         "(SELECT name,path FROM checkouts WHERE repository=?1 ORDER BY name)) ",
-        "FROM repositories WHERE name=?1"] in
+        "FROM repositories WHERE name=?1"]
   case row db sql [name] of
     Some [mode, remote, digest, base, rooms] ->
       Some (Repository { name = name, base = base, remote = remote, identity = digest, policy = mode }, rooms)
     _ -> None
 
 idle: Change -> [IO] Option PoolReply
-idle job =
+idle job = do
+  pending <- scalar job.db "SELECT count(*) FROM sqlite_schema WHERE name='pending_rooms'" []
   let sql = string-concat-all [
-        "SELECT EXISTS(SELECT 1 FROM pending_rooms WHERE repository=?1),",
-        "EXISTS(SELECT 1 FROM leases l JOIN checkouts c ON c.name=l.checkout WHERE c.repository=?1)"] in
+        "SELECT ",
+        if pending == Some "0"
+        then "0," else "EXISTS(SELECT 1 FROM pending_rooms WHERE repository=?1),",
+        "EXISTS(SELECT 1 FROM leases l JOIN checkouts c ON c.name=l.checkout WHERE c.repository=?1)"]
   case row job.db sql [job.repo.name] of
     Some ["1", _] -> Some (diagnostic (problem 3 "repo_busy" "Finish interrupted creation or expansion before changing policy."))
     Some ["0", "1"] -> Some (diagnostic (problem 3 "repo_busy" "Return all reservations in this repository first. Inspect git cinch status and finish pending operations with git cinch retry."))
@@ -82,7 +89,8 @@ save: Change -> [IO] PoolReply
 save job =
   if not (if job.dry then exec-sql job.db "BEGIN" [] else begin-write job.db True) then diagnostic busy
   else if not (same-file job.db) then modified
-  else if not (matches-registry job.db job.pool) then modified
+  else if not (if job.dry then can-upgrade job.db job.pool.root job.pool.id
+               else upgrade-locked job.db job.pool.root job.pool.id) then modified
   else case policy-snapshot job.db job.repo.name of
     Some (config, current) ->
       if not (config == job.repo && current == job.before) then modified
@@ -132,7 +140,7 @@ change-policy job =
 set-sync: String -> Options -> [IO] PoolReply
 set-sync target opts =
   if opts.dry then with-preview-registry target unavailable-pool modified (select-policy opts)
-  else with-registry target unavailable-pool (select-policy opts)
+  else with-compatible target unavailable-pool (select-policy opts)
 
 select-policy: Options -> Registry -> Db -> [IO] PoolReply
 select-policy opts pool db = case choose-repo db opts.repo of

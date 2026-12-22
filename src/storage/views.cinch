@@ -11,6 +11,7 @@ import platform/inspection
 import platform/linux
 import platform/sqlite
 import relation/eq
+import storage/upgrade (bindings)
 import storage/catalog
 
 export inspect
@@ -93,8 +94,8 @@ quick db view = case millis of
 
 -- Probe Git without holding a registry transaction. Match the repository
 -- and room again in the same statement that reads the live lease.
-checked: String
-checked = string-concat-all [
+checked: Bool -> String
+checked bound = string-concat-all [
   "SELECT json_object('checkout',c.name,'repository',c.repository,'path',c.path,",
   "'status',coalesce(l.state,CASE WHEN ?2='' THEN 'free' ELSE 'unavailable' END),",
   "'lease',json(CASE WHEN l.checkout IS NOT NULL THEN ", lease-object, " END),",
@@ -103,11 +104,12 @@ checked = string-concat-all [
   "'base_head',nullif(?6,''),'base_upstream',nullif(?7,''),'upstream_head',nullif(?8,''),",
   "'ahead',cast(nullif(?9,'') AS INTEGER),'behind',cast(nullif(?10,'') AS INTEGER),",
   "'changes',CASE WHEN instr(?11,l.token)>0 THEN NULL ELSE nullif(?11,'') END),",
-  "'note',CASE WHEN l.checkout IS NOT NULL AND s.session IS NULL THEN 'unverified_session' ELSE nullif(?2,'') END,",
+  "'note',CASE WHEN l.checkout IS NOT NULL ", if bound then "AND s.session IS NULL " else "",
+  "THEN 'unverified_session' ELSE nullif(?2,'') END,",
   "'stale',json(CASE WHEN ?12-l.updated_at>CAST(?13 AS INTEGER) THEN 'true' ELSE 'false' END)) ",
   "FROM checkouts c JOIN repositories r ON r.name=c.repository LEFT JOIN leases l ON l.checkout=c.name ",
-  "LEFT JOIN sessions s ON s.checkout=c.name AND s.session=l.owner AND s.owner=l.owner AND s.token=l.token ",
-  "AND s.reservation_id=l.reservation_id AND s.repository=c.repository AND s.root=?14 AND s.pool_id=?15 ",
+  if bound then string-concat-all ["LEFT JOIN sessions s ON s.checkout=c.name AND s.session=l.owner AND s.owner=l.owner AND s.token=l.token ",
+  "AND s.reservation_id=l.reservation_id AND s.repository=c.repository AND s.root=?14 AND s.pool_id=?15 "] else "",
   "WHERE c.name=?1 AND c.path=?16 AND c.repository=?17 AND r.base_branch=?18 AND r.remote=?19 ",
   "AND r.remote_identity=?20 AND r.sync_mode=?21 AND EXISTS(SELECT 1 FROM settings WHERE root=?14 AND id=?15)"]
 
@@ -120,11 +122,13 @@ project db room minutes probe =
         Ineligible reason -> problem-name reason in
   case millis of
     None -> None
-    Some now -> scalar db checked [
-      room.name, issue, git.branch, public-mode repo.policy, git.head, git.baseHead,
-      probe.upstream, git.tip, git.ahead, git.behind, probe.files, string-from-nat now,
-      string-from-nat (nat-mul 60000 minutes), room.root, room.id, room.path,
-      repo.name, repo.base, repo.remote, repo.identity, repo.policy]
+    Some now -> case bindings db of
+      None -> None
+      Some bound -> scalar db (checked bound) [
+        room.name, issue, git.branch, public-mode repo.policy, git.head, git.baseHead,
+        probe.upstream, git.tip, git.ahead, git.behind, probe.files, string-from-nat now,
+        string-from-nat (nat-mul 60000 minutes), room.root, room.id, room.path,
+        repo.name, repo.base, repo.remote, repo.identity, repo.policy]
 
 rooms: Registry -> Db -> View -> List String -> List String -> [IO] (Int, String)
 rooms pool db view names acc = case names of

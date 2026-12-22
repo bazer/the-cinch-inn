@@ -98,7 +98,7 @@ enroll opts pool db repo first =
 
 select-registration: Options -> Registry -> Db -> String -> List String -> [IO] PoolReply
 select-registration opts pool db name names =
-  if elem name names then case repository db name of
+  if elem name names then case compatible-repository db name of
     None -> broken
     Some repo -> enroll opts pool db repo False
   else enroll opts pool db (new-repository opts name) True

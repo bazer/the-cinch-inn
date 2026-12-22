@@ -1,6 +1,7 @@
 import data/bool
 import data/list
 import storage/catalog
+import storage/layout
 import data/string
 import platform/linux
 import platform/sqlite
@@ -22,33 +23,7 @@ first-room pool repo = [
 
 registry: Registry -> List Sql -> String -> String -> List Sql
 registry pool seed name zone = concat [[
-  Statement "BEGIN IMMEDIATE" [],
-  Statement "CREATE TABLE settings(singleton INTEGER PRIMARY KEY CHECK(singleton=1), id TEXT UNIQUE NOT NULL, root TEXT NOT NULL, name TEXT NOT NULL, time_zone TEXT NOT NULL DEFAULT 'UTC')" [],
-  Statement "CREATE TABLE repositories(name TEXT PRIMARY KEY NOT NULL, base_branch TEXT NOT NULL, remote TEXT NOT NULL DEFAULT 'origin', remote_identity TEXT NOT NULL DEFAULT '', sync_mode TEXT NOT NULL DEFAULT 'none' CHECK(sync_mode IN ('none','ff-only','both','on-claim')))" [],
-  Statement "CREATE TABLE checkouts(name TEXT PRIMARY KEY NOT NULL, repository TEXT NOT NULL REFERENCES repositories(name), path TEXT UNIQUE NOT NULL)" [],
-  Statement (string-concat-all [
-    "CREATE TABLE leases(checkout TEXT PRIMARY KEY NOT NULL REFERENCES checkouts(name), ",
-    "reservation_id TEXT NOT NULL UNIQUE, owner TEXT NOT NULL CHECK(length(owner)>0), ",
-    "token TEXT NOT NULL UNIQUE, task TEXT NOT NULL CHECK(length(task)>0), ",
-    "claimed_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, state TEXT NOT NULL, ",
-    "operation TEXT NOT NULL, error TEXT NOT NULL DEFAULT '', pulled_at INTEGER, ",
-    "CHECK((state='claiming' AND operation='claim') OR (state='claimed' AND operation='') ",
-    "OR (state='releasing' AND operation='release') OR (state='blocked' AND operation IN ('claim','release'))))"
-  ]) [],
-  Statement (string-concat-all [
-    "CREATE TABLE events(sequence INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, ",
-    "kind TEXT NOT NULL, checkout TEXT NOT NULL REFERENCES checkouts(name), reservation_id TEXT NOT NULL, ",
-    "owner TEXT NOT NULL, task TEXT NOT NULL, operation TEXT NOT NULL, error TEXT NOT NULL DEFAULT '', ",
-    "head TEXT NOT NULL DEFAULT '', source_id TEXT, source_json TEXT)"
-  ]) [],
-  Statement "CREATE INDEX events_checkout ON events(checkout,sequence DESC)" [],
-  Statement "CREATE TABLE imports(sha256 TEXT PRIMARY KEY NOT NULL, repository TEXT NOT NULL REFERENCES repositories(name), root TEXT NOT NULL, imported_at INTEGER NOT NULL, checkouts INTEGER NOT NULL, leases INTEGER NOT NULL, events INTEGER NOT NULL, metadata TEXT NOT NULL)" [],
-  Statement "CREATE TABLE pending_rooms(name TEXT PRIMARY KEY,repository TEXT NOT NULL,files TEXT NOT NULL,nonce TEXT NOT NULL,head TEXT NOT NULL)" [],
-  Statement (string-concat-all [
-    "CREATE TABLE sessions(session TEXT PRIMARY KEY NOT NULL, pool_id TEXT NOT NULL, root TEXT NOT NULL, ",
-    "repository TEXT NOT NULL, checkout TEXT NOT NULL UNIQUE, reservation_id TEXT NOT NULL UNIQUE ",
-    "REFERENCES leases(reservation_id) ON DELETE CASCADE, owner TEXT NOT NULL, token TEXT NOT NULL)"
-  ]) [],
+  Statement "BEGIN IMMEDIATE" []], core-tables, optional-tables, [
   Statement "INSERT INTO settings(singleton,id,root,name,time_zone) VALUES(1,?,?,?,?)"
     [pool.id, pool.root, name, zone]
   ], seed, [

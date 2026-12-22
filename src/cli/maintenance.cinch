@@ -56,7 +56,7 @@ remove dest words args =
   else case select words [] [] of
     Err message -> diagnostic (usage-error message)
     Ok items -> with-target dest (\root ->
-      if apply then with-registry root unavailable-pool (remove-reviewed items True)
+      if apply then with-compatible root unavailable-pool (remove-reviewed items True)
       else with-preview-registry root unavailable-pool changed (remove-reviewed items False))
 
 execute: Destination -> List String -> List Argument -> [IO] PoolReply

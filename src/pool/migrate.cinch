@@ -18,6 +18,7 @@ import relation/eq
 import storage/catalog
 import storage/legacy
 import storage/schema
+import storage/upgrade (can-upgrade, upgrade-locked)
 
 export import-file, run-import, preview-new
 
@@ -57,7 +58,7 @@ target: Options -> Db -> [IO] Result PoolReply Repository
 target opts db = case repo-names db of
   None -> Err broken
   Some names ->
-    if elem opts.repo names then case repository db opts.repo of
+    if elem opts.repo names then case compatible-repository db opts.repo of
       None -> Err broken
       Some repo ->
         if not (repo.base == default-text opts.base repo.base && repo.remote == default-text opts.remote repo.remote) then Err different
@@ -70,18 +71,20 @@ conflict: PoolReply
 conflict = diagnostic (problem 2 "import_conflict" "Conflicting checkout name or path.")
 
 validate: Import -> [IO] Option PoolReply
-validate job =
+validate job = do
+  pending <- scalar job.db "SELECT count(*) FROM sqlite_schema WHERE name='pending_rooms'" []
   let sql = string-concat-all [
         "SELECT EXISTS(SELECT 1 FROM checkouts WHERE repository=?1 AND (name IN ",
         "(SELECT checkout FROM events) OR name IN (SELECT checkout FROM leases))),",
         "EXISTS(SELECT 1 FROM checkouts x JOIN candidates c ON x.name=c.name OR x.path=c.path ",
         "WHERE x.name<>c.name OR x.path<>c.path OR x.repository<>?1),",
-        "EXISTS(SELECT 1 FROM pending_rooms p WHERE p.repository=?1 OR p.name IN (SELECT name FROM candidates) ",
-        "OR p.head IN (SELECT path FROM candidates)),",
+        if pending == Some "0" then "0," else string-concat
+          "EXISTS(SELECT 1 FROM pending_rooms p WHERE p.repository=?1 OR p.name IN (SELECT name FROM candidates) "
+          "OR p.head IN (SELECT path FROM candidates)),",
         "(SELECT count(*) FROM (SELECT identity FROM candidates WHERE identity<>'' UNION ",
-        "SELECT remote_identity FROM repositories WHERE name=?1 AND remote_identity<>''))>1,",
-        "EXISTS(SELECT 1 FROM leases JOIN old_leases USING(token))"] in
-  case row job.db sql [job.repo.name] of
+        "SELECT ?2 WHERE ?2<>''))>1,",
+        "EXISTS(SELECT 1 FROM leases JOIN old_leases USING(token))"]
+  case row job.db sql [job.repo.name, job.repo.identity] of
     Some ["1", _, _, _, _] -> Some (diagnostic (problem 2 "import_not_empty" "Destination already has history or leases."))
     Some ["0", "1", _, _, _] -> Some conflict
     Some ["0", "0", "1", _, _] -> Some (diagnostic busy)
@@ -110,6 +113,7 @@ ensure-repo job =
 apply-import: Import -> String -> [IO] PoolReply
 apply-import job summary =
   if not (same-file job.db) then changed-clone
+  else if not (upgrade-locked job.db job.pool.root job.pool.id) then import-failed
   else if not (ensure-repo job) then import-failed
   else if not (save-import job.db job.repo.name job.root job.digest) then import-failed
   else case rows job.db "SELECT name,path,coalesce(files,'') FROM candidates ORDER BY name" [] of
@@ -138,7 +142,7 @@ run-import opts doc dry pool db =
       Some issue -> issue
       None ->
         if not (exec-sql db "BEGIN" []) then diagnostic busy
-        else if not (matches-registry db pool) then unavailable-pool
+        else if not (can-upgrade db pool.root pool.id) then unavailable-pool
         else case target opts db of
           Err issue -> issue
           Ok repo -> plan-import (Import { pool = pool, db = db, repo = repo, root = root, digest = source-digest doc })

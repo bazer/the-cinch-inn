@@ -127,7 +127,8 @@ previous-import db repo root digest dry terminal =
         "SELECT CASE WHEN repository=? AND root=? THEN json_object('sha256',sha256,'checkouts',checkouts,",
         "'leases',leases,'events',events,'already_imported',json('true'),'dry_run',json(?)) ",
         "ELSE 'conflict' END FROM imports WHERE sha256=?"] in
-  case rows db sql [repo, root, flag dry, digest] of
+  if elem (scalar db "PRAGMA user_version" []) [Some "1", Some "2"] then None
+  else case rows db sql [repo, root, flag dry, digest] of
     Some [] -> None
     Some [["conflict"]] -> Some (diagnostic (problem 2 "import_exists" "This source was imported elsewhere."))
     Some [[text]] -> case render-import db text terminal of

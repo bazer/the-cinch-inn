@@ -1,0 +1,92 @@
+import data/bool
+import data/list
+import data/option
+import data/string
+import platform/sqlite
+import relation/eq
+
+export core-tables, optional-tables, sessions-table, pending-table, matches-layout, imports-sql
+
+imports-sql: String
+imports-sql = string-concat-all [
+  "CREATE TABLE imports(sha256 TEXT PRIMARY KEY NOT NULL, repository TEXT NOT NULL REFERENCES repositories(name), ",
+  "root TEXT NOT NULL, imported_at INTEGER NOT NULL, checkouts INTEGER NOT NULL, leases INTEGER NOT NULL, ",
+  "events INTEGER NOT NULL, metadata TEXT NOT NULL)"]
+
+tracking-columns: String -> String
+tracking-columns version = case version of
+  "1" -> ""
+  "5" -> string-concat-all [
+    ", remote TEXT NOT NULL DEFAULT 'origin', remote_identity TEXT NOT NULL DEFAULT ''",
+    ", sync_mode TEXT NOT NULL DEFAULT 'none' CHECK(sync_mode IN ('none','ff-only','both','on-claim'))"]
+  _ -> string-concat-all [
+    ", remote TEXT NOT NULL DEFAULT 'origin', sync_mode TEXT NOT NULL DEFAULT 'none' CHECK(sync_mode IN ('none','ff-only'))",
+    ", remote_identity TEXT NOT NULL DEFAULT ''"]
+
+-- Keep these in sqlite_schema name order. Each table definition serves
+-- both creation and verification. The older tracking column predates
+-- remote_identity and has a narrower set of permitted modes.
+definitions: String -> List String
+definitions version =
+  let local = version == "1" in
+  let imported = not (local || version == "2") in
+  let zone = version == "4" || version == "5" in
+  let tracking = tracking-columns version in
+  concat [[
+    "CREATE TABLE checkouts(name TEXT PRIMARY KEY NOT NULL, repository TEXT NOT NULL REFERENCES repositories(name), path TEXT UNIQUE NOT NULL)",
+    string-concat-all [
+      "CREATE TABLE events(sequence INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, ",
+      "kind TEXT NOT NULL, checkout TEXT NOT NULL REFERENCES checkouts(name), reservation_id TEXT NOT NULL, ",
+      "owner TEXT NOT NULL, task TEXT NOT NULL, operation TEXT NOT NULL",
+      if local then "" else ", error TEXT NOT NULL DEFAULT '', head TEXT NOT NULL DEFAULT ''",
+      if imported then ", source_id TEXT, source_json TEXT" else "", ")"],
+    "CREATE INDEX events_checkout ON events(checkout,sequence DESC)"
+  ], if imported then [imports-sql] else [], [
+    string-concat-all [
+      "CREATE TABLE leases(checkout TEXT PRIMARY KEY NOT NULL REFERENCES checkouts(name), ",
+      "reservation_id TEXT NOT NULL UNIQUE, owner TEXT NOT NULL CHECK(length(owner)>0), ",
+      "token TEXT NOT NULL UNIQUE, task TEXT NOT NULL CHECK(length(task)>0), ",
+      "claimed_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, state TEXT NOT NULL, operation TEXT NOT NULL, ",
+      if local then "" else "error TEXT NOT NULL DEFAULT '', pulled_at INTEGER, ",
+      "CHECK((state='claiming' AND operation='claim') OR (state='claimed' AND operation='') ",
+      "OR (state='releasing' AND operation='release') OR (state='blocked' AND operation IN ('claim','release'))))"],
+    string-concat-all [
+      "CREATE TABLE repositories(name TEXT PRIMARY KEY NOT NULL, base_branch TEXT NOT NULL", tracking, ")"],
+    string-concat-all [
+      "CREATE TABLE settings(singleton INTEGER PRIMARY KEY CHECK(singleton=1), id TEXT UNIQUE NOT NULL, ",
+      "root TEXT NOT NULL, name TEXT NOT NULL", if zone then ", time_zone TEXT NOT NULL DEFAULT 'UTC'" else "", ")"]
+  ]]
+
+core-tables: List Sql
+core-tables = map (\sql -> Statement sql []) (definitions "5")
+
+sessions: String
+sessions = string-concat-all [
+  "sessions(session TEXT PRIMARY KEY NOT NULL, pool_id TEXT NOT NULL, root TEXT NOT NULL, ",
+  "repository TEXT NOT NULL, checkout TEXT NOT NULL UNIQUE, reservation_id TEXT NOT NULL UNIQUE ",
+  "REFERENCES leases(reservation_id) ON DELETE CASCADE, owner TEXT NOT NULL, token TEXT NOT NULL)"]
+
+pending: String
+pending = "pending_rooms(name TEXT PRIMARY KEY,repository TEXT NOT NULL,files TEXT NOT NULL,nonce TEXT NOT NULL,head TEXT NOT NULL)"
+
+sessions-table: Sql
+sessions-table = Statement (string-concat "CREATE TABLE IF NOT EXISTS " sessions) []
+
+pending-table: Sql
+pending-table = Statement (string-concat "CREATE TABLE IF NOT EXISTS " pending) []
+
+optional-tables: List Sql
+optional-tables = [pending-table, sessions-table]
+
+-- Git Inn creates its session and publication tables on demand. Ignore
+-- either one only when its whole definition matches. Never strip spaces
+-- from quoted defaults or CHECK expressions. Reject triggers before an
+-- upgrade, where an UPDATE could invoke them while changing sync_mode.
+matches-layout: Db -> String -> [IO] Bool
+matches-layout db version =
+  let sql = string-concat-all [
+        "SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL AND sql NOT IN (?,?) ",
+        "AND name NOT IN ('sqlite_sequence','sqlite_stat1','sqlite_stat4') ",
+        "AND (type<>'trigger' OR ?<>'5') ORDER BY name"] in
+  let args = [string-concat "CREATE TABLE " sessions, string-concat "CREATE TABLE " pending, version] in
+  elem version ["1","2","3","4","5"] && rows db sql args == Some (map (\entry -> [entry]) (definitions version))

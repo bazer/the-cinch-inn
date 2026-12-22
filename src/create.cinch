@@ -22,6 +22,7 @@ import pool/policy
 import relation/eq
 import storage/catalog
 import storage/schema
+import storage/upgrade (can-upgrade)
 
 export manage-pool
 
@@ -42,7 +43,7 @@ serialized action pool db =
   let path = string-concat pool.root "/.repo-pool-bend/rooms.db" in
   with-db path False broken (\gate ->
     if not (begin-write gate True) then diagnostic busy
-    else if not (matches-registry db pool) then unavailable-pool
+    else if not (can-upgrade db pool.root pool.id) then unavailable-pool
     else action pool db)
 
 -- This process exclusively created the unpublished first pool. Only
@@ -99,7 +100,7 @@ create-pool target opts = case creation-source target opts.source of
     else if not (valid-zone opts.zone) then diagnostic (problem 2 "invalid_time_zone" "Unknown time zone. Check system tzdata.")
     else case new-target target of
       Some root -> prepare root normalized repo
-      None -> with-registry target unsafe-root (serialized (extend-pool normalized repo []))
+      None -> with-upgrade target unsafe-root (serialized (extend-pool normalized repo []))
 
 initialize-empty: String -> (Registry -> Db -> [IO] PoolReply) -> [IO] PoolReply
 initialize-empty root action = case random-id of
@@ -127,7 +128,7 @@ register-pool dest opts = case canonical opts.source of
                      else case first-registration normalized root of
                        Some refused -> refused
                        None -> initialize-empty root (register-room normalized)
-        None -> with-registry target unsafe-root (serialized (register-room normalized)))
+        None -> with-compatible target unsafe-root (serialized (register-room normalized)))
 
 import-pool: Bool -> String -> Options -> [IO] PoolReply
 import-pool explicit target opts = case import-file opts of
@@ -140,7 +141,7 @@ import-pool explicit target opts = case import-file opts of
                      else initialize-empty root (run-import opts doc False)
     None ->
       if opts.dry then with-preview-registry target unsafe-root (diagnostic busy) (run-import opts doc True)
-      else with-registry target unsafe-root (serialized (run-import opts doc False))
+      else with-compatible target unsafe-root (serialized (run-import opts doc False))
 
 manage-pool: Destination -> List String -> [IO] PoolReply
 manage-pool dest args = case parse-pool args of
@@ -153,5 +154,5 @@ manage-pool dest args = case parse-pool args of
       else if opts.action == "create" then create-pool target opts
       else if opts.action == "import" then import-pool explicit target opts
       else if opts.action == "set-sync" then set-sync target opts
-      else if opts.action == "expand" then with-registry target unavailable-pool (serialized (expand-pool opts))
-      else with-registry target unavailable-pool inventory)
+      else if opts.action == "expand" then with-compatible target unavailable-pool (serialized (expand-pool opts))
+      else with-upgrade target unavailable-pool inventory)

@@ -74,6 +74,11 @@ The network tests use `openssl` for temporary certificates and Git's
 for fast-forward checks, offline returns and recovery from a real
 two-minute fetch timeout. All these targets run under `make test`.
 
+Run `make test-schema` for [registry upgrades](docs/schema.md) on offline
+copies of schema 1–5 fixtures. This target also runs under `make test`.
+Back up a disposable pool before testing an upgrade. Even a status query
+can migrate its database.
+
 Run `make test-ssh` separately with Docker or use
 `make test-ssh CONTAINER_ENGINE=podman`. The test builds an image and
 exercises both clients in a disposable container with only loopback,
