@@ -105,10 +105,10 @@ local work, inspect the reported issue, confirm Git has stopped and run
 `git cinch --pool "$pool" retry --session NAME` with the original session.
 A retry starts with fresh checks and repeats the recorded operation.
 
-### Preview limits and tests
+### Source checks and tests
 
 Use trusted independent clones with a [local source](pool-creation.md#local-file-urls)
-below `/tmp` or a [network source](pool-creation.md#network-sources).
+or a [network source](pool-creation.md#network-sources).
 The client compares the identity of a configured URL during registration
 and import. It excludes user information from a URI
 authority, preserves the path, query and fragment, and treats SCP-style

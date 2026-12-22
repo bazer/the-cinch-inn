@@ -2,8 +2,8 @@
 
 Run `make test-domain` to build and run the [native tests](../src/domain-tests.cinch).
 The model takes values supplied by the caller. It has no access to the
-filesystem, Git, SQLite, clocks or randomness. The preview CLI still only
-offers help and version information.
+filesystem, Git, SQLite, clocks or randomness. The [booking service](../src/booking/service.cinch)
+supplies the live inputs and invokes these decisions.
 
 ## One room
 

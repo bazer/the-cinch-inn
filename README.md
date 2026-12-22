@@ -8,8 +8,8 @@ The Cinch Inn is a Linux implementation of
 Git clone. The goal is to compare both clients on the same tasks, from a
 routine booking to recovery after a crash.
 
-**Early preview.** [Book, resume and return a room](docs/booking.md) in
-a [disposable pool](docs/pool-creation.md) with one or more repositories,
+**Experimental.** [Book, resume and return a room](docs/booking.md) in
+a [private pool](docs/pool-creation.md#pool-locations) with one or more repositories,
 independent clones, [local repositories](docs/pool-creation.md#local-file-urls)
 and [network sources](docs/pool-creation.md#network-sources), including
 [SSH](docs/pool-creation.md#ssh-sources).
@@ -19,14 +19,15 @@ work locally. You can also [import a disposable Python pool](docs/import.md).
 Inspect [status and history](docs/views.md) in a table, live or as JSON.
 Use [doctor and instructions](docs/diagnostics.md) to check local access
 and generate a guide for agents. Review [merged local branches](docs/maintenance.md)
-with a read-only preview. Keep the preview away from live pools.
+with a read-only preview. Start with a new pool on a local filesystem.
+Keep each clone under a single manager.
 See the [roadmap](PLAN.md) for crash testing and compatibility criteria.
 
 ## Build and try it
 
 On x86-64 Linux, install Git, Make, Bash, curl, tar, gzip, sha256sum,
 a C toolchain, Clang 19 or newer, current stable Rust with Cargo, Node.js
-24, Python 3.11 or newer and the SQLite development library. The preview
+24, Python 3.11 or newer and the SQLite development library. The client
 uses Git at `/usr/bin/git`, GNU coreutils including `timeout` and `date`,
 system time zone data, `/bin/sh` and util-linux `flock` at runtime.
 The [maintenance preview](docs/maintenance.md) also uses GNU `find`.

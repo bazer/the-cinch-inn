@@ -64,7 +64,7 @@ file-url: String -> Bool
 file-url source = string-has-prefix "file://" source
 
 -- Preserve the exact URL for Git and for the repository identity. The
--- decoded local path is only for verifying the temporary workspace.
+-- decoded local path is only for verifying the canonical repository.
 file-path: String -> Option String
 file-path source =
   let path = if string-has-prefix "file://localhost/" source then string-drop 16 source
@@ -75,7 +75,7 @@ file-path source =
     Err _ -> None
     Ok decoded ->
       if not (safe decoded == decoded) then None
-      else if not (string-has-prefix "/tmp/" decoded) then None
+      else if not (string-has-prefix "/" decoded) then None
       else Some decoded
 
 -- Require a canonical file URL so an alias cannot be redirected to a
@@ -87,9 +87,7 @@ source-path source =
     Some path -> case canonical path of
       Some resolved -> if path == resolved then Some resolved else None
       None -> None
-  else case canonical source of
-    None -> None
-    Some path -> if string-has-prefix "/tmp/" path then Some path else None
+  else canonical source
 
 validated-source: String -> [IO] Option String
 validated-source source =

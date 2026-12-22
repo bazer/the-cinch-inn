@@ -35,21 +35,17 @@ import-file opts =
   let path = path-from-string opts.source in
   if not (valid-branch (default-text opts.base "main")) then Err (diagnostic (usage-error "Invalid branch name."))
   else if not (valid-branch (default-text opts.remote "origin")) then Err (diagnostic (usage-error "Invalid branch name."))
-  else case canonical opts.source of
-    None -> Err invalid-path
-    Some file ->
-      if not (string-has-prefix "/tmp/" file) then Err invalid-path
-      else case fs-lstat path of
+  else case fs-lstat path of
+    Err _ -> Err invalid-path
+    Ok info -> case file-stat-kind info of
+      StatFile -> case fs-read path of
         Err _ -> Err invalid-path
-        Ok info -> case file-stat-kind info of
-          StatFile -> case fs-read path of
-            Err _ -> Err invalid-path
-            Ok bytes ->
-              if 0 <= bytes-find-byte-from bytes 0 (bytes-len-i64 bytes) 0 then Err invalid-file
-              else case string-from-bytes bytes of
-                Some doc -> if doc == "" then Err invalid-file else Ok doc
-                None -> Err invalid-file
-          _ -> Err invalid-path
+        Ok bytes ->
+          if 0 <= bytes-find-byte-from bytes 0 (bytes-len-i64 bytes) 0 then Err invalid-file
+          else case string-from-bytes bytes of
+            Some doc -> if doc == "" then Err invalid-file else Ok doc
+            None -> Err invalid-file
+      _ -> Err invalid-path
 
 different: PoolReply
 different = diagnostic (problem 2 "repo_exists" "Repository has different settings.")

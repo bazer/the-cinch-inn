@@ -1,10 +1,10 @@
 # Registry upgrades
 
-The preview recognizes five SQLite layouts in private test pools with
+Cinch recognizes five SQLite layouts in private pools with
 a Cinch ID. Without one it requires [schema 5](handoff.md). An
 ordinary command can commit an upgrade before it reads any rooms. **Make
 an offline backup before the first command**, including `status` or
-`doctor`. Keep the preview away from live pools.
+`doctor`. Rehearse the upgrade and restore on disposable copies first.
 
 ## What changes
 

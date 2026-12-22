@@ -6,7 +6,7 @@ The [process tests](../comparison/test_handoff.py) use the
 independent room below a private directory in `/tmp`. Each scenario
 starts with a fresh pool. Both clients get a turn creating it.
 
-**Keep the preview away from live pools.** These tests cover booking
+**Use one manager per clone.** These tests cover booking
 and recovery on Linux. They do not establish that two clients can
 administer the same pool concurrently.
 
@@ -14,7 +14,7 @@ administer the same pool concurrently.
 
 | Registry | Cinch behavior |
 | --- | --- |
-| Cinch preview with a valid ID file | Verify the ID and the [schema](schema.md). The handoff suite uses version 5 only. |
+| Cinch with a valid ID file | Verify the ID and the [schema](schema.md). The handoff suite uses version 5 only. |
 | Git Inn 0.8.0, private schema 5 | Verify the registry directly, without writing a Cinch ID file. |
 | Registry without a Cinch ID and an older or unknown version | Refuse access before migration. |
 | Missing, nonprivate or unrecognized database files | Refuse the affected operation. Preserve the existing files. |
@@ -59,3 +59,24 @@ registry layout, an invalid identity visible only in the WAL and overly
 permissive files. See [recovery](recovery.md) for the single-client
 crash scenarios and [backup and restore](schema.md#rehearse-a-restore)
 before any migration.
+
+## Locking and migration review
+
+The comparison targets Git Inn [0.8.0](https://github.com/bazer/the-git-inn/tree/831357f7cad778ad6e586af0617261400cd78b6c).
+The [reference guidance](https://github.com/bazer/the-git-inn/blob/v0.8.0/README.md)
+calls for one manager per clone. The only supported use of shared access
+here is the disposable test suite. Use a single client for real work.
+There is no qualification for simultaneous administration, mixed-version
+migration, shared network filesystems or power failure.
+
+| Boundary | Git Inn 0.8.0 and Cinch |
+| --- | --- |
+| Session | Both serialize booking through a SQLite writer on the same per-session path. [Git Inn](https://github.com/bazer/the-git-inn/blob/v0.8.0/src/application/sessions.bend) takes this writer for `book`. [Cinch](../src/booking/service.cinch) also takes it for `resume`, `leave` and `retry`. Treat a session as belonging to one worker. |
+| Room | Both acquire a writer on the checkout marker before changing a booking. They keep it while Git runs. A read-only `room` lookup can report a pending state. |
+| Registry | [Git Inn](https://github.com/bazer/the-git-inn/blob/v0.8.0/src/application/service.bend) and [Cinch](../src/booking/transaction.cinch) commit the pending lease before Git. Both reacquire the database writer and recheck identity and operation before completing. |
+| Git | [Git Inn](https://github.com/bazer/the-git-inn/blob/v0.8.0/src/git/local.bend) and [Cinch](../src/platform/git.cinch) also use Linux `flock` on the marker. It can outlive the client process while the Git command is still running. Wait for the process to finish and retry using the original session. |
+| Schema | [Git Inn](https://github.com/bazer/the-git-inn/blob/v0.8.0/src/storage/schema.bend) and [Cinch](../src/storage/upgrade.cinch) recheck the version under a writer on upgrade. Cinch requires a recognized layout and refuses to migrate a registry without its Cinch ID. A mixed-client upgrade is outside the tested contract. |
+
+A successful race demonstrates the specific interleavings covered by
+these tests. An application can still lose a reply. Inspect the room and
+retry the same operation before starting another one.

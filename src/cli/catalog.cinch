@@ -156,7 +156,7 @@ brief entry =
 
 overview: String
 overview = string-concat-all [
-  "The Cinch Inn — Preview for disposable pools under /tmp only.\n",
+  "The Cinch Inn — Use private pools and independent clones on a local filesystem.\n",
   "Usage  git cinch [--pool PATH] COMMAND [OPTIONS]\n",
   string-concat-all (map brief catalog), "\n"]
 

@@ -1,7 +1,8 @@
 # Checking pool health and generating agent instructions
 
 Use the [disposable pool example](booking.md) and run these commands
-inside its subshell. Keep the preview away from live pools.
+inside its subshell. See [pool locations](pool-creation.md#pool-locations)
+for the directory requirements.
 
 ```sh
 git cinch --pool "$pool" doctor
@@ -38,7 +39,7 @@ The possible statuses are `ok`, `denied`, `unavailable` and `untested`.
 A denied or unavailable check makes the report unhealthy. The sandbox
 report omits paths, session values, remote URLs and raw tool output.
 
-The preview uses fixed executable paths under `/usr/bin` and supports
+The client uses fixed executable paths under `/usr/bin` and supports
 [local and network sources](pool-creation.md#network-sources).
 Remote checks require both `--sandbox` and
 `--probe-remote`. The client checks the marker, local clone and
