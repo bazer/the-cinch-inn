@@ -27,7 +27,7 @@ import storage/upgrade (can-upgrade)
 export manage-pool
 
 unsafe-root: PoolReply
-unsafe-root = diagnostic (usage-error "Use a new or known preview pool under a private temporary directory in /tmp.")
+unsafe-root = diagnostic (usage-error "Choose a new or recognized pool under a trusted directory you own.")
 
 setup-failed: PoolReply
 setup-failed = diagnostic (problem 1 "setup_failed" "Could not initialize pool storage.")

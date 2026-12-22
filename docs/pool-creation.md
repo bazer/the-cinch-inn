@@ -1,8 +1,8 @@
-# Creating and expanding disposable pools
+# Creating and expanding pools
 
 After `make`, run this example from the repository root on Linux. It uses
 a new private workspace, a separate local bare source and a fresh pool.
-Keep the preview away from working pools.
+See [pool locations](#pool-locations) to choose a permanent location.
 
 ```sh
 (
@@ -85,7 +85,7 @@ A new collection registered with `--sync none` has no bound source for
 expansion. Disabling fetching on a bound repository preserves its digest.
 Additional clones must agree with that binding.
 
-The clone must be in a trusted directory below `/tmp`. The client checks
+The clone must be in a [trusted directory](#pool-locations). The client checks
 ownership and rejects group or other write access, linked worktrees,
 shared object stores using alternates, .NET ownership markers, nested
 clones and pool metadata directories. Existing markers from another pool
@@ -98,7 +98,7 @@ writes the new marker under a unique temporary name inside the clone's
 Git directory. It records the directory, Git directory and marker identities
 in `pending_rooms`. The `head` column holds the canonical path for this
 operation. Its leading slash distinguishes it from a clone's commit ID.
-This preview-specific convention also reserves the name and path during
+This Cinch convention also reserves the name and path during
 expansion. Do not hand a pool with an unfinished operation to another client.
 
 A no-replace rename publishes the marker. Only one pool can win this
@@ -125,17 +125,44 @@ pool can produce a report on stdout and exit 4 even if new clones were
 created successfully. A failed publication reports partial progress on
 stderr. Keep any existing work and inspect the named path before retrying.
 
-## Scope of the preview
+## Pool locations
 
-- Use an explicit destination in scripts. See [pool selection](discovery.md)
-  for the default directory. Its parent must exist below `/tmp`.
-  After resolving symlinks, every directory between `/tmp` and the
-  destination must belong to the caller and disallow group and other
-  writes. Use a new destination or a private test pool. See the
-  [handoff requirements](handoff.md) for a Git Inn fixture.
-  The client checks ancestors for pool metadata and Git repositories.
+Choose a directory that you own on a local Linux filesystem. For
+example, create a parent once and use a separate subdirectory per
+project. Keep each clone under a single manager.
+
+```sh
+mkdir -p -m 700 "$HOME/pools"
+pool="$HOME/pools/example"
+git cinch --pool "$pool" pool create /path/to/your/server.git 3
+git cinch --pool "$pool" doctor --json
+```
+
+- The parent must exist. After resolving symlinks, its owner must be
+  the current user. Higher directories can belong to that user or to
+  root. Group and other writes are forbidden. A root-owned, sticky
+  `/tmp` or `/var/tmp` is allowed above a workspace you own. Create
+  a private subdirectory first, as in the example at the top.
+- The [Linux adapter](../src/native/linux.c) checks ancestors for Git
+  repositories and existing pools. It repeats the checks on access.
+  The same restrictions apply to external clones. Each registered
+  checkout also needs a verified marker and an independent Git directory.
+- Keep the pool root and metadata directory private (mode `0700`).
+  Database files and sidecars must be regular files with one link,
+  owned by the pool user with mode `0600`. Use a new destination.
+  See [handoff](handoff.md) before testing a registry from another client.
+- If the checks fail after a move or a permissions change, preserve
+  the entire workspace. Check the physical path, ownership and
+  [backup](schema.md#rehearse-a-restore). A rejected booking or return
+  does not grant another worker permission to use a reserved clone.
+
+Run `make test-pools` for the [location tests](../comparison/test_locations.py).
+See [pool selection](discovery.md) for lookup and default paths.
+
+## Source and repository options
+
 - Use a trusted bare repository or an independent working tree with its
-  own `.git` directory below `/tmp`. Only committed content is cloned.
+  own `.git` directory. Only committed content is cloned.
   The source must have a commit on `main`
   or the branch passed to `--base-branch`. Avoid newlines, `?` and `#`
   in source paths. The repository name defaults to the resolved source
@@ -153,7 +180,7 @@ stderr. Keep any existing work and inspect the named path before retrying.
 
 ## Local file URLs
 
-An absolute `file:///tmp/…` or `file://localhost/tmp/…` URL works for
+An absolute `file:///path/…` or `file://localhost/path/…` URL works for
 creation and expansion. Use a canonical path, including any percent
 encoding needed for spaces or Unicode. To try a file URL, insert these
 commands after `git clone` inside the example's subshell.
@@ -165,7 +192,7 @@ git cinch --pool "$PWD/another" pool expand to 2 --source "$url"
 ```
 
 Git keeps the exact URL. A local path and a file URL have distinct source
-identities, even when both locate the same repository. The preview
+identities, even when both locate the same repository. Cinch
 decodes the URL to validate the physical temporary path. It rejects
 malformed escapes, control characters, directional overrides, symlink
 aliases and nonlocal hosts.
@@ -178,9 +205,9 @@ request. A different path or URL cannot replace the saved binding.
 ## Network sources
 
 Use a trusted Git server. Prefer an `https://` URL and supply its final
-address directly. The preview also accepts `http://` and `git://` for
+address directly. Cinch also accepts `http://` and `git://` for
 isolated test networks. Those transports do not authenticate the server
-or encrypt traffic. The pool and its clones still belong under `/tmp`.
+or encrypt traffic.
 
 Use an address without credentials, a query string or a fragment.
 Git stores the address in the clone's private configuration. The registry
@@ -240,7 +267,7 @@ Git directory, branch, remote and clean status.
 [The schema](../src/storage/schema.cinch) records the final canonical
 paths in the unpublished directory. The private directory
 `.repo-pool-bend` contains the schema 5 WAL registry `pool.db`, an empty
-`rooms.db` lock file, a Git ignore file and a preview identifier. The
+`rooms.db` lock file, a Git ignore file and a Cinch ID file named `cinch-preview`. The
 registry stores a SHA-256 digest of the source identity. It creates
 the private `sessions` table eagerly. Git Inn 0.8.0 creates it on first
 use. The room's `.git/repo-pool-bend.db` stores the same pool ID, the

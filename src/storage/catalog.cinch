@@ -193,7 +193,7 @@ locate-using db pool name columns =
         "FROM checkouts c JOIN repositories r ON r.name=c.repository WHERE c.name=?"] in
   case row db sql [name] of
     Some [path, repo, base, remote, identity, policy] ->
-      if string-has-prefix "/tmp/" path && not (name == "" || string-has-substring "/" name) then
+      if string-has-prefix "/" path && not (name == "" || string-has-substring "/" name) then
         let config = Repository { name = repo, base = base, remote = remote, identity = identity, policy = policy } in
         Some (Room { root = pool.root, id = pool.id, name = name, path = path, config = config })
       else None

@@ -1,9 +1,8 @@
 # Import a disposable Python Repo Pool
 
 `git cinch --pool PATH pool import` reads a version 1 Python `repo-pool.json`.
-The preview accepts test data under a private workspace in `/tmp`. Keep it
-away from live clones. Use a fresh destination or a disposable pool
-created by this build. On a supported [older registry](schema.md), an
+Use a [private workspace](pool-creation.md#pool-locations) and test with
+a copy of the legacy data first. On a supported [older registry](schema.md), an
 import preview preserves the original schema. Applying a new import
 upgrades the registry in the same transaction.
 
@@ -67,8 +66,7 @@ summary with the rooms, missing clones, active states and event count.
   object stores using alternates, .NET ownership markers and markers from
   another pool are refused.
 - With synchronization enabled, all present clones must agree on one
-  fetch identity. Only trusted local paths under `/tmp` support fetching
-  in the preview. An existing source binding is checked
+  fetch identity. Use [trusted sources](policy.md). An existing binding is checked
   even with `none`. A new local-only repository has no source binding.
 - A destination repository with reservations or history cannot receive
   a new import. Resolve outstanding setup operations first.

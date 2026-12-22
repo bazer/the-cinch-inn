@@ -172,7 +172,7 @@ release the room. A different task from the winner must return
   session binding, marker identity, lock contention, blocked operations
   and recovery. Race both binaries for one room and interrupt each client
   during Git work. Check database integrity and event order after each run.
-- [ ] Document which versions can exchange a pool and whether simultaneous
+- [x] [Document which versions](docs/handoff.md#locking-and-migration-review) can exchange a pool and whether simultaneous
   access is supported. Keep shared use unsupported until these tests pass
   and the locking and migration behavior has been reviewed.
 

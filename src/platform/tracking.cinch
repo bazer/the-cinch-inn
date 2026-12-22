@@ -54,7 +54,7 @@ resolve-local path url =
   case run-clean ["/usr/bin/realpath", "-m", "--", raw] of
     None -> None
     Some output -> case string-split-on "\n" output of
-      [source] -> if output == string-concat source "\n" && string-has-prefix "/tmp/" source then Some source else None
+      [source] -> if output == string-concat source "\n" && string-has-prefix "/" source then Some source else None
       _ -> None
 
 -- Match the existing binding rules if a local source is offline. Room

@@ -4,7 +4,8 @@ The reference is [831357f](https://github.com/bazer/the-git-inn/tree/831357f7cad
 schema 5. The comparison verifies the exact [version details](../comparison/reference/version.txt)
 and [command and flag inventory](../comparison/reference/commands.txt) on every run.
 This table tracks the target surface. Unlisted failure cases remain open.
-The preview creates [disposable pools](pool-creation.md). Never point it at a live pool.
+Cinch requires [private pool locations](pool-creation.md#pool-locations).
+Use a new pool and a single manager per clone.
 
 | Command | Target options and output | Failure cases to cover | Evidence |
 | --- | --- | --- | --- |
@@ -40,7 +41,7 @@ flag signatures. It also checks that invalid commands such as
 `room --path --json` give usage errors before looking up a pool, even
 when a checkout marker is damaged. Suggestions come from the command catalog and omit
 the rejected input. When refusing a private source URL, Cinch omits the
-reference's suggestion to use a Git credential helper. The preview
+reference's suggestion to use a Git credential helper. Cinch
 disables HTTP credential helpers and requires a server that allows
 unauthenticated reads. See [network sources](pool-creation.md#network-sources).
 
@@ -57,8 +58,7 @@ compared on terminals, including retries, errors and explicit JSON.
 creation, partial expansion, registration, sync policy and unhealthy rooms.
 For an existing pool the tests compare failed clones, repositories without
 rooms and recovery after a local source becomes available.
-The preview manages disposable pools and rejects unsupported commands
-with exit 2.
+Unsupported commands exit with code 2.
 
 ## Public command coverage
 
@@ -78,8 +78,8 @@ linked above cover interactive sessions and concurrent commands.
 
 See [registry upgrades](schema.md) for when commands migrate schema 1–4
 to schema 5. The comparison uses a different fixture for each client.
-Without a Cinch preview ID, the client only accepts a verified private
-schema 5 test pool. The [handoff tests](handoff.md) check both clients
+Without a Cinch ID, the client only accepts a verified private schema 5
+pool. The [handoff tests](handoff.md) check both clients
 against the same fixture. Sharing a live pool remains unsupported.
 
 ## Reproduce the comparison
@@ -118,7 +118,7 @@ private credentials before reporting a difference.
 
 The executable, build version, compiler metadata and examples in the help
 text differ intentionally at this stage. See the [third-party notices](../NOTICES.md).
-The preview reports its own compiler revision and schema 5. Generated
+Cinch reports its own compiler revision and schema 5. Generated
 instructions use `git cinch`.
 The [shell tests](completions.md) cover both spellings of the Cinch command
 and keep Git's own completion available.

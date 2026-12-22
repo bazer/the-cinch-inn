@@ -1,6 +1,6 @@
-# Selecting a disposable pool
+# Selecting a pool
 
-Keep the preview inside a private temporary workspace under `/tmp`. For
+Use a [private workspace](pool-creation.md#pool-locations). For
 scripts and agents, use an absolute `--pool PATH` on every invocation.
 Pool selection and [session selection](booking.md) are independent.
 
@@ -52,7 +52,7 @@ print those values as part of the path.
 
 To create a new pool through registration or import,
 provide an explicit `--pool PATH`. The usual ownership, location and
-preview identity checks apply to every selection.
+registry identity checks apply to every selection.
 
 Run `make test-pools` for the [discovery tests](../comparison/test_discovery.py).
 They exercise both clients in separate workspaces, including invalid

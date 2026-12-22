@@ -38,7 +38,7 @@ class HelpTest(unittest.TestCase):
         self.assertLessEqual(max(map(len, summary.splitlines())), 80)
         for args in [[], ["-h"], ["--help"], ["--pool", "missing"], ["help", "--help"]]:
             self.assertEqual(self.call(CINCH, *args), summary)
-        self.assertIn("disposable pools", summary)
+        self.assertIn("private pools", summary)
         self.assertIn("git cinch help pool create", self.call(CINCH, "help", "help"))
 
     def test_each_page_and_context(self):

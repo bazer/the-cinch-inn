@@ -25,7 +25,6 @@ int64_t inn_realpath(const char *path, char *out) {
     return realpath(path, out) ? (int64_t)strlen(out) : -1;
 }
 
-// Check every resolved ancestor down from /tmp before touching a new root.
 static int absent(const char *parent, const char *entry) {
     char probe[PATH_MAX];
     struct stat st;
@@ -33,18 +32,33 @@ static int absent(const char *parent, const char *entry) {
     return n > 0 && n < PATH_MAX && lstat(probe, &st) && errno == ENOENT;
 }
 
+// Check the physical chain before touching a new root, registry or
+// external clone. The direct parent must belong to this user. An
+// administrator can own higher ancestors such as /home. Only a
+// root-owned sticky temporary directory may be shared for writing,
+// and only above a private workspace.
 static int trusted_parent(char *parent, const char *pool) {
-    struct stat st;
-    if (strncmp(parent, "/tmp/", 5) != 0) return 0;
+    if (*parent != '/' || !parent[1]) return 0;
+    int first = 1;
     for (;;) {
-        if (lstat(parent, &st) || !S_ISDIR(st.st_mode) ||
-            st.st_uid != geteuid() || (st.st_mode & 0022)) return 0;
-        if (!strcmp(parent, pool)) return 1;
-        if (!absent(parent, ".repo-pool-bend") || !absent(parent, ".git") ||
-            (!absent(parent, "HEAD") && !absent(parent, "objects"))) return 0;
+        struct stat st;
+        if (lstat(parent, &st) || !S_ISDIR(st.st_mode)) return 0;
+        if (st.st_uid != geteuid() && (first || st.st_uid != 0)) return 0;
+        if (st.st_mode & 0022) {
+            if (first || st.st_uid != 0 || !(st.st_mode & S_ISVTX) ||
+                (strcmp(parent, "/tmp") && strcmp(parent, "/var/tmp"))) return 0;
+        } else {
+            if (!strcmp(parent, pool)) return 1;
+            if (!absent(parent, ".repo-pool-bend") || !absent(parent, ".git") ||
+                (!absent(parent, "HEAD") && !absent(parent, "objects"))) return 0;
+        }
         char *slash = strrchr(parent, '/');
-        if (slash == parent + 4) return 1;
+        if (slash == parent) {
+            return !lstat("/", &st) && S_ISDIR(st.st_mode) && st.st_uid == 0 &&
+                   !(st.st_mode & 0022);
+        }
         *slash = '\0';
+        first = 0;
     }
 }
 
@@ -168,7 +182,7 @@ int64_t inn_independent(const char *room) {
            absent(objects, "info/alternates");
 }
 
-// Only a canonical clone within the temporary workspace may be enrolled.
+// Only a canonical clone within a trusted directory may be enrolled.
 // The caller has already checked the target pool's identity separately.
 int64_t inn_registration_path(const char *room, const char *pool) {
     char parent[PATH_MAX];

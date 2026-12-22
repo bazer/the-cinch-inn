@@ -2,10 +2,10 @@
 
 Each room is an independent clone. The default [sync policy](policy.md)
 fetches on booking. The example uses `none` to work entirely locally.
-Use a fresh private workspace in `/tmp`. The client checks pool identity
+Use a [private workspace](pool-creation.md#pool-locations). The client checks pool identity
 before opening a registry for writes. The [handoff tests](handoff.md)
-use both clients in disposable fixtures only. Keep the preview away from
-live pools.
+use both clients in disposable fixtures only. Give each working clone
+one manager.
 
 When standard output is a terminal, booking commands print a short
 confirmation or a recovery message. Redirecting output or using `--json`

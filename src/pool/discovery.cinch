@@ -40,7 +40,7 @@ marker path gate =
     Some "0" -> Err (problem 2 "pool_location_missing" "Use --pool and repeat pool register to update the marker.")
     Some "1" -> case row gate query [] of
       Some [root, id, name] ->
-        if not (string-has-prefix "/tmp/" root) then invalid
+        if not (string-has-prefix "/" root) then invalid
         else if with-preview-registry root False False (verify path root id name) then Ok root
         else invalid
       _ -> invalid
@@ -65,7 +65,7 @@ from-checkout = case git-output ["-C", ".", "rev-parse", "--show-toplevel"] of
   Some output ->
     let path = string-chomp output in
     let file = string-concat path "/.git/repo-pool-bend.db" in
-    if not (string-has-prefix "/tmp/" path) || not (exists file) then Ok ""
+    if not (string-has-prefix "/" path) || not (exists file) then Ok ""
     else if not (output == string-concat path "\n" && registration-path path "" && local-checkout path) then invalid
     else with-snapshot file invalid invalid (marker path)
 
