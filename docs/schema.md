@@ -47,8 +47,13 @@ The [catalog](../src/storage/catalog.cinch) checks the selected path,
 permissions and pool identity before accepting a registry. It inspects
 committed changes in an existing write-ahead log (WAL) through a
 read-only connection before allowing a normal connection to checkpoint
-the log. A changing snapshot can be retried. A stable unsupported
-version is refused without modifying its files.
+the log. A stable unsupported version is refused without modifying its
+files. A concurrent commit can invalidate the observation. Before opening
+a live connection, the client tries up to 64 times to read a stable
+snapshot. This allows for the two commits per booking in a burst of
+requests. If the pool keeps changing, booking commands report `busy`
+without starting the operation. Only the identity check is repeated.
+See the [concurrent booking tests](../comparison/test_selection.py).
 
 The [layout check](../src/storage/layout.cinch) requires the recognized
 table definitions, constraints, column order and index. Custom definitions,

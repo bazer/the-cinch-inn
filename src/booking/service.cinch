@@ -95,6 +95,4 @@ booking-command dest verb args = case parse-request verb args of
   Err message -> usage-error message
   Ok req -> case resolve dest of
     Err issue -> issue
-    Ok path ->
-      if req.verb == "room" then with-compatible path unknown-pool (open-session req)
-      else with-upgrade path unknown-pool (open-session req)
+    Ok path -> with-booking-registry path (req.verb == "room") unknown-pool busy (open-session req)

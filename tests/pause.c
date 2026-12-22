@@ -18,7 +18,12 @@ int sqlite3_step(sqlite3_stmt *stmt) {
     // Only pause the explicitly selected database, even for shared SQL.
     const char *filename = sqlite3_db_filename(sqlite3_db_handle(stmt), "main");
     if (!filename || strcmp(filename, path)) return step(stmt);
-    if (++commits != strtoul(at, NULL, 10)) return step(stmt);
+    // A query can step more than once. Count its first step only when
+    // pausing a sequence of reads across successive connections.
+    unsigned long limit = strtoul(at, NULL, 10);
+    if (getenv("CINCH_TEST_REPEAT")) {
+        if (sqlite3_stmt_busy(stmt) || ++commits > limit) return step(stmt);
+    } else if (++commits != limit) return step(stmt);
     if (getenv("CINCH_TEST_BEFORE")) raise(SIGSTOP);
     int rc = step(stmt);
     if (rc == SQLITE_DONE && !getenv("CINCH_TEST_BEFORE")) raise(SIGSTOP);

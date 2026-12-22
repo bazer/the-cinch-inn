@@ -12,6 +12,11 @@ The Git Cinch binary was about three times the size. These results
 describe the two implementations with their pinned toolchains on one
 machine. They cannot isolate the effect of the programming language.
 
+The measurements and source counts use the revision named below. A
+subsequent [registry change](schema.md#validation-and-recovery) handles
+concurrent WAL updates during booking. The timed commands ran sequentially
+and did not measure that contention path.
+
 ## What we measured
 
 On 22 December 2026 we built [Git Inn 0.8.0](https://github.com/bazer/the-git-inn/tree/831357f7cad778ad6e586af0617261400cd78b6c)
