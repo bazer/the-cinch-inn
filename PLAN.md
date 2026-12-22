@@ -147,6 +147,8 @@ release the room. A different task from the winner must return
   Test both `git cinch` and `git-cinch` with the command catalog.
 - [x] Compare booking, return, lookup, heartbeat and recovery messages
   on terminals and with redirected output.
+- [x] Compare pool management reports on terminals, including partial
+  success and unhealthy rooms.
 - [ ] Run every row in the compatibility table against both clients.
   Check generated instructions and completions use `git cinch` throughout.
 

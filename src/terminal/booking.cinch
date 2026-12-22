@@ -5,20 +5,13 @@ import data/result
 import data/string
 import platform/linux
 import relation/eq
-import terminal/display (safe)
-import text/json/value (JsonValue, json-document, json-document-value, json-object-lookup, json-value-string)
+import terminal/fields
+import text/json/value (JsonValue, json-document, json-document-value, json-object-lookup)
 
 export booking-reply
 
 -- Format only the fields intended for display, after the operation has
 -- released the registry and session locks. Keep task and owner private.
-field: JsonValue -> String -> String
-field object key = case json-object-lookup object key of
-  None -> ""
-  Some item -> case json-value-string item of
-    Some text -> safe text
-    None -> ""
-
 failure: JsonValue -> String
 failure error =
   let message = field error "message" in

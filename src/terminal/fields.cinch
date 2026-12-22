@@ -1,0 +1,30 @@
+import cli/json (quote)
+import data/option
+import data/string
+import terminal/display (safe)
+import text/json/value (JsonValue, json-object-lookup, json-value-string)
+
+export field, scalar-text, quoted-field, quoted-text
+
+value-text: JsonValue -> String
+value-text item = case json-value-string item of
+  Some text -> text
+  None -> ""
+
+scalar-text: JsonValue -> String
+scalar-text item = safe (value-text item)
+
+-- JSON escaping preserves line breaks and tabs visibly. Neutralize
+-- remaining directional and terminal controls after escaping.
+quoted-text: JsonValue -> String
+quoted-text item = safe (quote (value-text item))
+
+quoted-field: JsonValue -> String -> String
+quoted-field object key = case json-object-lookup object key of
+  None -> quote ""
+  Some item -> quoted-text item
+
+field: JsonValue -> String -> String
+field object key = case json-object-lookup object key of
+  None -> ""
+  Some item -> scalar-text item

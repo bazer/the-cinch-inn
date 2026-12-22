@@ -4,13 +4,14 @@ import data/option
 import data/string
 import domain/readiness
 import platform/git
+import platform/linux (exists)
 import data/bytes
 import text/hex
 import relation/eq
 import storage/catalog
 import text/scan (string-chomp, string-split-on)
 
-export source-digest, verified-source, remote-identity, bound-remote
+export offline-source, source-digest, verified-source, remote-identity, bound-remote
 export Tracking (..), inspect-tracking, tracking-ref, local-ref, revision
 
 source-digest: String -> String
@@ -51,6 +52,13 @@ resolve-local path url =
     Some output -> case string-split-on "\n" output of
       [source] -> if output == string-concat source "\n" && string-has-prefix "/tmp/" source then Some source else None
       _ -> None
+
+-- Match the existing binding rules if a local source is offline. Room
+-- selection can then report a path conflict before any attempt to clone.
+offline-source: String -> [IO] Option String
+offline-source source =
+  if not (network-prefix source == "") || exists source then None
+  else resolve-local "." source
 
 remote-identity: String -> Repository -> [IO] Option String
 remote-identity path repo = case fetch-url path repo of
