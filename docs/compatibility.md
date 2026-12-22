@@ -72,4 +72,5 @@ The executable, build version, compiler metadata and examples in the help
 text differ intentionally at this stage. See the [third-party notices](../NOTICES.md).
 The preview reports its own compiler revision and schema 5. Generated
 instructions use `git cinch`.
-Shell completions must use the same command when implemented.
+The [shell tests](completions.md) cover both spellings of the Cinch command
+and keep Git's own completion available.

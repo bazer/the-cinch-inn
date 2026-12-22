@@ -55,7 +55,8 @@ PATH="$prefix/bin:$PATH" git cinch help
 ```
 
 Only `git-cinch` is installed. No aliases, shell startup files or other
-executables are changed. Tests fetch a private copy of Git Inn 0.8.0.
+executables are changed. Load [optional shell completions](docs/completions.md)
+from the checkout for Bash, Zsh or Fish. Tests fetch a private copy of Git Inn 0.8.0.
 See [development notes](docs/development.md) for build details.
 
 Run `make test-domain` to exercise the [reservation model](docs/reservations.md)
