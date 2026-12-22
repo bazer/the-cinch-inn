@@ -28,7 +28,7 @@ unavailable: (Int, String)
 unavailable = problem 4 "unavailable" "Checkout or pool binding is missing or changed."
 
 unknown-pool: (Int, String)
-unknown-pool = problem 2 "pool_not_found" "Use a disposable pool created by this preview."
+unknown-pool = problem 2 "pool_not_found" "Use a recognized private test pool under /tmp."
 
 stale-binding: (Int, String)
 stale-binding = problem 3 "session_changed" "Session no longer matches the reservation. Inspect status before continuing."

@@ -170,7 +170,14 @@ with sqlite3.connect("../.repo-pool-bend/pool.db", timeout=0) as db:
         self.meta.chmod(0o755)
         self.run_client("book", "work", code=2, error="pool_not_found")
         self.meta.chmod(0o700)
-        (self.meta / "cinch-preview").unlink()
+        hint = self.meta / "cinch-preview"
+        hint.write_text("0" * 32)
+        self.run_client("book", "work", code=2, error="pool_not_found")
+        hint.unlink()
+        hint.symlink_to(self.meta / "absent")
+        self.run_client("book", "work", code=2, error="pool_not_found")
+        hint.unlink()
+        (self.meta / "rooms.db").unlink()
         self.run_client("book", "work", code=2, error="pool_not_found")
         self.assertFalse(self.events())
 

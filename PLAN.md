@@ -168,7 +168,7 @@ release the room. A different task from the winner must return
 - [x] Test copies of [schema 1–5 fixtures](docs/schema.md). Verify migrations preserve
   reservations, history, remote bindings and policies. Reject unsupported
   schemas without modifying them. Rehearse backup and restore.
-- [ ] Use disposable pools to check both directions of handoff, including
+- [x] Use disposable pools to check both directions of [handoff](docs/handoff.md), including
   session binding, marker identity, lock contention, blocked operations
   and recovery. Race both binaries for one room and interrupt each client
   during Git work. Check database integrity and event order after each run.

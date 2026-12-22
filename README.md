@@ -79,6 +79,11 @@ copies of schema 1–5 fixtures. This target also runs under `make test`.
 Back up a disposable pool before testing an upgrade. Even a status query
 can migrate its database.
 
+Run `make test-handoff` to check [booking handoff](docs/handoff.md) with
+Git Inn 0.8.0 in both directions. Only this suite shares a pool between
+the two clients. It uses private schema 5 fixtures and runs under
+`make test`. Shared production use remains unsupported.
+
 Run `make test-ssh` separately with Docker or use
 `make test-ssh CONTAINER_ENGINE=podman`. The test builds an image and
 exercises both clients in a disposable container with only loopback,

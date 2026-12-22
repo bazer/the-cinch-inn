@@ -131,7 +131,8 @@ stderr. Keep any existing work and inspect the named path before retrying.
   for the default directory. Its parent must exist below `/tmp`.
   After resolving symlinks, every directory between `/tmp` and the
   destination must belong to the caller and disallow group and other
-  writes. Use a new destination or a registry created by this preview.
+  writes. Use a new destination or a private test pool. See the
+  [handoff requirements](handoff.md) for a Git Inn fixture.
   The client checks ancestors for pool metadata and Git repositories.
 - Use a trusted bare repository or an independent working tree with its
   own `.git` directory below `/tmp`. Only committed content is cloned.

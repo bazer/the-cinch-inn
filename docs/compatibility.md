@@ -57,8 +57,8 @@ compared on terminals, including retries, errors and explicit JSON.
 creation, partial expansion, registration, sync policy and unhealthy rooms.
 For an existing pool the tests compare failed clones, repositories without
 rooms and recovery after a local source becomes available.
-The preview only manages its own
-disposable pools. It rejects unsupported commands with exit 2.
+The preview manages disposable pools and rejects unsupported commands
+with exit 2.
 
 ## Public command coverage
 
@@ -78,8 +78,9 @@ linked above cover interactive sessions and concurrent commands.
 
 See [registry upgrades](schema.md) for when commands migrate schema 1–4
 to schema 5. The comparison uses a different fixture for each client.
-The preview still requires a private test pool and its preview identifier.
-Sharing a live pool remains unsupported.
+Without a Cinch preview ID, the client only accepts a verified private
+schema 5 test pool. The [handoff tests](handoff.md) check both clients
+against the same fixture. Sharing a live pool remains unsupported.
 
 ## Reproduce the comparison
 
@@ -93,6 +94,8 @@ Sharing a live pool remains unsupported.
   protocol and a static file server.
 - `make test-schema` checks supported layouts, interrupted transactions,
   unsupported versions and recovery from offline copies.
+- `make test-handoff` checks session and marker identity, cross-client
+  races, blocked returns and recovery after killing either client.
 - `make test-ssh` runs the [SSH fixture](pool-creation.md#ssh-sources)
   separately from `make test`. CI runs both targets.
 - `make compare` verifies the captures, compares the public commands and

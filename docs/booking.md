@@ -2,9 +2,10 @@
 
 Each room is an independent clone. The default [sync policy](policy.md)
 fetches on booking. The example uses `none` to work entirely locally.
-Use a fresh private workspace in `/tmp`. The client checks the preview
-identifier before opening a registry for writes. Keep it away from live
-pools. Cross-client access is still unqualified.
+Use a fresh private workspace in `/tmp`. The client checks pool identity
+before opening a registry for writes. The [handoff tests](handoff.md)
+use both clients in disposable fixtures only. Keep the preview away from
+live pools.
 
 When standard output is a terminal, booking commands print a short
 confirmation or a recovery message. Redirecting output or using `--json`
@@ -93,10 +94,11 @@ private metadata while investigating a failure.
 ## Transaction boundaries
 
 [Session and room access](../src/booking/service.cinch) checks the canonical
-root, permissions, preview ID, registry version, room path and marker. An
-immutable SQLite connection reads the initial identity without creating
+root, permissions, pool ID, registry version, room path and marker. A
+read-only inspection includes committed WAL changes without creating
 sidecars or replaying a journal. The live connection checks the registered
-identity again. The preview only accepts the [layout it creates](pool-creation.md).
+identity again. See [registry upgrades](schema.md) and the additional
+requirements for [booking handoff](handoff.md).
 
 For a mutating command, the [service](../src/booking/transaction.cinch)
 acquires locks in a fixed order.
