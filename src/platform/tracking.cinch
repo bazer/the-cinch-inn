@@ -11,7 +11,7 @@ import relation/eq
 import storage/catalog
 import text/scan (string-chomp, string-split-on)
 
-export offline-source, source-digest, verified-source, remote-identity, bound-remote
+export offline-source, source-digest, verified-source, remote-identity, bound-remote, url-identity, single-url
 export Tracking (..), inspect-tracking, tracking-ref, local-ref, revision
 
 source-digest: String -> String
@@ -22,9 +22,12 @@ source-digest path = hex-encode (sha256-bytes (string-to-bytes path))
 fetch-url: String -> Repository -> [IO] Option String
 fetch-url path repo = case git-output ["-C", path, "remote", "get-url", "--all", "--", repo.remote] of
   None -> None
-  Some output -> case string-split-on "\n" output of
-    [url] -> if output == string-concat url "\n" && not (string-has-substring "\r" url) then Some url else None
-    _ -> None
+  Some output -> single-url output
+
+single-url: String -> Option String
+single-url output = case string-split-on "\n" output of
+  [url] -> if output == string-concat url "\n" && not (string-has-substring "\r" url) then Some url else None
+  _ -> None
 
 -- A colon after the first slash belongs to a local path. For a URI
 -- remove credentials only from the authority, preserving @ in the path,
@@ -63,16 +66,19 @@ offline-source source =
 remote-identity: String -> Repository -> [IO] Option String
 remote-identity path repo = case fetch-url path repo of
   None -> None
-  Some url ->
-    let prefix = network-prefix url in
-    let scheme = string-concat prefix "://" in
-    if prefix == "" then case resolve-local path url of
-      Some source -> Some (source-digest source)
-      None -> None
-    else if string-has-prefix scheme url then
-      let tail = string-slice url (string-length scheme) (string-length url) in
-      Some (source-digest (string-concat scheme (authority (unpack tail) [])))
-    else Some (source-digest url)
+  Some url -> url-identity path url
+
+url-identity: String -> String -> [IO] Option String
+url-identity path url =
+  let prefix = network-prefix url in
+  let scheme = string-concat prefix "://" in
+  if prefix == "" then case resolve-local path url of
+    Some source -> Some (source-digest source)
+    None -> None
+  else if string-has-prefix scheme url then
+    let tail = string-slice url (string-length scheme) (string-length url) in
+    Some (source-digest (string-concat scheme (authority (unpack tail) [])))
+  else Some (source-digest url)
 
 bound-remote: String -> Repository -> [IO] Bool
 bound-remote path repo = case remote-identity path repo of

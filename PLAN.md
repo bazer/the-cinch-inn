@@ -149,6 +149,8 @@ release the room. A different task from the winner must return
   on terminals and with redirected output.
 - [x] Compare pool management reports on terminals, including partial
   success and unhealthy rooms.
+- [x] Verify and [display GitHub names](docs/booking.md) in `room` without
+  exposing private URL components or contacting the server.
 - [ ] Run every row in the compatibility table against both clients.
   Check generated instructions and completions use `git cinch` throughout.
 

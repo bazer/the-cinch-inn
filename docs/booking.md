@@ -58,12 +58,26 @@ A conflicting task or repo leaves the reservation intact. New bookings
 try rooms in name order, skipping unavailable, held, dirty and locked
 rooms. After starting a claim, all retries stay on that room.
 
-All five commands return JSON by
-default. `room --path` prints only the absolute path and a newline.
+Use `room --path` to print the absolute path and a newline. If a
+path contains control characters, this command returns `unsafe_path`
+(exit 4) and prints nothing on stdout. The terminal summary also
+withholds the path. Use `room --json` to read the exact value.
+A missing Git checkout gives `binding_invalid`. A detached HEAD in
+a valid checkout has a null branch in JSON. A failed branch lookup
+returns `branch_unavailable`.
 `room` leaves the heartbeat unchanged. After more than one hour without
 a heartbeat it returns `session_stale` (exit 3) and withholds the path.
 Verify that you own the session and use `resume` to record a heartbeat
 and see the current branch. The room remains reserved throughout.
+
+For a conventional GitHub fetch address, `room` shows `owner/project`.
+Other servers, embedded credentials and ambiguous or malformed addresses
+never supply a public name. A local collection can omit its remote and
+use the pool's repository name. For a registered remote identity the
+same lookup also verifies the binding. A different repository, multiple
+fetch URLs or Git output over 512 bytes including the final newline
+result in `remote_changed` (exit 4), including with `--path`. This
+check never contacts the server.
 
 ### Recover a blocked return
 

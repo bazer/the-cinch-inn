@@ -1,3 +1,4 @@
+import cli/booking (unsafe-path)
 import data/bool
 import data/list
 import data/option
@@ -26,7 +27,7 @@ failure error =
 success: String -> JsonValue -> String
 success verb body =
   let name = field body "checkout" in
-  let path = field body "path" in
+  let path = if verb == "room" then checked-field body "path" unsafe-path else field body "path" in
   let state = field body "state" in
   let branch = field body "branch" in
   let current = if branch == "" then "detached HEAD" else branch in
