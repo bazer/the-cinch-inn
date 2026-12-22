@@ -32,6 +32,17 @@ more rooms to `server` and two to a separate repository called `api`.
 Both use the same test source. Each clone has independent objects and refs.
 The example leaves the temporary workspace in place for inspection.
 
+On a terminal the client prints a summary of registered or added rooms.
+An unhealthy room can produce a report on standard output with exit
+code 4. Check the exit code before booking. Redirect the output or use
+`--json` for the machine-readable report.
+
+When you add a repository to an existing pool, its configuration can
+remain in the inventory as `No rooms` if the first clone fails. Resolve
+the reported path conflict or restore the original source and repeat
+the same `pool create` command. The client preserves existing rooms and
+files. For a brand new pool, the first room is staged before publication.
+
 ## Choosing a repository and a room
 
 `pool` lists the pool name, canonical root, time zone and repository
@@ -132,8 +143,8 @@ stderr. Keep any existing work and inspect the named path before retrying.
   name) and `--time-zone` (system zoneinfo name). Choose a [sync policy](policy.md)
   with `--sync on-book`, `--sync both` or `--sync none`. The default for
   a new repository is `on-book`. Existing repositories keep their policy.
-  Output is JSON with or without `--json`. A failed clone exits 4 and
-  omits the source and Git diagnostics. A refused destination exits 2.
+  Redirect output or pass `--json` for JSON. A failed clone exits 4
+  and omits the source and Git diagnostics. A refused destination exits 2.
 - These limits keep development fixtures separate. Opening an existing
   pool with another client remains unsupported pending Stage 6.
 

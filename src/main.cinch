@@ -8,6 +8,7 @@ import terminal/screen (reply)
 import cli/pool
 import booking/service
 import terminal/booking
+import terminal/pool
 import cli/show
 import cli/diagnostics
 import cli/maintenance
@@ -74,7 +75,7 @@ respond reply = case reply of
     (0, text) -> write-reply 1 text 0
     (code, text) -> write-reply 2 text code
   Rejected (code, text) -> write-reply 2 text code
-  PoolCommand root args -> case manage-pool root args of
+  PoolCommand root args -> case pool-reply args (manage-pool root args) of
     result -> write-reply (if result.output then 1 else 2) result.text result.status
   Show text -> write-reply 1 text 0
   Invalid -> write-reply 2 "Use git cinch help for available commands.\n" 2

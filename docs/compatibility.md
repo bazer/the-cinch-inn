@@ -43,7 +43,11 @@ the rejected input.
 
 [Booking and return messages](../comparison/test_booking_terminal.py) are
 compared on terminals, including retries, errors and explicit JSON.
-Pool management layouts remain open. The preview only manages its own
+[Pool reports](../comparison/test_pool_terminal.py) cover inventory,
+creation, partial expansion, registration, sync policy and unhealthy rooms.
+For an existing pool the tests compare failed clones, repositories without
+rooms and recovery after a local source becomes available.
+The preview only manages its own
 disposable pools. It rejects unsupported commands with exit 2.
 
 ## Reproduce the comparison

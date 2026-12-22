@@ -75,8 +75,15 @@ prepare root opts repo = case random-id of
       if private-directory staging then stage staging pool opts repo nonce
       else setup-failed
 
+-- An existing pool records its new repository before provisioning
+-- rooms, so even a failed clone reports the selected destination.
+creation-source: String -> String -> [IO] Option String
+creation-source target source = case canonical source of
+  Some path -> Some path
+  None -> if exists target then offline-source source else None
+
 create-pool: String -> Options -> [IO] PoolReply
-create-pool target opts = case canonical opts.source of
+create-pool target opts = case creation-source target opts.source of
   None -> clone-failed target
   Some source ->
     let name = default-text opts.repo (repository-name source) in

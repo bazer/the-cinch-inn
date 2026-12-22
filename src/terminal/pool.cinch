@@ -1,0 +1,93 @@
+import cli/pool
+import data/bool
+import data/list
+import data/option
+import data/result
+import data/string
+import platform/linux
+import relation/eq
+import terminal/fields
+import terminal/screen (reply)
+import text/json/value (JsonValue, json-document, json-document-value, json-object-lookup, json-array-values, json-value-bool, json-value-number, json-number-text)
+
+export pool-reply
+
+-- Format the completed public report. Never re-open a live registry
+-- just to reconstruct output for a terminal.
+items: JsonValue -> String -> List JsonValue
+items body key = case json-object-lookup body key of
+  None -> []
+  Some value -> case json-array-values value of
+    Some entries -> entries
+    None -> []
+
+flag: JsonValue -> String -> Bool
+flag body key = case json-object-lookup body key of
+  None -> False
+  Some value -> case json-value-bool value of
+    Some True -> True
+    _ -> False
+
+total: JsonValue -> String
+total body = case json-object-lookup body "total" of
+  None -> ""
+  Some value -> case json-value-number value of
+    Some n -> json-number-text n
+    None -> ""
+
+mode: String -> String
+mode name = case name of
+  "on-book" -> "fetch on booking"
+  "both" -> "fetch on booking and return"
+  "none" -> "never fetch"
+  _ -> name
+
+room: JsonValue -> String
+room body = string-concat-all ["\n  ", field body "name", "  ", quoted-field body "path"]
+
+repository: JsonValue -> String
+repository body =
+  let rooms = items body "rooms" in
+  string-concat-all [
+    "\n", field body "name", "  ·  ", field body "base_branch", "  ·  ", field body "remote",
+    "  ·  ", mode (field body "sync_mode"),
+    if is-empty rooms then "\n  No rooms" else string-concat-all (map room rooms)]
+
+inventory: JsonValue -> String
+inventory body = string-concat-all [
+  quoted-field body "name", "  ", quoted-field body "root", "  ", field body "time_zone",
+  string-concat-all (map repository (items body "repositories"))]
+
+policy: JsonValue -> String
+policy body =
+  let result = if flag body "dry_run" then "preview" else if flag body "changed" then "saved" else "unchanged" in
+  string-concat-all [field body "repository", "  ", field body "old_sync", " → ", field body "new_sync",
+                     " (", result, ")"]
+
+growth: JsonValue -> String
+growth body =
+  let count = total body in
+  string-concat-all [
+    field body "repository", "  ", count, if count == "1" then " room" else " rooms",
+    "\nPool  ", quoted-field body "root",
+    string-concat-all (map (\v -> string-concat "\nAdded  " (quoted-text v)) (items body "added")),
+    string-concat-all (map (\v -> string-concat "\nUnavailable  " (scalar-text v)) (items body "unavailable")),
+    string-concat-all (map (\v -> string-concat "\nIssue  " (scalar-text v)) (items body "issues")),
+    "\n", field body "next"]
+
+render: List String -> JsonValue -> String
+render args body = case args of
+  "register" : _ -> string-concat-all ["Registered ", field body "name", " in ", field body "repository",
+                                         "\n", field body "path"]
+  "set-sync" : _ -> policy body
+  "create" : _ -> growth body
+  "expand" : _ -> growth body
+  _ -> inventory body
+
+pool-reply: List String -> PoolReply -> [IO] PoolReply
+pool-reply args result =
+  if not result.output then diagnostic (reply args (result.status, result.text))
+  else if take 1 args == ["import"] || elem "--json" args || not stdout-terminal then result
+  else case json-document (string-to-bytes result.text) of
+    Err _ -> result
+    Ok document -> report result.status (render args (json-document-value document))

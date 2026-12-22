@@ -14,7 +14,7 @@ import unittest
 from compare import CINCH, REFERENCE, environment, invoke, require, seed
 
 
-def tty(root, arguments, code):
+def tty(root, arguments, code, *, report=False):
     master, slave = pty.openpty()
     try:
         # Keep stderr separate. Stdout alone determines the output mode.
@@ -31,8 +31,9 @@ def tty(root, arguments, code):
                 raise
         output = b"".join(chunks).decode().replace("\r\n", "\n")
         require(proc.returncode == code, f"Unexpected exit {proc.returncode}")
-        require(not (output if code else proc.stderr), "Unexpected output stream")
-        return proc.stderr.decode() if code else output
+        error = code != 0 and not report
+        require(not (output if error else proc.stderr), "Unexpected output stream")
+        return proc.stderr.decode() if error else output
     finally:
         if slave is not None:
             os.close(slave)
