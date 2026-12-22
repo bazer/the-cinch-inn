@@ -74,6 +74,26 @@ class DiscoveryTest(PoolCase):
                 self.assertNotIn("SECRET", json.dumps(result))
         self.assertEqual(set(self.root.iterdir()), before)
 
+    def test_missing_path_and_pool_are_distinct(self):
+        before = set(self.root.iterdir())
+        for words in [("book", "Task"), ("room",), ("resume",), ("leave",), ("retry",),
+                      ("pool",), ("pool", "expand", "to", "4"), ("pool", "set-sync", "none"),
+                      ("history",), ("status",), ("maintenance",), ("doctor",), ("instructions",)]:
+            with self.subTest(command=words):
+                caller = {"CODEX_THREAD_ID": "worker"}
+                for args, env in [(("--pool", "absent"), caller), ((), caller | {"REPO_POOL": "absent"})]:
+                    problem = self.command(self.pool, *args, *words, env=env, code=2, error="usage")
+                    self.assertEqual(problem["error"]["message"], "Path does not exist.")
+                for args, hint in [((), "help pool create"), (("--pool", "."), "pool create SOURCE")]:
+                    problem = self.command(self.root, *args, *words, env=caller, code=2,
+                                           error="pool_not_found")
+                    tool = "inn" if self.client == REFERENCE else "cinch"
+                    self.assertIn(f"git {tool} {hint}", problem["error"]["message"])
+        result = self.command(self.root, "--pool", "absent", "doctor", "--sandbox", code=4)
+        self.assertFalse(result["healthy"])
+        self.assertEqual(set(self.root.iterdir()), before)
+        self.assertFalse((self.pool / "absent").exists())
+
     def test_no_pool(self):
         before = set(self.root.iterdir())
         for verb in ("pool", "status", "doctor", "instructions"):

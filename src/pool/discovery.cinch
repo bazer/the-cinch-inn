@@ -15,7 +15,7 @@ import relation/eq
 import storage/catalog
 import text/scan (string-chomp)
 
-export Destination (..), resolve, with-target
+export Destination (..), resolve, with-target, selection
 
 -- Keep the request inert until the command has checked its arguments.
 -- A malformed command must not inspect Git or open a checkout marker.
@@ -95,8 +95,25 @@ select-root explicit words =
     Ok "" -> default-root words
     Ok path -> Ok path
 
+-- The sandbox reports missing locations as health findings. It still
+-- validates any discovered marker before trusting the location.
+selection: Destination -> [IO] Result (Int, String) String
+selection dest = select-root dest.explicit dest.words
+
+-- Only provisioning commands may accept a new target. Distinguish an
+-- absent selection, a path that does not exist and a directory without
+-- a pool. Unfamiliar databases still go through the preview checks.
 resolve: Destination -> [IO] Result (Int, String) String
-resolve dest = select-root dest.explicit dest.words
+resolve dest = case selection dest of
+  Err issue -> Err issue
+  Ok path ->
+    if elem (take 2 dest.words) [["pool", "create"], ["pool", "register"], ["pool", "import"]] then Ok path
+    else if path == "" then Err (problem 2 "pool_not_found" "No Cinch Inn pool here. Use --pool PATH or run git cinch help pool create.")
+    else case canonical path of
+      None -> Err (usage-error "Path does not exist.")
+      Some physical ->
+        if exists (string-concat physical "/.repo-pool-bend/pool.db") then Ok path
+        else Err (problem 2 "pool_not_found" "No Cinch Inn pool here. Use --pool PATH or run git cinch pool create SOURCE.")
 
 with-target: Destination -> (String -> [IO] PoolReply) -> [IO] PoolReply
 with-target dest action = case resolve dest of

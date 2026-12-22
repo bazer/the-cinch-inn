@@ -159,7 +159,8 @@ release the room. A different task from the winner must return
 - [x] Verify [SSH sources](docs/pool-creation.md#ssh-sources) with an
   isolated SSH agent and known host. Exercise both address formats,
   failed authentication and recovery on booking and return.
-- [ ] Run every row in the compatibility table against both clients.
+- [x] Run every row in the [compatibility table](docs/compatibility.md)
+  against both clients with [Git subcommands](comparison/test_public.py).
   Check generated instructions and completions use `git cinch` throughout.
 
 ### 6. Qualify on-disk compatibility

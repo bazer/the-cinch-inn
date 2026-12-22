@@ -26,8 +26,11 @@ REPO_POOL="$pool" git cinch pool --json
    pool root and identity, checkout name and physical checkout path
    against the registry before using it.
 
-An invalid selection stops the search. Check `--pool` and `REPO_POOL`
-first if a command reports `pool_not_found`. A copied clone cannot use
+An invalid selection stops the search. For commands that require an
+existing pool, a missing path supplied through `--pool` or `REPO_POOL`
+gives a usage error. An existing directory without a registry gives
+`pool_not_found`. Both errors use exit 2. The sandbox probe instead
+reports an unhealthy location with exit 4. A copied clone cannot use
 its original registration. A conflicting marker gives `binding_invalid`.
 A marker without a location table gives `pool_location_missing`. Preserve
 the marker and check the original pool with its explicit path.

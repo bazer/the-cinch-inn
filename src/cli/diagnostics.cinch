@@ -34,9 +34,11 @@ execute dest verb words args =
   else if not (has args "--sandbox") && (probe || not (session == "")) then
     bad "Use --sandbox with --probe-remote or --session."
   else case has args "--json" || not stdout-terminal of
-    json -> with-target dest (\root ->
-      if has args "--sandbox" then sandbox root session probe json
-      else with-registry root unavailable-pool (health json))
+    json ->
+      if has args "--sandbox" then case selection dest of
+        Err issue -> diagnostic issue
+        Ok root -> sandbox root session probe json
+      else with-target dest (\root -> with-registry root unavailable-pool (health json))
 
 -- An unhealthy report goes to stdout with exit code 4. Only a command
 -- error such as a bad option goes to stderr.
