@@ -88,6 +88,8 @@ foreign import ccall "inn_session_file" raw-session-file: I64 -> [IO] I64
 foreign import ccall "inn_millis" raw-millis: [IO] I64
 foreign import ccall "inn_exists" raw-exists: I64 -> [IO] I64
 
+-- A private Git Inn pool has no Cinch hint. Only the catalog can
+-- resolve an empty hint against a verified schema 5 registry.
 preview-id: String -> [IO] Option String
 preview-id root =
   let input = c-string root in

@@ -122,18 +122,24 @@ int64_t inn_database(const char *path) {
     return 1;
 }
 
-// Requires a canonical root. The preview ID must be exactly 16 bytes in hex.
+// Require a canonical private root. Git Inn pools have no Cinch file.
+// A missing file returns an empty hint only with a private rooms gate.
+// A present file must always hold exactly 16 bytes in lowercase hex.
 int64_t inn_preview(const char *root, char *out) {
-    char dir[PATH_MAX], file[PATH_MAX];
+    char dir[PATH_MAX], file[PATH_MAX], parent[PATH_MAX];
     int n = snprintf(dir, sizeof dir, "%s/.repo-pool-bend", root);
     if (n < 0 || n >= PATH_MAX || !private_dir(root) || !private_dir(dir)) return -1;
-    n = snprintf(file, sizeof file, "%s/cinch-preview", dir);
-    if (n < 0 || n >= PATH_MAX || !private_file(file, 0)) return -1;
-    strcpy(dir, root);
-    char *slash = strrchr(dir, '/');
+    strcpy(parent, root);
+    char *slash = strrchr(parent, '/');
     if (!slash) return -1;
     *slash = '\0';
-    if (!trusted_parent(dir, "")) return -1;
+    if (!trusted_parent(parent, "")) return -1;
+    if (absent(dir, "cinch-preview")) {
+        n = snprintf(file, sizeof file, "%s/rooms.db", dir);
+        return n > 0 && n < PATH_MAX && inn_database(file) ? 0 : -1;
+    }
+    n = snprintf(file, sizeof file, "%s/cinch-preview", dir);
+    if (n < 0 || n >= PATH_MAX || !private_file(file, 0)) return -1;
     int fd = open(file, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0) return -1;
     char id[33] = {0};

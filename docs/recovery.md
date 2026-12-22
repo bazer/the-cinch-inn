@@ -94,4 +94,5 @@ original settings lets the owner retry.
 
 The tests cover process death on a local filesystem. Power loss, network
 filesystems, network transports and simultaneous access by different pool
-managers remain outside this suite.
+managers remain outside this suite. The [handoff suite](handoff.md)
+checks the same lock with Git Inn and Cinch sharing a test pool.
