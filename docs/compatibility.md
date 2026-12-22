@@ -20,11 +20,11 @@ The preview creates [disposable pools](pool-creation.md). Never point it at a li
 | `pool` | JSON | Invalid pool | Ordered multi-repository inventory compared |
 | `pool register` | Path, name, repo, branch, remote, sync, JSON | Duplicate path, linked worktree | Both clients with local collections. Synchronized registration, competing pools and recovery tested in Cinch |
 | `pool expand to` | Count, repo, source, JSON | Interrupted growth, changed source | [Local paths and file URLs](../comparison/test_local_sources.py), idempotent expansion and process death tested |
-| `pool set-sync` | Policy, repo, dry run, JSON | Active rooms, stale configuration | [Policy changes](policy.md) compared. Concurrent changes and crash recovery tested in Cinch. Local fetch only |
+| `pool set-sync` | Policy, repo, dry run, JSON | Active rooms, stale configuration | [Policy changes](policy.md) compared. Concurrent changes and crash recovery tested in Cinch. See [network tests](../comparison/test_transport.py) |
 | `pool import` | File, root, legacy stopped, repo, branch, remote, sync, JSON | Unsafe import, bad schema | [Python v1 import](import.md) compared with JSON and terminal output. Interrupted import, replay, races and marker conflicts tested in Cinch. Older SQLite schemas open |
 | `status` | Room, fast, stale minutes, repo, details, table, JSON, watch, interval, width, color | Bad filter, interrupted watch | [JSON and redirected status](views.md) compared with Git and fast checks. Tables compared. Watch tested on pseudoterminals |
 | `history` | Room, owner, limit, before, heartbeats, repo, details, table, JSON, watch, interval, width, color | Invalid sequence, interrupted watch | [JSON and redirected history](views.md) compared with filters, paging and imported events. Tables compared. Watch tested on pseudoterminals |
-| `doctor` | Sandbox, session, probe remote, JSON | Unhealthy pool, remote failures | [Compared](diagnostics.md) with local sources, writer contention, missing markers and offline remotes. Network access still open |
+| `doctor` | Sandbox, session, probe remote, JSON | Unhealthy pool, remote failures | [Compared](diagnostics.md) with local sources, writer contention, missing markers and offline remotes. Explicit probes tested on loopback |
 | `maintenance` | Repo, JSON | Changed pool | [Preview](maintenance.md) compared with independent pools. Concurrent booking invalidation tested in Cinch |
 | `maintenance remove` | Interactive selection or room/ref/tip triples, dry run, apply, JSON | Unapproved, changed tip, unsafe base | [Scripted removal](maintenance.md#scripted-removal) compared. Prepared Git transaction tested against late changes. [Interactive prompts](maintenance.md#interactive-removal) compared on pseudoterminals. Cinch also invalidates approval after a clone, path, marker or configuration change |
 | `instructions` | Repo, Markdown | Ambiguous repo | [Compared](diagnostics.md) with one and multiple repositories. Shell and Markdown quoting tested |
@@ -39,7 +39,10 @@ The help comparison checks the full command index, usage lines and
 flag signatures. It also checks that invalid commands such as
 `room --path --json` give usage errors before looking up a pool, even
 when a checkout marker is damaged. Suggestions come from the command catalog and omit
-the rejected input.
+the rejected input. When refusing a private source URL, Cinch omits the
+reference's suggestion to use a Git credential helper. The preview
+disables HTTP credential helpers and requires a server that allows
+unauthenticated reads. See [network sources](pool-creation.md#network-sources).
 
 [Booking and return messages](../comparison/test_booking_terminal.py) are
 compared on terminals, including retries, errors and explicit JSON.
@@ -54,9 +57,12 @@ disposable pools. It rejects unsupported commands with exit 2.
 
 - `make test-sync` compares both automatic [sync policies](policy.md),
   [slow fetches](recovery.md#concurrent-fetches) and stale lookups in separate
-  pools. Network transport is disabled in this preview.
+  pools.
 - `make test-pools` exercises [selection, registration and expansion](pool-creation.md),
-  [policy changes](policy.md) and [legacy import](import.md).
+  [policy changes](policy.md) and [legacy import](import.md). Local HTTP,
+  HTTPS and native Git servers cover clone, expansion, offline booking,
+  retry and the sandbox probe. The HTTPS tests include Git's smart HTTP
+  protocol and a static file server.
 - `make compare` verifies the captures, compares pool creation and common commands, and
   runs the reference lifecycle twice in independent fixtures. It deliberately
   changes an ID, event order, error code and exit status to test the comparator.
@@ -67,7 +73,8 @@ disposable pools. It rejects unsupported commands with exit 2.
 
 Each run starts with an empty temporary home, an explicit environment,
 a deterministic seed commit, a local bare remote and a separate pool.
-Only the file protocol is enabled. The harness keeps stdout, stderr and
+The harness permits the file protocol and adds each network protocol
+only in its own loopback tests. It keeps stdout, stderr and
 exit status separate. It checks JSON values, array order, event sequences
 and repeated identities. Temporary root paths, generated reservation IDs
 and UTC timestamps are mapped within each trace. Only command references

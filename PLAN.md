@@ -153,6 +153,9 @@ release the room. A different task from the winner must return
   exposing private URL components or contacting the server.
 - [x] Support [local repository paths and file URLs](docs/pool-creation.md#local-file-urls)
   for creation, expansion, probes, synchronization and recovery.
+- [x] Compare [network sources](docs/pool-creation.md#network-sources) with
+  HTTP, HTTPS and native Git servers on loopback. Check offline recovery,
+  explicit probes and the absence of private addresses in output.
 - [ ] Run every row in the compatibility table against both clients.
   Check generated instructions and completions use `git cinch` throughout.
 

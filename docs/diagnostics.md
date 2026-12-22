@@ -39,7 +39,8 @@ A denied or unavailable check makes the report unhealthy. The sandbox
 report omits paths, session values, remote URLs and raw tool output.
 
 The preview uses fixed executable paths under `/usr/bin` and supports
-local sources under `/tmp`. Remote checks require both `--sandbox` and
+[local and network sources](pool-creation.md#network-sources).
+Remote checks require both `--sandbox` and
 `--probe-remote`. The client checks the marker, local clone and
 registered source before running `git ls-remote` for the base branch,
 with prompts disabled and a five-second timeout. It skips repositories

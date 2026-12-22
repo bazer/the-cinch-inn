@@ -68,11 +68,11 @@ fetch job =
   let refspec = string-concat-all ["+", local-ref repo, ":", tracking-ref repo] in
   let args = ["fetch", "--no-recurse-submodules", "--no-tags", "--no-prune", "--no-prune-tags",
               "--no-write-fetch-head", "--refmap=", "--no-auto-maintenance", "--", repo.remote, refspec] in
-  -- Only start a transport for a verified local source.
+  -- Limit the transport to the protocol of the verified fetch URL.
   case verified-source job.room.path repo of
     None -> failed-work FetchFailed
-    Some _ ->
-      if not (change job "120s" args) then failed-work FetchFailed
+    Some source ->
+      if not (job.current job.op && fetch-room source job.room.path (marker-file job.room) "120s" args) then failed-work FetchFailed
       else case inspect job of
         (work, after) -> case ready after repo.base of
           Ineligible issue -> Work { ..work, check = Ineligible issue }

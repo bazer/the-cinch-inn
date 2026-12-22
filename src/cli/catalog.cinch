@@ -93,7 +93,7 @@ catalog =
     topic "pool" "" "View and configure the pool" ["--json"]
       "pool" "Show the registered rooms. Run git cinch status for availability.",
     topic "pool create" "SOURCE [N]" "Create one room or N rooms in total" ("--name" : "--time-zone" : repo)
-      "--pool ./team pool create ./server.git 4" "Use a local repository or file URL. Choose a total of 1 to 1000 rooms.",
+      "--pool ./team pool create ./server.git 4" "Use a local repository, file URL or trusted Git server. Choose a total of 1 to 1000 rooms.",
     topic "pool expand" "to N" "Grow a repository to N rooms in total" ["--repo", "--source", "--json"]
       "pool expand to 6" "The number is the new total. A smaller number leaves all rooms in place.",
     topic "pool register" "PATH" "Register an existing independent clone" ("--name" : repo)

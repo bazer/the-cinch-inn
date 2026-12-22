@@ -174,11 +174,35 @@ at the current total. A request for additional rooms reports the failed
 clone and its destination. Restore the original source and repeat the
 request. A different path or URL cannot replace the saved binding.
 
+## Network sources
+
+Use a trusted Git server. Prefer an `https://` URL and supply its final
+address directly. The preview also accepts `http://` and `git://` for
+isolated test networks. Those transports do not authenticate the server
+or encrypt traffic. The pool and its clones still belong under `/tmp`.
+
+Use an address without credentials, a query string or a fragment.
+Git stores the address in the clone's private configuration. The registry
+stores a digest. The client omits the address and Git diagnostics from
+errors. Changing the recorded URL requires a new binding.
+
+HTTP and HTTPS require anonymous read access. The client rejects
+redirects, disables checkout credential helpers and never prompts for
+credentials. HTTPS requires a trusted certificate. Set `GIT_SSL_CAINFO`
+to the absolute path of a CA certificate file for a private server.
+The client restricts each Git transfer to the selected protocol and
+respects tighter limits in `GIT_ALLOW_PROTOCOL`.
+
+Only provisioning, automatic synchronization and an explicit
+`doctor --sandbox --probe-remote` access the network. A failed
+fetch keeps the reservation. Restore access and run `retry` with
+the original session.
+
 ## Creation and publication
 
 [The Cinch command](../src/create.cinch) reserves a private sibling
 directory with a random suffix. [Git](../src/platform/git.cinch) clones
-with `--no-local`, an empty inherited environment, the file transport
+with `--no-local`, a restricted environment, the selected transport
 and a private umask. A constant shell script redirects Git diagnostics.
 All paths are positional arguments. The command checks the work tree,
 Git directory, branch, remote and clean status.

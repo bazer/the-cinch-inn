@@ -6,6 +6,7 @@ import data/path
 import data/result
 import data/string
 import domain/readiness
+import effect/env
 import effect/process
 import effect/fs (fs-list)
 import text/scan (string-chomp, string-split-on, string-drop)
@@ -13,6 +14,7 @@ import platform/linux
 import platform/source
 import relation/eq
 
+export transport-git, fetch-room
 export in-progress, timed-git, clean-input, run-clean, git-output, clone-room, current-branch, Work (..), examine, failed-work, mutate, git-idle
 
 -- The one-shot process API inherits stderr. Use a constant redirection
@@ -21,15 +23,73 @@ export in-progress, timed-git, clean-input, run-clean, git-output, clone-room, c
 run-clean: List String -> [IO] Option String
 run-clean args = clean-input args ""
 
+-- Keep protocol restrictions supplied by the caller. Only explicit
+-- transport commands may open connections. Local probes use file only.
+permitted: String -> [IO] String
+permitted protocol = case env-get-or "GIT_ALLOW_PROTOCOL" protocol of
+  Ok allowed -> if elem protocol (string-split-on ":" allowed) then protocol else ""
+  Err _ -> ""
+
+transport: String -> String
+transport source =
+  if string-has-prefix "https://" source then "https"
+  else if string-has-prefix "http://" source then "http"
+  else if string-has-prefix "git://" source then "git"
+  else "file"
+
 clean-input: List String -> String -> [IO] Option String
-clean-input args input =
-  let clean = ["-i", "PATH=/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM=1", "GIT_ALLOW_PROTOCOL=file",
+clean-input args input = run-protocol "" args input
+
+-- Permit a private trust root for HTTPS. Never forward a request to
+-- disable certificate verification.
+tls-settings: String -> [IO] List String
+tls-settings protocol =
+  if not (protocol == "https") then []
+  else case env-get-or "GIT_SSL_CAINFO" "" of
+    Ok path -> if path == "" then [] else [string-concat "GIT_SSL_CAINFO=" path]
+    Err _ -> []
+
+-- URL-specific settings take precedence over generic -c options. Pin
+-- these properties for this exact source as well. Pass keys and values
+-- separately so an '=' in a path cannot change the option being set.
+http-settings: String -> String -> List String
+http-settings protocol source =
+  if elem protocol ["http", "https"] then
+    ["GIT_CONFIG_COUNT=3",
+     string-concat-all ["GIT_CONFIG_KEY_0=http.", source, ".sslVerify"], "GIT_CONFIG_VALUE_0=true",
+     string-concat-all ["GIT_CONFIG_KEY_1=http.", source, ".followRedirects"], "GIT_CONFIG_VALUE_1=false",
+     string-concat-all ["GIT_CONFIG_KEY_2=http.", source, ".extraHeader"], "GIT_CONFIG_VALUE_2="]
+  else []
+
+run-protocol: String -> List String -> String -> [IO] Option String
+run-protocol source args input = do
+  let protocol = transport source
+  allowed <- permitted protocol
+  trust <- tls-settings protocol
+  let clean = ["PATH=/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
+               string-concat "GIT_ALLOW_PROTOCOL=" allowed, "GIT_ASKPASS=/bin/false",
                "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1",
                "GIT_NO_REPLACE_OBJECTS=1", "/bin/sh", "-c",
-               "umask 077; exec \"$@\" 2>/dev/null", "git-cinch"] in
-  case process-run (command (path-from-string "/usr/bin/env") (concat [clean, args])) input of
+               "umask 077; exec \"$@\" 2>/dev/null", "git-cinch"]
+  case process-run (command (path-from-string "/usr/bin/env") (concat [["-i"], http-settings protocol source, trust, clean, args])) input of
     Ok (0, output) -> string-from-bytes output
     _ -> None
+
+-- A checkout cannot opt the client into credential helpers or redirect
+-- an HTTP transfer to a second address. Preserve Git's TLS verification.
+transport-options: String -> List String
+transport-options protocol =
+  if elem protocol ["http", "https"] then
+    ["-c", "credential.interactive=false", "-c", "credential.helper=",
+     "-c", "http.extraHeader=", "-c", "http.followRedirects=false", "-c", "http.sslVerify=true"]
+  else []
+
+transport-git: String -> String -> List String -> [IO] Option String
+transport-git source deadline args =
+  -- Clones and probes receive absolute destinations and effective
+  -- sources. Do not apply a calling checkout's URL rewrites again.
+  let prefix = ["/usr/bin/timeout", "--kill-after=1s", deadline, "/usr/bin/git", "-C", "/"] in
+  run-protocol source (concat [prefix, transport-options (transport source), args]) ""
 
 timed-git: String -> List String -> [IO] Option String
 timed-git deadline args = run-clean (concat [["/usr/bin/timeout", "--kill-after=1s", deadline, "/usr/bin/git"], args])
@@ -65,9 +125,9 @@ clone-room: String -> String -> String -> String -> [IO] Bool
 clone-room room source base remote =
   let clone = ["clone", "-q", "--no-local", "--no-recurse-submodules", "--origin", remote,
                "--branch", base, "--", source, room] in
-  if not (local-repository source) then False
+  if not (network-url source || local-repository source) then False
   else if not (private-directory room) then False
-  else case timed-git "120s" clone of
+  else case transport-git source "120s" clone of
     Some "" -> verify-room room source base remote
     _ -> False
 
@@ -81,10 +141,13 @@ git-idle marker = case run-clean ["/usr/bin/flock", "-n", marker, "/usr/bin/true
 -- Keep the marker locked by the timeout supervisor as well as Git.
 -- A client crash must not allow a retry to race surviving Git children.
 mutate: String -> String -> String -> List String -> [IO] Bool
-mutate room marker deadline args =
+mutate room marker deadline args = fetch-room "" room marker deadline args
+
+fetch-room: String -> String -> String -> String -> List String -> [IO] Bool
+fetch-room source room marker deadline args =
   let prefix = ["/usr/bin/flock", "-n", "-F", marker, "/usr/bin/timeout", "--kill-after=1s",
                 deadline, "/usr/bin/git", "-C", room] in
-  case run-clean (concat [prefix, args]) of
+  case run-protocol source (concat [prefix, transport-options (transport source), args]) "" of
     Some _ -> True
     None -> False
 
