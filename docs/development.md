@@ -79,3 +79,25 @@ git archive HEAD | podman run --rm -i docker.io/library/debian:forky-20261123 sh
   make test
 '
 ```
+
+## Package and verify a release
+
+Use a clean checkout of the intended release commit. Run the full Linux
+workflow, including `make test`, `make test-completions`, `make test-ssh`
+and `make test-release TAG=v0.1.0`. The [packaging script](../scripts/package.sh)
+checks the tag against the executable, the pinned compiler revision and
+the database schema. It stages the tested executable, third-party notices
+and SHA-256 checksums in `build/release/`.
+
+The [release tests](../tests/release.py) keep a Git Inn booking active in
+a separate pool throughout installation and removal. They also check
+source installation in a private prefix, an incorrect tag and refusal to
+uninstall a different build.
+
+The [Linux workflow](../.github/workflows/linux.yml) saves the tested files
+as `linux-x86_64` for pull requests and pushes to `main`. Publication is
+separate. Use the artifact from the successful run for the release commit
+on `main`. Run `sha256sum --strict -c SHA256SUMS` inside the download
+directory and follow the [installation check](installation.md). Publish
+those three files at the same commit, then repeat the checks with a
+fresh download from the release.

@@ -31,3 +31,24 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Cinch and Unicode tables
+
+The executable links the [Cinch](https://github.com/iand675/cinch/tree/65ea4eeaa34be0b5844f7129146261ee3b74182a)
+runtime, standard library and terminal width implementation. The release
+includes the [Apache 2.0 license with LLVM exceptions](https://github.com/iand675/cinch/blob/65ea4eeaa34be0b5844f7129146261ee3b74182a/LICENSE)
+and the [notice for the Go Unicode tables](https://github.com/iand675/cinch/blob/65ea4eeaa34be0b5844f7129146261ee3b74182a/tooling/data/unicode17-BSD-LICENSE.txt)
+in `NOTICES.txt`.
+
+## Rust
+
+The Cinch runtime uses the [Rust standard library](https://github.com/rust-lang/rust/tree/main/library),
+distributed under the [MIT license](https://github.com/rust-lang/rust/blob/main/LICENSE-MIT)
+or Apache 2.0. The MIT terms above also apply to this component with the
+following credits.
+
+```text
+Copyright 2006-2009 Graydon Hoare
+Copyright 2009-2012 Mozilla Foundation
+Copyright 2012-2025 The Rust Project Developers (https://thanks.rust-lang.org)
+```

@@ -188,9 +188,11 @@ release the room. A different task from the winner must return
   Count implementation and proof lines separately. Compare proof coverage,
   counterexamples, integration failures and time spent resolving them.
   Report agent usage only where comparable records exist.
-- [ ] Ship installation and removal instructions, agent examples, recovery
-  and compatibility notes, release binaries and checksums. Verify a clean
-  install and uninstall leave the existing `git inn` working.
+- [x] Ship [installation and removal instructions](docs/installation.md),
+  [agent examples](docs/installation.md#agent-example), [recovery](docs/recovery.md)
+  and [compatibility notes](docs/handoff.md), [release binaries and checksums](https://github.com/bazer/the-cinch-inn/releases/tag/v0.1.0).
+  [Verify a clean install and uninstall](tests/release.py) leave the
+  existing `git inn` working.
 
 ## Evidence required for each stage
 
