@@ -41,7 +41,9 @@ flag signatures. It also checks that invalid commands such as
 when a checkout marker is damaged. Suggestions come from the command catalog and omit
 the rejected input.
 
-Full terminal layouts remain open. The preview only manages its own
+[Booking and return messages](../comparison/test_booking_terminal.py) are
+compared on terminals, including retries, errors and explicit JSON.
+Pool management layouts remain open. The preview only manages its own
 disposable pools. It rejects unsupported commands with exit 2.
 
 ## Reproduce the comparison

@@ -108,6 +108,7 @@ compare: compare-lifecycle
 	python3 comparison/test_help.py
 	python3 comparison/test_create.py
 	python3 comparison/test_booking.py
+	python3 comparison/test_booking_terminal.py
 	python3 comparison/test_views.py
 	python3 comparison/test_tables.py
 	python3 comparison/test_watch.py
