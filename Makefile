@@ -66,19 +66,30 @@ test-recovery: bin/git-cinch bin/pause.so
 	python3 comparison/test_recovery.py
 
 .PHONY: test-pools
-test-pools: bin/git-cinch bin/pause.so .tools/reference/git-inn
+pool-suites := pool-setup pool-maintenance pool-sources pool-transport
+.PHONY: $(pool-suites)
+test-pools: $(pool-suites)
+$(pool-suites): bin/git-cinch bin/pause.so .tools/reference/git-inn
+
+pool-setup:
 	python3 comparison/test_selection.py
 	python3 comparison/test_expand.py
 	python3 comparison/test_register.py
 	python3 comparison/test_policy.py
 	python3 comparison/test_import.py
+
+pool-maintenance:
 	python3 comparison/test_maintenance.py
 	python3 comparison/test_removal.py
 	python3 comparison/test_approval.py
+
+pool-sources:
 	python3 comparison/test_discovery.py
 	python3 comparison/test_locations.py
 	python3 comparison/test_room_address.py
 	python3 comparison/test_local_sources.py
+
+pool-transport:
 	python3 comparison/test_transport.py
 
 .PHONY: test-schema
@@ -135,8 +146,10 @@ probes: bin/probe
 	.tools/cinch model inspect probes/model.cinch LockProbe --json --model-fail-on-capped
 	python3 tests/probes.py
 
-.PHONY: compare compare-lifecycle
-compare: compare-lifecycle
+.PHONY: compare compare-lifecycle compare-commands compare-views
+compare: compare-commands compare-views
+
+compare-commands: compare-lifecycle
 	python3 comparison/test_compare.py
 	python3 comparison/test_bench.py
 	python3 comparison/test_compile.py
@@ -147,6 +160,8 @@ compare: compare-lifecycle
 	python3 comparison/test_booking.py
 	python3 comparison/test_booking_terminal.py
 	python3 comparison/test_pool_terminal.py
+
+compare-views: bin/git-cinch .tools/reference/git-inn
 	python3 comparison/test_views.py
 	python3 comparison/test_tables.py
 	python3 comparison/test_watch.py

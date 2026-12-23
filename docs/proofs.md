@@ -1,7 +1,8 @@
 # Stage 2B evidence
 
 Run `make verify` for the domain tests, proof checks and phase model.
-`make test` also runs these checks in CI. The reference is
+`make test` includes them locally. CI runs `make verify` on every build.
+The reference is
 [Git Inn 0.8.0](https://github.com/bazer/the-git-inn/tree/v0.8.0/proofs).
 Cinch uses hyphens in place of underscores in the names below.
 

@@ -3,10 +3,12 @@
 from contextlib import closing
 import hashlib
 import json
+import os
 from pathlib import Path
 import shlex
 import sqlite3
 import subprocess
+import sys
 import time
 import tempfile
 import unittest
@@ -141,19 +143,26 @@ class SyncSafety(PoolCase):
         return data["reservation"]["reservation_id"]
 
     def test_fetch_deadline(self):
-        # Exercise the actual process-group deadline. Do not expose a shorter
-        # test-only timeout via a production option or environment variable.
-        slow = self.root / "slow"
-        started = self.root / "fetch entered"
-        slow.write_text("#!/bin/sh\n: > " + shlex.quote(str(started)) + "\nexec /usr/bin/sleep 180\n")
-        slow.chmod(0o700)
-        self.git("config", "remote.origin.uploadpack", shlex.quote(str(slow)))
+        # Default to the real elapsed time. The fast case checks the installed
+        # deadline, triggers the alarm and observes termination of upload-pack.
+        alarm = os.environ.get("TEST_FETCH_ALARM") == "1"
+        witness = self.root / "fetch witness"
+        if alarm:
+            helper = Path(__file__).resolve().with_name("alarm_upload.py")
+            upload = shlex.join([sys.executable, str(helper), str(self.room), str(witness)])
+        else:
+            slow = self.root / "slow"
+            slow.write_text("#!/bin/sh\n: > " + shlex.quote(str(witness)) + "\nexec /usr/bin/sleep 180\n")
+            slow.chmod(0o700)
+            upload = shlex.quote(str(slow))
+        self.git("config", "remote.origin.uploadpack", upload)
         before = time.monotonic()
         result = subprocess.run([CINCH, "--pool", self.pool, "book", "Task", "--session", "alice", "--json"],
                                 cwd=self.root, env=environment(self.root), capture_output=True,
-                                text=True, timeout=150)
-        self.assertTrue(started.exists())
-        self.assertGreaterEqual(time.monotonic() - before, 119)
+                                text=True, timeout=20 if alarm else 150)
+        self.assertTrue(witness.exists())
+        if not alarm:
+            self.assertGreaterEqual(time.monotonic() - before, 119)
         self.assertEqual((result.returncode, result.stdout), (4, ""))
         error = json.loads(result.stderr)["error"]
         self.assertEqual((error["code"], error["details"]["reason"]), ("claim_blocked", "fetch_failed"))
