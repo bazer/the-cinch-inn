@@ -1,16 +1,74 @@
 """Check the compiler measurement protocol without timing CI runners."""
 
+import hashlib
+import io
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+import zipfile
 
 from bench_compile import benchmark
 from compile_report import STAGES, break_even, summarize
 from compile_trace import parse_trace
 from compare import ROOT, environment
+
+
+sys.path.insert(0, str(ROOT / "scripts"))
+import ci_seed
+
+
+class PrebuiltSeed(unittest.TestCase):
+    def test_seed_recipe_and_install_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("first", "second"):
+                (root / name / "scripts").mkdir(parents=True)
+                (root / name / "scripts/toolchain.sh").write_text("revision=one")
+            first = root / "first"
+            original = ci_seed.seed_name(first)
+            self.assertNotEqual(original, ci_seed.seed_name(root / "second"))
+            (first / "scripts/reference.sh").write_text("another client")
+            self.assertEqual(original, ci_seed.seed_name(first))
+            (first / "scripts/toolchain.sh").write_text("revision=two")
+            self.assertNotEqual(original, ci_seed.seed_name(first))
+
+    def test_only_successful_main_builds_can_supply_the_seed(self):
+        ref = dict(id=17, head_sha="abc", head_branch="main", repository_id=1, head_repository_id=1)
+        item = dict(name="seed", expired=False, workflow_run=ref)
+        run = dict(event="push", path=".github/workflows/linux.yml", conclusion="success",
+                   head_branch="main", head_sha="abc")
+        for bad in (dict(expired=True), dict(name="old"), dict(workflow_run=None),
+                    dict(workflow_run=dict(ref, head_repository_id=2)),
+                    dict(workflow_run=dict(ref, head_branch="topic"))):
+            with patch.object(ci_seed, "metadata", return_value={"artifacts": [item | bad]}):
+                self.assertIsNone(ci_seed.find_seed("seed", 1))
+        for bad in (dict(event="pull_request"), dict(path="other"), dict(head_branch="topic"),
+                    dict(head_sha="other"), dict(conclusion="failure"), dict(conclusion=None), {}):
+            with patch.object(ci_seed, "metadata", side_effect=[{"artifacts": [item]}, run | bad]):
+                self.assertEqual(ci_seed.find_seed("seed", 1), None if bad else item)
+
+    def test_verify_before_writing_seed(self):
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as archive:
+            archive.writestr("cinch-seed.tar", b"seed")
+        item = dict(id=42, digest="sha256:" + hashlib.sha256(data.getvalue()).hexdigest())
+
+        def download(command, *, stdout, **kwargs):
+            stdout.write(data.getvalue())
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(ci_seed, "api", return_value=[]), \
+                patch.object(subprocess, "run", side_effect=download):
+            tar = Path(tmp) / "cinch-seed.tar"
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                ci_seed.restore(dict(item, digest="wrong"), tar)
+            self.assertFalse(tar.exists())
+            ci_seed.restore(item, tar)
+            self.assertEqual(tar.read_bytes(), b"seed")
 
 
 class CompilerStudy(unittest.TestCase):

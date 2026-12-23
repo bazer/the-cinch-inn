@@ -126,16 +126,16 @@ Only publish artifacts after **every job** succeeds.
 - Build and verification start together. Both restore a
   [tool archive](../scripts/ci-tools.sh) containing
   Clang 19, Fish, Zsh, the release seed, its runtime, packages and notices,
-  the strict base library and the Git Inn reference tools. On a miss each
-  job prepares its own tools in parallel. This costs a second bootstrap on
-  a cold run. Only the build job saves the archive. Both use Ubuntu's
-  signed indexes and extract packages in the checkout. The runner supplies
-  SQLite headers and Git completion.
-  No package installation runs on a hit. The cache key covers the platform,
-  architecture, compiler versions for the bootstrap, checkout path and
-  setup scripts. Change the key to refresh the archived Ubuntu packages.
-  [PR caches](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)
-  cannot warm the default branch. The first run on `main` pays setup again.
+  the strict base library and the Git Inn reference tools. Only the build
+  job saves the archive. A hit skips package installation. The key covers
+  the platform, architecture, bootstrap compiler versions, checkout path
+  and setup scripts. Change the key to refresh the archived Ubuntu packages.
+- On a miss, both jobs look for a [prebuilt release seed](#prebuilt-release-seed)
+  and independently prepare the remaining tools. They use Ubuntu's signed
+  indexes and extract packages in the checkout. The runner supplies SQLite
+  headers and Git completion. Without a trusted seed, both jobs build it
+  from the pinned sources. [PR caches](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)
+  cannot warm the default branch.
 - Before archiving the tools, CI checks a standalone program with
   `--deny-todo` to populate the strict Cinch base library. Keep the
   completion settings `CINCH_ZSH_ROOT` and `CINCH_FISH_DATA` local to
@@ -193,6 +193,29 @@ job starting through the last one finishing. Include the separate SSH job
 in the behavior interval. Sum job durations separately
 to estimate runner use. See the [stage 9 measurements](compiler-study.md#stage-9-linux-ci)
 for examples of cold and warm runs on the same commit.
+
+### Prebuilt release seed
+
+A push to `main` saves the optimized Cinch compiler, matching runtime,
+packages, license and Unicode notice as a separate Actions artifact.
+The [lookup](../scripts/ci_seed.py) keys the bundle by its format, Ubuntu
+24.04 x86-64, absolute installation path and the full bootstrap script
+(including the Cinch revision and both download checksums). The seed embeds
+the path. Updating Rust on the runner or changing the reference client can
+invalidate the tools cache while leaving the seed usable.
+
+Only a successful push to `main` in this repository's Linux workflow
+can supply the seed. CI checks the producing run and verifies the downloaded
+ZIP against the SHA-256 digest from the Actions API before unpacking it.
+A digest mismatch stops the job. A missing artifact or unavailable API
+leaves the normal source build in place. The archive is retained for 90
+days. A push to `main` refreshes it when fewer than 14 days remain.
+The first successful push with a new recipe has to supply it before
+subsequent cold jobs can reuse it.
+
+This artifact is for CI only. Local builds still use the pinned sources.
+The seed is independent of the client and the strict base library, which
+CI prepares with the selected Clang when rebuilding the tools cache.
 
 ## Package and verify a release
 
