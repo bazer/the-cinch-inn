@@ -3,7 +3,8 @@
 The optimized seed reduced the median rebuild after a help edit by **80%**,
 from 79.9 s to 16.3 s. It also cost 232 s more to compile and used about
 11.3 GiB peak memory during bootstrap. The [profile switch](development.md#choose-the-seed-compiler)
-is opt-in. New checkouts and CI keep the lower-memory dev compiler.
+is opt-in for local builds. New checkouts default to dev. [Linux CI](development.md#linux-ci)
+now caches the release seed for reuse across builds.
 
 We measured [Git Cinch 0.1.0](https://github.com/bazer/the-cinch-inn/tree/ad61712c839fdf3dc886b7bfdce4e9942d33560c)
 on 23 December 2026 in a rootless Debian container on a Ryzen 9 5900X

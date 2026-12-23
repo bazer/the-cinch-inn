@@ -102,11 +102,54 @@ git archive HEAD | podman run --rm -i docker.io/library/debian:forky-20261123 sh
 '
 ```
 
+## Linux CI
+
+The [workflow](../.github/workflows/linux.yml) runs on pull requests, pushes
+to `main`, version tags and manual dispatch. A new PR revision cancels an
+older run for that PR. Pushing a topic branch does not start a second run.
+Only publish artifacts after **every job** succeeds.
+
+- The build job uses the optimized Rust seed. The [tool archive](../scripts/ci-tools.sh)
+  contains the compiler, its release runtime, packages and notices, the
+  compiled base library and the private Git Inn reference tools. Its key
+  includes the bootstrap scripts, architecture, tool versions and checkout
+  path, which the seed embeds. A miss builds from pinned sources.
+  [PR caches](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)
+  cannot warm the default branch. The first run on `main` pays the
+  setup cost again and can supply the cache for subsequent PRs.
+- The seed includes `--deny-todo` in the base library's cache key.
+  On a cold run, checking a tiny standalone program with that flag builds
+  the strict base once. The seed's `base-artifact` command would build
+  the default profile and leave each parallel job to rebuild the strict
+  base. In the build step, check for `cinch: base artifact: hit` on all
+  six builds and checks, including on the first run after a cache miss.
+- Every run builds Git Cinch from source. Domain tests, proofs, models and
+  platform probes can run alongside that build. The same job runs the CLI,
+  shell completion and release tests. The cache excludes client outputs,
+  test results and pools.
+- Three jobs take the same client, test library and reference tools from
+  that run's `clients` artifact. They split the comparison, pool, recovery,
+  schema, sync, handoff and SSH suites across runners. The Make `-o` flags
+  prevent rebuilding the transferred files. The process tests still use
+  separate disposable pools. Parallel jobs can use more runner minutes.
+- On PRs and ordinary pushes to `main`, the [upload-pack fixture](../comparison/alarm_upload.py)
+  checks the timeout supervisor's arguments, sends it an early alarm and
+  requires termination of the stalled transport. The test checks the
+  blocked reservation and successful retry. Local `make test`, manual CI
+  and version tags still wait for the real 120-second deadline. Use
+  `TEST_FETCH_ALARM=1 make test-sync` to exercise the fast path locally.
+
+To evaluate latency, report the wall time from workflow creation through
+completion, the cache hit or miss and the interval from the first behavior
+job starting through the last one finishing. Sum job durations separately
+to estimate runner use.
+
 ## Package and verify a release
 
-Use a clean checkout of the intended release commit. Run the full Linux
-workflow, including `make test`, `make test-completions`, `make test-ssh`
-and `make test-release TAG=v0.1.0`. The [packaging script](../scripts/package.sh)
+Use a clean checkout of the intended release commit. Manually run the Linux
+workflow on that commit to include the real fetch deadline. The local
+equivalents are `make test`, `make test-completions`, `make test-ssh` and
+`make test-release TAG=v0.1.0`. The [packaging script](../scripts/package.sh)
 checks the tag against the executable, the pinned compiler revision and
 the database schema. It stages the tested executable, third-party notices
 and SHA-256 checksums in `build/release/`.
@@ -117,7 +160,7 @@ source installation in a private prefix, an incorrect tag and refusal to
 uninstall a different build.
 
 The [Linux workflow](../.github/workflows/linux.yml) saves the tested files
-as `linux-x86_64` for pull requests and pushes to `main`. Publication is
+as `linux-x86_64` for each run. Publication is
 separate. Use the artifact from the successful run for the release commit
 on `main`. Run `sha256sum --strict -c SHA256SUMS` inside the download
 directory and follow the [installation check](installation.md). Publish

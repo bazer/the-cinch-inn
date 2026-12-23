@@ -121,4 +121,6 @@ Both automatic policies are compared with Git Inn 0.8.0 in independent
 fixtures, including offline operations, retries, public JSON and event
 order. Additional Cinch tests cover a real two-minute timeout, removed
 branches, rewritten history, changed tracking refs, ignored files,
-lock files and the scope of ref updates.
+lock files and the scope of ref updates. [Linux CI](development.md#linux-ci)
+triggers the alarm early on pull requests and ordinary pushes to `main`.
+Manual and version-tag runs check the elapsed time.
