@@ -45,7 +45,9 @@ Removal requires Bash, util-linux `setpriv` and Git with interactive
 `update-ref --stdin` transactions.
 Set `CINCH_CLANG` if Clang has a versioned name.
 The first build downloads and builds the pinned compiler under `.tools/`.
-Allow several minutes and a few GiB of free space.
+Allow several minutes and a few GiB of free space. For repeated builds,
+see [how to select the optimized compiler](docs/development.md#choose-the-seed-compiler)
+and its memory requirements.
 
 ```sh
 make

@@ -10,13 +10,21 @@ if [[ $(uname -sm) != 'Linux x86_64' ]]; then
     exit 1
 fi
 
+profile=${1:-dev}
+case "$profile" in
+    dev) target=debug ;;
+    release) target=release ;;
+    --prepare) ;;
+    *) echo "Unknown compiler profile: $profile" >&2; exit 2 ;;
+esac
+
 mkdir -p .tools
 tmp=$(mktemp -d "$PWD/.tools/download.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 
 download() {
     curl -fsSL --retry 3 --proto '=https' "$1" -o "$tmp/$2"
-    echo "$3  $tmp/$2" | sha256sum --check
+    echo "$3  $tmp/$2" | sha256sum --check >&2
 }
 
 root=.tools/cinch-$revision
@@ -34,9 +42,17 @@ if [[ ! -x $TREE_SITTER ]]; then
     mv "$tmp/tree-sitter" "$TREE_SITTER"
 fi
 
+if [[ $profile == --prepare ]]; then
+    # The profile study builds both compilers from this one verified tree.
+    printf '%s\n' "$root" "$TREE_SITTER"
+    exit 0
+fi
 cd "$root"
 export CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0
-cargo build --locked --manifest-path seed/Cargo.toml --bin cinch
+cargo build --locked --profile "$profile" --manifest-path seed/Cargo.toml --bin cinch
 cargo build --locked --release --manifest-path seed/runtime/Cargo.toml
-touch seed/target/debug/cinch
-ln -sfn "cinch-$revision/seed/target/debug/cinch" ../cinch
+# Switching back to a previously built compiler must invalidate Make outputs.
+test -x "seed/target/$target/cinch"
+touch "seed/target/$target/cinch"
+ln -s "cinch-$revision/seed/target/$target/cinch" "$tmp/cinch"
+mv -Tf "$tmp/cinch" ../cinch

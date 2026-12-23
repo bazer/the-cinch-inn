@@ -1,0 +1,109 @@
+"""Check the compiler measurement protocol without timing CI runners."""
+
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+from bench_compile import benchmark
+from compile_report import STAGES, break_even, summarize
+from compile_trace import parse_trace
+from compare import ROOT, environment
+
+
+class CompilerStudy(unittest.TestCase):
+    def test_profile_selection_and_failure(self):
+        # Exercise the actual Make targets without downloads or Rust compilation.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "scripts").mkdir()
+            (root / ".tools").mkdir()
+            shutil.copy(ROOT / "Makefile", root)
+            script = Path(shutil.copy(ROOT / "scripts/toolchain.sh", root / "scripts"))
+            revision = next(line.split("=")[1] for line in script.read_text().splitlines()
+                            if line.startswith("revision="))
+            seed = root / ".tools" / ("cinch-" + revision)
+            seed.mkdir()
+            for name in ("cargo", "curl"):
+                exe = root / name
+                exe.write_text("#!/bin/sh\nexit 1\n")
+                exe.chmod(0o700)
+            env = environment(root) | {"PATH": tmp + os.pathsep + os.defpath}
+            parser = root / ".tools/tree-sitter-0.25.10"
+            parser.touch(mode=0o700)
+            prepared = subprocess.check_output([script, "--prepare"], cwd=root, env=env, text=True)
+            self.assertEqual(prepared.splitlines(), [str(seed.relative_to(root)), str(parser)])
+            cargo = root / "cargo"
+            cargo.write_text("""#!/bin/sh
+case "$*" in
+    *runtime*) exit "${FAIL_RUNTIME:-0}" ;;
+    *'--profile dev '*) dir=debug ;;
+    *'--profile release '*) dir=release ;;
+    *) exit 1 ;;
+esac
+mkdir -p seed/target/$dir
+touch -t 200001010000 seed/target/$dir/cinch
+chmod +x seed/target/$dir/cinch
+""")
+            link = root / ".tools/cinch"
+            for target, profile in [("toolchain", "debug"), ("toolchain-release", "release"),
+                                    ("toolchain-dev", "debug")]:
+                subprocess.run(["make", "-s", target], cwd=root, env=env, check=True)
+                self.assertEqual(link.resolve(), seed / "seed/target" / profile / "cinch")
+                self.assertGreaterEqual(link.stat().st_mtime_ns, script.stat().st_mtime_ns)
+            failed = subprocess.run(["make", "-s", "toolchain-release"], cwd=root,
+                                    env=env | {"FAIL_RUNTIME": "1"}, capture_output=True)
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertEqual(link.resolve(), seed / "seed/target/debug/cinch")
+
+    def test_trace_uses_separate_clocks_and_nested_declarations(self):
+        log = """cinch.driver.phase driver.begin elapsed_seconds=0.000001 rss_mib=1.0 hwm_mib=1.0
+cinch.checker.phase scope=prepare phase=source_body.begin module=cli elapsed_seconds=0.300000
+cinch.checker.phase scope=declaration phase=body.begin module=cli.outer elapsed_seconds=0.100000
+cinch.checker.phase scope=declaration phase=body.begin module=cli.inner elapsed_seconds=0.101000
+cinch.checker.phase scope=declaration phase=body.end module=cli.inner elapsed_seconds=0.101200
+cinch.checker.phase scope=declaration phase=body.end module=cli.outer elapsed_seconds=0.102000
+cinch.checker.phase scope=prepare phase=source_body.end module=cli elapsed_seconds=0.303000
+cinch.driver.phase codegen.end elapsed_seconds=1.000000 rss_mib=1.5 hwm_mib=2.0
+"""
+        report = parse_trace(log)
+        self.assertEqual(report["declarations"]["top_us"], {"cli.outer": 2000, "cli.inner": 200})
+        self.assertEqual(report["modules"]["top_us"], {"cli": 3000})
+        self.assertEqual(report["driver"]["codegen.end"]["hwm_mib"], 2.0)
+        for bad in (log + log, log.replace("phase=body.end", "phase=other.end"),
+                    log.replace("phase=body.begin", "phase=other.begin"),
+                    log.replace("0.303000", "0.203000")):
+            with self.assertRaises(AssertionError):
+                parse_trace(bad)
+
+    def test_reject_incomplete_or_stale_observations(self):
+        with self.assertRaisesRegex(AssertionError, "Invalid run count"):
+            benchmark({}, "HEAD", 0)
+        sample = dict(ns=100, size_bytes=20, max_rss_kib=40)
+        data = dict(count=1, compilers=dict(dev=sample, release=sample), samples=[
+            dict(sample, run=1, profile=profile, stage=stage, base=base, details=["version"],
+                 sha256="edited" if stage == "edit" else "original")
+            for profile in ("release", "dev") for stage, base in STAGES])
+        summarize(data)
+        for key, value in (("sha256", "original"), ("base", "miss"), ("run", 2), ("ns", 0)):
+            with self.subTest(key=key), self.assertRaises(AssertionError):
+                summarize(dict(data, samples=data["samples"][:-1] + [dict(data["samples"][-1], **{key: value})]))
+        data["samples"].pop()
+        with self.assertRaisesRegex(AssertionError, "Incomplete"):
+            summarize(data)
+
+    def test_recover_seed_cost_after_cold_build_and_edits(self):
+        groups = {(profile, label): [dict(ns=ns)] for profile, times in
+                  (("dev", [100, 150, 80]), ("release", [300, 30, 20]))
+                  for label, ns in zip(("Seed", "Clean, cold", "Edit, warm"), times, strict=True)}
+        self.assertEqual(break_even(groups), 2)
+        groups["release", "Edit, warm"] = [dict(ns=80)]
+        self.assertIsNone(break_even(groups))
+        groups["release", "Seed"] = [dict(ns=220)]
+        self.assertEqual(break_even(groups), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

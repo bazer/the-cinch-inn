@@ -26,6 +26,28 @@ The compiler runs with `--deny-todo`. Inspect the generated manifest in
 `src/build/` for the trust boundary, including the standard library and
 native primitives. Stage 1A declares no application axioms or proofs.
 
+### Choose the seed compiler
+
+A new checkout uses Cargo's dev profile for the compiler with debug information
+and incremental compilation disabled. For repeated builds on a machine with
+enough memory, switch to an optimized compiler in this checkout.
+
+```sh
+make toolchain-release
+make
+```
+
+Use `make toolchain-dev` and then `make` to switch back. Run the switch as a
+separate command with no builds running in the checkout. It updates the local
+`.tools/cinch` link after both Cargo builds succeed. The next Make invocation
+rebuilds dependent outputs even when switching back to a previously built
+compiler. `make clean` preserves the selection. Updating the bootstrap script
+can reset it to dev.
+
+Both profiles use the same release runtime, standard library, client build
+flags and verification requirements. The [compiler study](compiler-study.md)
+covers the extra setup time and peak memory of the optimized compiler.
+
 ### Initial measurements
 
 On Linux x86-64 in a Debian container (Rust 1.99.1, Clang 21), one
