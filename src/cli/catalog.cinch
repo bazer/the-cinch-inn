@@ -85,7 +85,7 @@ catalog =
     topic "retry" "" "Complete an interrupted booking or return" personal "retry"
       "Fix the cause and check that the previous command and Git have stopped.",
     topic "status" "[ROOM]" "Show room availability and current bookings" ("--fast" : "--stale-minutes" : view)
-      "status repo-0" "Use --fast to skip Git checks. An unreserved room may be unavailable.",
+      "status repo-0" "Use --fast to skip Git checks. An unreserved room may be unavailable.\nA stale heartbeat never releases a room.",
     topic "history" "[ROOM]" "Show recent activity" ("--owner" : "--limit" : "--before" : "--include-heartbeats" : view)
       "history --limit 10" "Show 30 final events by default. Use --limit 0 for all matches.",
     topic "doctor" "" "Check pool health" ["--sandbox", "--session", "--probe-remote", "--json"]
