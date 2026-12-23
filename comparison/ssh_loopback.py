@@ -143,11 +143,11 @@ def main():
         worker = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02})
         worker.start()
         try:
-            addresses = [f"ssh://127.0.0.1:{port}{root}/server.git",
-                         f"{account.pw_name}@127.0.0.1:{root}/server.git"]
-            for i, address in enumerate(addresses):
-                check(cli, root / f"pool-{cli.name}-{i}", address, server, home)
-                print(f"PASS {cli.name} {'ssh' if i == 0 else 'scp'}", flush=True)
+            addresses = {"ssh": f"ssh://127.0.0.1:{port}{root}/server.git",
+                         "scp": f"{account.pw_name}@127.0.0.1:{root}/server.git"}
+            transport = os.environ["TEST_SSH_TRANSPORT"]
+            check(cli, root / "pool", addresses[transport], server, home)
+            print(f"PASS {cli.name} {transport}", flush=True)
         finally:
             server.shutdown()
             worker.join()

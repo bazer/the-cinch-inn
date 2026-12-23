@@ -51,7 +51,7 @@ class ComparisonTest(unittest.TestCase):
 
     def test_shards_cover_each_case_once(self):
         cases = list(range(23))
-        for count in (1, 5, 6, 23):
+        for count in (1, 5, 6, 7, 23):
             self.assertCountEqual([c for i in range(count) for c in shard(cases, i, count)], cases)
         for index, count in [(-1, 1), (0, 0), (1, 1), (0, 24)]:
             with self.assertRaises(ValueError):

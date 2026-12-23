@@ -146,26 +146,28 @@ Only publish artifacts after **every job** succeeds.
   or never reports a hit. Client builds, tests and disposable pools stay
   out of this cache.
 - The build job compiles the client once per run and checks installation,
-  completions and the release package. It hands off the tested package,
-  reference client and test pause library in a single Zstandard-compressed
-  tar file. The comparison and SSH jobs start as soon as the build finishes.
+  completions and the release package. It bundles the tracked files from
+  `git ls-files -z`, the release package, the reference client and the test
+  pause library in a single Zstandard-compressed tar file. The comparison
+  and SSH jobs unpack it in empty workspaces. They need no Git checkout.
   Each checks the release digests and tests the packaged executable.
-  The SSH job uploads the same release files as `linux-x86_64`.
+  The first comparison job saves the release files as `linux-x86_64`.
 - In the verification job, proof checks wait for the domain tests.
   The concurrency models use distinct temporary directories for the retry
   and ownership variants.
   The two counterexamples run separately. All inspections still use
   `--model-fail-on-capped`.
 - The [CI runner](../comparison/ci_tests.py) discovers every
-  `comparison/test_*.py` case. It sorts their IDs and assigns every fifth
+  `comparison/test_*.py` case. It sorts their IDs and assigns every seventh
   case to the same job. The stride follows the GitHub matrix size. Four
   worker processes per job take the next case as they finish. Each fixture
   has a new working repository and a bare server with copied Git objects.
   The local Make targets still run their named suites directly.
 - The SSH job also runs the booking history comparison. The [SSH script](../tests/ssh.sh)
-  caches only the empty image built from the pinned Dockerfile. The two
-  clients run in parallel in separate containers. Each gets loopback only,
-  temporary keys and a new agent. Both must pass the SSH and SCP cases.
+  caches only the empty image built from the pinned Dockerfile. A separate
+  container runs each combination of client and address format. All four
+  start in parallel with loopback only, temporary keys and a new agent.
+  Both clients must pass the SSH and SCP cases.
   Local runs still build and remove their own image by default.
 - On PRs and ordinary pushes to `main`, the [upload-pack fixture](../comparison/alarm_upload.py)
   checks the timeout supervisor's arguments, sends it an early alarm and

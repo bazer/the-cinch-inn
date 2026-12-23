@@ -312,6 +312,22 @@ Verification needed no client files and still waited until second 52 to
 start. It finished last, at second 87. This led us to start verification
 alongside the build and move the separate release upload to the SSH job.
 
+On `81df91f`, the two warm runs with parallel verification passed all
+eight jobs. The SSH job finished last in both runs. The client compiled
+in 20 s and 21 s respectively.
+
+| Attempt | Tools | First check | Behavior span | Whole run | Job sum |
+| --- | --- | ---: | ---: | ---: | ---: |
+| [First](https://github.com/bazer/the-cinch-inn/actions/runs/51356528712/attempts/1) | hit | 30 s | 25 s | 69 s | 202 s |
+| [Rerun](https://github.com/bazer/the-cinch-inn/actions/runs/51356528712/attempts/2) | hit | 35 s | 31 s | 71 s | 203 s |
+
+On the rerun, the SSH job took 30 s, including 9 s for the lifecycle
+and transport tests. The last comparison finished at 64 s. To shorten
+both paths, we bundled the tracked files with the clients, increased
+the number of comparison jobs from five to seven and ran the two SSH
+address formats concurrently. The first comparison job now handles the
+release upload.
+
 ## Reproduce the study
 
 Use a fresh checkout with the [Linux development tools](../README.md#build-and-try-it).

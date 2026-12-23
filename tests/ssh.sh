@@ -34,19 +34,24 @@ if [[ -n $archive && ! -f $archive ]]; then
     "$runner" save -o "$archive" "$image"
 fi
 
-# Each client gets its own loopback network, home, host keys and SSH agent.
-run_client() {
-    local client=$1
-    shift
+# Each client and address pair gets a separate loopback network and agent.
+run_case() {
+    local client=$1 transport=$2
+    shift 2
     tar cf - "$@" comparison/{compare,ssh_loopback}.py |
-        "$runner" run --rm --network=none --cap-drop=ALL -i --env "TEST_SSH_CLIENT=$client" "$image"
+        "$runner" run --rm --network=none --cap-drop=ALL -i \
+            --env "TEST_SSH_CLIENT=$client" --env "TEST_SSH_TRANSPORT=$transport" "$image"
 }
-run_client git-cinch bin/git-cinch &
-cinch_pid=$!
-run_client git-inn .tools/reference/{git-inn,git-inn.bin,libsqlite3.so.0} &
-inn_pid=$!
-# Reap both before removing the image, even when the first client fails.
+pids=()
+for transport in ssh scp; do
+    run_case git-cinch "$transport" bin/git-cinch &
+    pids+=("$!")
+    run_case git-inn "$transport" .tools/reference/{git-inn,git-inn.bin,libsqlite3.so.0} &
+    pids+=("$!")
+done
+# Reap every container before removing the image, even on failure.
 status=0
-wait "$cinch_pid" || status=1
-wait "$inn_pid" || status=1
+for pid in "${pids[@]}"; do
+    wait "$pid" || status=1
+done
 ((status == 0))
