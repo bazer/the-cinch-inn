@@ -166,21 +166,29 @@ Only publish artifacts after **every job** succeeds.
   and can populate the cache for later PRs. Tags and manual runs always
   compile and bypass this cache. No test results are cached.
 - The build job checks installation, completions and the release package
-  on every run. It bundles the tracked files from
-  `git ls-files -z`, the release package, the reference client and the test
-  pause library in a single Zstandard-compressed tar file. The comparison
+  in parallel on every run. All three must pass before it bundles the
+  tracked files from `git ls-files -z`, the release package, the reference
+  client and the test pause library in a Zstandard-compressed tar file. The comparison
   and SSH jobs unpack it in empty workspaces. They need no Git checkout.
   Each checks the release digests and tests the packaged executable.
   The first comparison job saves the release files as `linux-x86_64`.
-- In the verification job, proof checks wait for the domain tests.
+- In the verification job, `make test-reference` runs the Git Inn cases
+  while the client builds. Reserve the `Reference*` class prefix for tests
+  that can run with only Git Inn and the pause library. All other cases,
+  including mixed-client comparisons, run after the build in five jobs.
+  Running `python3 comparison/ci_tests.py 0 1` without a group still
+  selects every comparison. The proof checks wait for the domain tests.
   The concurrency models use distinct temporary directories for the retry
   and ownership variants.
   The two counterexamples run separately. All inspections still use
   `--model-fail-on-capped`.
 - The [CI runner](../comparison/ci_tests.py) discovers every
-  `comparison/test_*.py` case. It sorts their IDs and assigns every fifth
-  case to the same job. The stride follows the GitHub matrix size. Four
-  worker processes per job take the next case as they finish. Each fixture
+  `comparison/test_*.py` case. It schedules longer scenarios first, using
+  the test ID to break ties. Each case goes to the job with the least
+  estimated work so far. Estimates affect order and placement only.
+  Cases without an estimate get one unit of work. Four worker processes per group
+  take the next case as they finish. The log shows cases taking at least
+  two seconds to help spot changes in the distribution. Each fixture
   has a new working repository and a bare server with copied Git objects.
   The local Make targets still run their named suites directly.
 - The SSH job also runs the booking history comparison. The [SSH script](../tests/ssh.sh)
@@ -198,11 +206,13 @@ Only publish artifacts after **every job** succeeds.
 
 To evaluate latency, report the wall time from workflow creation through
 completion, separate hits or misses for tools, client and SSH image,
-and the interval from the first behavior
-job starting through the last one finishing. Include the separate SSH job
-in the behavior interval. Sum job durations separately
-to estimate runner use. See the [stage 9 measurements](compiler-study.md#stage-9-linux-ci)
-for examples of cold and warm runs on the same commit.
+and the interval from the first post-build job starting through the last
+one finishing. Include the separate SSH job in that interval.
+The earlier Git Inn tests count toward verification and the whole run.
+Sum job durations separately to estimate runner use. See
+[stage 9](compiler-study.md#stage-9-linux-ci) for cold and warm runs on
+the same commit and [stage 10C](compiler-study.md#10c-complete-pr-runs-after-source-edits)
+for first attempts compiling a changed client.
 
 ### Prebuilt release seed
 

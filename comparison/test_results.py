@@ -113,27 +113,54 @@ class PublishedResults(unittest.TestCase):
                          [(39, 1), (40, 1), (40, 2), (41, 1), (42, 1)])
         self.assertEqual(runs[1]["headSha"], runs[2]["headSha"])
         for run in runs:
-            self.assertEqual(run["conclusion"], "success")
+            self.check_ci_row(report, run, f'#{run["pr"]}', run["toolCache"], 3 if run["pr"] >= 40 else 0)
+
+    def test_compiler_edit_ci_times(self):
+        report = (ROOT / "docs/compiler-study.md").read_text()
+        edits = load("compiler-edit-ci")
+        self.assertEqual(len(edits), 4)
+        self.assertEqual(len({r["headSha"] for r in edits}), len(edits))
+        for run, early_cases in zip(edits, (0, 0, 81, 81), strict=True):
+            self.assertEqual((run["event"], run["attempt"]), ("pull_request", 1))
+            self.assertEqual((run["toolCache"], run["clientCache"], run["sshCache"]),
+                             ("hit", "objects", "hit"))
             jobs = run["jobs"]
-            self.assertTrue(all(j["conclusion"] == "success" for j in jobs))
-            # A rerun keeps the original workflow creation timestamp.
-            start = datetime.fromisoformat(run["startedAt"] if run["attempt"] > 1 else run["createdAt"])
-            end = datetime.fromisoformat(run["updatedAt"])
-            intervals = [(datetime.fromisoformat(j["startedAt"]), datetime.fromisoformat(j["completedAt"]))
-                         for j in jobs]
-            self.assertTrue(all(start <= a < b <= end for a, b in intervals))
-            first = min(b for _, b in intervals) - start
-            total = sum(int((b - a).total_seconds()) for a, b in intervals)
-            behavior = [span for job, span in zip(jobs, intervals, strict=True)
-                        if job["name"].startswith("behavior (")]
-            self.assertEqual(len(behavior), 3 if run["pr"] >= 40 else 0)
-            span = "—"
-            if behavior:
-                delta = max(b for _, b in behavior) - min(a for a, _ in behavior)
-                span = f"{delta.total_seconds():.0f} s"
-            url = f'{run["url"]}/attempts/{run["attempt"]}'
-            self.assertIn(f'| [#{run["pr"]}]({url}) | {run["toolCache"]} | {first.total_seconds():.0f} s | '
-                          f'{span} | {(end - start).total_seconds():.0f} s | {total} s |', report)
+            self.assertCountEqual([j["name"] for j in jobs], [
+                "build", "verify", "ssh", *(f"behavior ({i})" for i in range(1, 6))])
+            verify = next(j for j in jobs if j["name"] == "verify")
+            self.assertEqual(verify.get("passed", 0), early_cases)
+            self.assertEqual(sum(j["passed"] for j in jobs if j["name"].startswith("behavior (")),
+                             401 - early_cases)
+            step = run["compile"]
+            build = next(j for j in jobs if j["name"] == "build")
+            self.assertLessEqual(build["startedAt"], step["startedAt"])
+            self.assertLessEqual(step["completedAt"], build["completedAt"])
+            duration = datetime.fromisoformat(step["completedAt"]) - datetime.fromisoformat(step["startedAt"])
+            self.assertGreater(duration.total_seconds(), 0)
+            self.check_ci_row(report, run, run["headSha"][:7], f"{duration.total_seconds():.0f} s", 6)
+
+    def check_ci_row(self, report, run, label, detail, expected_behavior):
+        self.assertEqual(run["conclusion"], "success")
+        jobs = run["jobs"]
+        self.assertTrue(all(j["conclusion"] == "success" for j in jobs))
+        # A rerun keeps the original workflow creation timestamp.
+        start = datetime.fromisoformat(run["startedAt"] if run["attempt"] > 1 else run["createdAt"])
+        end = datetime.fromisoformat(run["updatedAt"])
+        intervals = [(datetime.fromisoformat(j["startedAt"]), datetime.fromisoformat(j["completedAt"]))
+                     for j in jobs]
+        self.assertTrue(all(start <= a < b <= end for a, b in intervals))
+        first = min(b for _, b in intervals) - start
+        total = sum(int((b - a).total_seconds()) for a, b in intervals)
+        behavior = [span for job, span in zip(jobs, intervals, strict=True)
+                    if job["name"].startswith("behavior (") or job["name"] == "ssh"]
+        self.assertEqual(len(behavior), expected_behavior)
+        span = "—"
+        if behavior:
+            delta = max(b for _, b in behavior) - min(a for a, _ in behavior)
+            span = f"{delta.total_seconds():.0f} s"
+        url = f'{run["url"]}/attempts/{run["attempt"]}'
+        self.assertIn(f'| [{label}]({url}) | {detail} | {first.total_seconds():.0f} s | '
+                      f'{span} | {(end - start).total_seconds():.0f} s | {total} s |', report)
 
     def test_workflow_intervals(self):
         report = (ROOT / "docs/comparison.md").read_text()

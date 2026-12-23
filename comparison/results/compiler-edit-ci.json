@@ -1,0 +1,296 @@
+[
+  {
+    "pr": 46,
+    "attempt": 1,
+    "url": "https://github.com/bazer/the-cinch-inn/actions/runs/51442974703",
+    "event": "pull_request",
+    "headSha": "33ca6483bf45f862e3fef8f1daefb19da05b5608",
+    "createdAt": "2026-12-23T21:32:09Z",
+    "startedAt": "2026-12-23T21:32:09Z",
+    "updatedAt": "2026-12-23T21:33:26Z",
+    "conclusion": "success",
+    "toolCache": "hit",
+    "clientCache": "objects",
+    "sshCache": "hit",
+    "compile": {
+      "startedAt": "2026-12-23T21:32:23Z",
+      "completedAt": "2026-12-23T21:32:41Z"
+    },
+    "jobs": [
+      {
+        "name": "build",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:32:12Z",
+        "completedAt": "2026-12-23T21:32:50Z"
+      },
+      {
+        "name": "verify",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:32:12Z",
+        "completedAt": "2026-12-23T21:32:45Z"
+      },
+      {
+        "name": "behavior (3)",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:32:52Z",
+        "completedAt": "2026-12-23T21:33:22Z",
+        "passed": 80
+      },
+      {
+        "name": "behavior (2)",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:32:52Z",
+        "completedAt": "2026-12-23T21:33:13Z",
+        "passed": 80
+      },
+      {
+        "name": "behavior (1)",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:32:52Z",
+        "completedAt": "2026-12-23T21:33:26Z",
+        "passed": 81
+      },
+      {
+        "name": "ssh",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:32:52Z",
+        "completedAt": "2026-12-23T21:33:10Z"
+      },
+      {
+        "name": "behavior (4)",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:32:52Z",
+        "completedAt": "2026-12-23T21:33:13Z",
+        "passed": 80
+      },
+      {
+        "name": "behavior (5)",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:32:52Z",
+        "completedAt": "2026-12-23T21:33:11Z",
+        "passed": 80
+      }
+    ]
+  },
+  {
+    "pr": 46,
+    "attempt": 1,
+    "url": "https://github.com/bazer/the-cinch-inn/actions/runs/51444150431",
+    "event": "pull_request",
+    "headSha": "22151f017c86f87bcce27ac1e7c782e4dd5345a3",
+    "createdAt": "2026-12-23T21:38:24Z",
+    "startedAt": "2026-12-23T21:38:24Z",
+    "updatedAt": "2026-12-23T21:39:27Z",
+    "conclusion": "success",
+    "toolCache": "hit",
+    "clientCache": "objects",
+    "sshCache": "hit",
+    "compile": {
+      "startedAt": "2026-12-23T21:38:37Z",
+      "completedAt": "2026-12-23T21:38:52Z"
+    },
+    "jobs": [
+      {
+        "name": "verify",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:38:27Z",
+        "completedAt": "2026-12-23T21:38:58Z"
+      },
+      {
+        "name": "build",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:38:26Z",
+        "completedAt": "2026-12-23T21:38:57Z"
+      },
+      {
+        "name": "behavior (5)",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:38:59Z",
+        "completedAt": "2026-12-23T21:39:21Z",
+        "passed": 81
+      },
+      {
+        "name": "behavior (4)",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:38:59Z",
+        "completedAt": "2026-12-23T21:39:24Z",
+        "passed": 80
+      },
+      {
+        "name": "ssh",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:38:59Z",
+        "completedAt": "2026-12-23T21:39:16Z"
+      },
+      {
+        "name": "behavior (2)",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:39:00Z",
+        "completedAt": "2026-12-23T21:39:27Z",
+        "passed": 80
+      },
+      {
+        "name": "behavior (1)",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:38:59Z",
+        "completedAt": "2026-12-23T21:39:25Z",
+        "passed": 80
+      },
+      {
+        "name": "behavior (3)",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:38:59Z",
+        "completedAt": "2026-12-23T21:39:20Z",
+        "passed": 80
+      }
+    ]
+  },
+  {
+    "pr": 46,
+    "attempt": 1,
+    "url": "https://github.com/bazer/the-cinch-inn/actions/runs/51444972410",
+    "event": "pull_request",
+    "headSha": "81283fb8024c13a0da4b1eaa75ce4fe8e0492648",
+    "createdAt": "2026-12-23T21:42:49Z",
+    "startedAt": "2026-12-23T21:42:49Z",
+    "updatedAt": "2026-12-23T21:43:57Z",
+    "conclusion": "success",
+    "toolCache": "hit",
+    "clientCache": "objects",
+    "sshCache": "hit",
+    "compile": {
+      "startedAt": "2026-12-23T21:43:01Z",
+      "completedAt": "2026-12-23T21:43:24Z"
+    },
+    "jobs": [
+      {
+        "name": "build",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:42:52Z",
+        "completedAt": "2026-12-23T21:43:33Z"
+      },
+      {
+        "name": "verify",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:42:51Z",
+        "completedAt": "2026-12-23T21:43:47Z",
+        "passed": 81
+      },
+      {
+        "name": "behavior (1)",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:43:35Z",
+        "completedAt": "2026-12-23T21:43:51Z",
+        "passed": 64
+      },
+      {
+        "name": "ssh",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:43:35Z",
+        "completedAt": "2026-12-23T21:43:55Z"
+      },
+      {
+        "name": "behavior (2)",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:43:35Z",
+        "completedAt": "2026-12-23T21:43:53Z",
+        "passed": 63
+      },
+      {
+        "name": "behavior (4)",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:43:36Z",
+        "completedAt": "2026-12-23T21:43:56Z",
+        "passed": 65
+      },
+      {
+        "name": "behavior (3)",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:43:36Z",
+        "completedAt": "2026-12-23T21:43:54Z",
+        "passed": 63
+      },
+      {
+        "name": "behavior (5)",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:43:36Z",
+        "completedAt": "2026-12-23T21:43:55Z",
+        "passed": 65
+      }
+    ]
+  },
+  {
+    "pr": 46,
+    "attempt": 1,
+    "url": "https://github.com/bazer/the-cinch-inn/actions/runs/51445521845",
+    "event": "pull_request",
+    "headSha": "e71cff6525d0cf69495b2985d02b6830e620d705",
+    "createdAt": "2026-12-23T21:45:44Z",
+    "startedAt": "2026-12-23T21:45:44Z",
+    "updatedAt": "2026-12-23T21:46:51Z",
+    "conclusion": "success",
+    "toolCache": "hit",
+    "clientCache": "objects",
+    "sshCache": "hit",
+    "compile": {
+      "startedAt": "2026-12-23T21:45:58Z",
+      "completedAt": "2026-12-23T21:46:19Z"
+    },
+    "jobs": [
+      {
+        "name": "verify",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:45:46Z",
+        "completedAt": "2026-12-23T21:46:28Z",
+        "passed": 81
+      },
+      {
+        "name": "build",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:45:47Z",
+        "completedAt": "2026-12-23T21:46:28Z"
+      },
+      {
+        "name": "ssh",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:46:30Z",
+        "completedAt": "2026-12-23T21:46:49Z"
+      },
+      {
+        "name": "behavior (3)",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:46:30Z",
+        "completedAt": "2026-12-23T21:46:43Z",
+        "passed": 63
+      },
+      {
+        "name": "behavior (1)",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:46:30Z",
+        "completedAt": "2026-12-23T21:46:44Z",
+        "passed": 64
+      },
+      {
+        "name": "behavior (4)",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:46:30Z",
+        "completedAt": "2026-12-23T21:46:50Z",
+        "passed": 65
+      },
+      {
+        "name": "behavior (5)",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:46:30Z",
+        "completedAt": "2026-12-23T21:46:45Z",
+        "passed": 65
+      },
+      {
+        "name": "behavior (2)",
+        "conclusion": "success",
+        "startedAt": "2026-12-23T21:46:30Z",
+        "completedAt": "2026-12-23T21:46:50Z",
+        "passed": 63
+      }
+    ]
+  }
+]

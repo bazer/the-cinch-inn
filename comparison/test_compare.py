@@ -60,6 +60,10 @@ class ComparisonTest(unittest.TestCase):
             self.assertCountEqual([case for group in groups for case in group], cases)
             self.assertEqual(groups, [shard(cases[::-1], i, count) for i in range(count)])
         self.assertCountEqual([shard(cases, i, 3)[0] for i in range(3)], cases[-3:])
+        # A long scenario leaves the other runner free to take several short cases.
+        mixed = cases[:5] + [cases[-1]]
+        self.assertEqual(shard(mixed, 0, 2), [cases[-1]])
+        self.assertEqual(shard(mixed, 1, 2), cases[:5])
         reference = ["example.ReferenceTest.test_first", "other.ReferenceTest.test_second"]
         suite = cases + reference
         self.assertEqual(select(suite, None), suite)
