@@ -30,7 +30,11 @@ src/build/width.cinch: .tools/cinch Makefile
 	sed 's|^import data/unicode (unicode-is-mark-code)$$|import data/unicode/kernel (unicode-is-mark-code)|' \
 		".tools/$$(readlink .tools/cinch | cut -d/ -f1)/packages/terminal-ui/src/terminal-ui/width.cinch" > $@
 
-bin/git-cinch: $(application) $(native) .tools/cinch src/build/width.cinch Makefile
+client_inputs := $(application) $(native) .tools/cinch src/build/width.cinch Makefile
+.PHONY: client-inputs
+client-inputs: $(client_inputs)
+
+bin/git-cinch: $(client_inputs)
 	mkdir -p bin
 	.tools/cinch build --deny-todo src/main.cinch $(addprefix --native-object ,$(native)) \
 		--native-object "$$($(CC) -print-file-name=libsqlite3.so)" -o $@
@@ -118,15 +122,18 @@ bin/pause.so: tests/pause.c Makefile
 	mkdir -p bin
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared $< -ldl -o $@
 
-.PHONY: verify
-verify: test-domain verify-concurrency
+.PHONY: verify verify-proofs
+verify: verify-proofs verify-concurrency
+
+verify-proofs: test-domain
 	.tools/cinch check --deny-todo src/phase-codec.cinch
 	python3 tests/proofs.py
 
 .PHONY: verify-concurrency
+MODEL_TESTS ?= tests/concurrency.py
 verify-concurrency: .tools/cinch
 	.tools/cinch check --deny-todo src/concurrency.cinch
-	python3 tests/concurrency.py
+	python3 $(MODEL_TESTS)
 
 .PHONY: test-domain
 test-domain: bin/domain-tests

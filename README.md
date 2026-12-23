@@ -105,7 +105,7 @@ the two clients. It uses private schema 5 fixtures and runs under
 
 Run `make test-ssh` separately with Docker or use
 `make test-ssh CONTAINER_ENGINE=podman`. The test builds an image and
-exercises both clients in a disposable container with only loopback,
+exercises the clients in separate disposable containers with only loopback,
 temporary keys and its own SSH agent. No home directories are mounted.
 
 ## Compare the clients

@@ -82,27 +82,33 @@ class Concurrency(unittest.TestCase):
             [("same-owner", "only-owner-returns"), ("same-id", "late-result-ignored")],
         )
 
-    def test_counterexamples(self):
-        for case in json.loads(TRACES.read_text()):
-            with self.subTest(check=case["check"]), tempfile.TemporaryDirectory() as tmp:
-                root = Path(tmp)
-                entry = root / SOURCE.name
-                shutil.copyfile(SOURCE, entry)
-                shutil.copytree("src/domain", root / "domain")
-                original = RESERVATION.read_text()
-                guard = case["check"] + " lease key = "
-                target = guard + case["comparison"]
-                self.assertEqual(original.count(target), 1)
-                mutant = original.replace(target, guard + case["mutant"])
-                (root / "domain/reservation.cinch").write_text(mutant)
+    def test_owner_counterexample(self):
+        self.check_counterexample("same-owner")
 
-                # A compilation error or a cap hit must never count as a witness.
-                race = self.inspect(entry, "RoomRace", expected_status=1)["RoomRace"]
-                failure, = [c for c in race["contracts"] if not c["passed"]]
-                self.assertEqual(failure["name"], case["invariant"])
-                self.assertEqual(failure["kind"], "Invariant")
-                steps = re.findall(r"--\[([^]]+)\]-->", failure["detail"])
-                self.assertEqual(steps, case["steps"])
+    def test_id_counterexample(self):
+        self.check_counterexample("same-id")
+
+    def check_counterexample(self, name):
+        case, = [item for item in json.loads(TRACES.read_text()) if item["check"] == name]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            entry = root / SOURCE.name
+            shutil.copyfile(SOURCE, entry)
+            shutil.copytree("src/domain", root / "domain")
+            original = RESERVATION.read_text()
+            guard = case["check"] + " lease key = "
+            target = guard + case["comparison"]
+            self.assertEqual(original.count(target), 1)
+            mutant = original.replace(target, guard + case["mutant"])
+            (root / "domain/reservation.cinch").write_text(mutant)
+
+            # A compilation error or a cap hit must never count as a witness.
+            race = self.inspect(entry, "RoomRace", expected_status=1)["RoomRace"]
+            failure, = [c for c in race["contracts"] if not c["passed"]]
+            self.assertEqual(failure["name"], case["invariant"])
+            self.assertEqual(failure["kind"], "Invariant")
+            steps = re.findall(r"--\[([^]]+)\]-->", failure["detail"])
+            self.assertEqual(steps, case["steps"])
 
 
 if __name__ == "__main__":

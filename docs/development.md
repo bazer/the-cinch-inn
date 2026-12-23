@@ -123,29 +123,62 @@ to `main`, version tags and manual dispatch. A new PR revision cancels an
 older run for that PR. Pushing a topic branch does not start a second run.
 Only publish artifacts after **every job** succeeds.
 
-- The build job uses the optimized Rust seed. The [tool archive](../scripts/ci-tools.sh)
-  contains the compiler, its release runtime, packages and notices, the
-  compiled base library and the private Git Inn reference tools. Its key
-  includes the bootstrap scripts, architecture, tool versions and checkout
-  path, which the seed embeds. A miss builds from pinned sources.
+- Build and verification start together. Both restore a
+  [tool archive](../scripts/ci-tools.sh) containing
+  Clang 19, Fish, Zsh, the release seed, its runtime, packages and notices,
+  the strict base library and the Git Inn reference tools. On a miss each
+  job prepares its own tools in parallel. This costs a second bootstrap on
+  a cold run. Only the build job saves the archive. Both use Ubuntu's
+  signed indexes and extract packages in the checkout. The runner supplies
+  SQLite headers and Git completion.
+  No package installation runs on a hit. The cache key covers the platform,
+  architecture, compiler versions for the bootstrap, checkout path and
+  setup scripts. Change the key to refresh the archived Ubuntu packages.
   [PR caches](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)
-  cannot warm the default branch. The first run on `main` pays the
-  setup cost again and can supply the cache for subsequent PRs.
-- The seed includes `--deny-todo` in the base library's cache key.
-  On a cold run, checking a tiny standalone program with that flag builds
-  the strict base once. The seed's `base-artifact` command would build
-  the default profile and leave each parallel job to rebuild the strict
-  base. In the build step, check for `cinch: base artifact: hit` on all
-  six builds and checks, including on the first run after a cache miss.
-- Every run builds Git Cinch from source. Domain tests, proofs, models and
-  platform probes can run alongside that build. The same job runs the CLI,
-  shell completion and release tests. The cache excludes client outputs,
-  test results and pools.
-- Three jobs take the same client, test library and reference tools from
-  that run's `clients` artifact. They split the comparison, pool, recovery,
-  schema, sync, handoff and SSH suites across runners. The Make `-o` flags
-  prevent rebuilding the transferred files. The process tests still use
-  separate disposable pools. Parallel jobs can use more runner minutes.
+  cannot warm the default branch. The first run on `main` pays setup again.
+- Before archiving the tools, CI checks a standalone program with
+  `--deny-todo` to populate the strict Cinch base library. Keep the
+  completion settings `CINCH_ZSH_ROOT` and `CINCH_FISH_DATA` local to
+  the shell tests. The [seed](https://github.com/iand675/cinch/blob/65ea4eeaa34be0b5844f7129146261ee3b74182a/seed/src/base_artifact.rs#L174-L200)
+  hashes extra `CINCH_*` variables into the base library key. When the
+  client compiles, look for `base artifact: hit` with the same key in
+  both build and verify logs.
+  The [Make wrapper](../scripts/ci-make.sh) warns if a job reports a miss
+  or never reports a hit. Client builds, tests and disposable pools stay
+  out of this cache.
+- A separate PR cache stores just the executable and its compiler manifest.
+  The build job always prepares the native objects and generated source.
+  The [client key](../scripts/ci-client-key.sh) covers the tool archive key,
+  runner image, tracked source paths and contents, Makefile, scripts, Linux
+  workflow, compiler, runtime, native objects, generated width module and
+  SQLite library. Only an exact PR hit can reuse the pair. Make checks the
+  restored target against the new checkout. Pushes to `main` always compile
+  and can populate the cache for later PRs. Tags and manual runs always
+  compile and bypass this cache. No test results are cached.
+- The build job checks installation, completions and the release package
+  on every run. It bundles the tracked files from
+  `git ls-files -z`, the release package, the reference client and the test
+  pause library in a single Zstandard-compressed tar file. The comparison
+  and SSH jobs unpack it in empty workspaces. They need no Git checkout.
+  Each checks the release digests and tests the packaged executable.
+  The first comparison job saves the release files as `linux-x86_64`.
+- In the verification job, proof checks wait for the domain tests.
+  The concurrency models use distinct temporary directories for the retry
+  and ownership variants.
+  The two counterexamples run separately. All inspections still use
+  `--model-fail-on-capped`.
+- The [CI runner](../comparison/ci_tests.py) discovers every
+  `comparison/test_*.py` case. It sorts their IDs and assigns every fifth
+  case to the same job. The stride follows the GitHub matrix size. Four
+  worker processes per job take the next case as they finish. Each fixture
+  has a new working repository and a bare server with copied Git objects.
+  The local Make targets still run their named suites directly.
+- The SSH job also runs the booking history comparison. The [SSH script](../tests/ssh.sh)
+  caches only the empty image built from the pinned Dockerfile. A separate
+  container runs each combination of client and address format. All four
+  start in parallel with loopback only, temporary keys and a new agent.
+  Both clients must pass the SSH and SCP cases.
+  Local runs still build and remove their own image by default.
 - On PRs and ordinary pushes to `main`, the [upload-pack fixture](../comparison/alarm_upload.py)
   checks the timeout supervisor's arguments, sends it an early alarm and
   requires termination of the stalled transport. The test checks the
@@ -154,9 +187,11 @@ Only publish artifacts after **every job** succeeds.
   `TEST_FETCH_ALARM=1 make test-sync` to exercise the fast path locally.
 
 To evaluate latency, report the wall time from workflow creation through
-completion, the cache hit or miss and the interval from the first behavior
-job starting through the last one finishing. Sum job durations separately
-to estimate runner use. See the [measured PR runs](compiler-study.md#pull-request-latency)
+completion, separate hits or misses for tools, client and SSH image,
+and the interval from the first behavior
+job starting through the last one finishing. Include the separate SSH job
+in the behavior interval. Sum job durations separately
+to estimate runner use. See the [stage 9 measurements](compiler-study.md#stage-9-linux-ci)
 for examples of cold and warm runs on the same commit.
 
 ## Package and verify a release

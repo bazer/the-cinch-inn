@@ -49,10 +49,12 @@ def seed(root):
     def git(*args):
         require(invoke(root, "git", *args).returncode == 0, "could not create local Git fixture")
 
-    git("init", "-q", "-b", "main", "seed")
+    git("init", "-q", "--template=", "-b", "main", "seed")
     git("-C", "seed", "-c", "user.name=Demo", "-c", "user.email=demo@example.invalid",
         "commit", "-qm", "Initial", "--allow-empty")
-    git("clone", "-q", "--bare", "--no-local", "seed", "server.git")
+    # Copy the new repository's objects directly, with no shared inodes or
+    # alternates. The clients still clone and fetch through their real transports.
+    git("clone", "-q", "--bare", "--no-hardlinks", "--template=", "seed", "server.git")
 
 
 def normalize(trace, root, command):

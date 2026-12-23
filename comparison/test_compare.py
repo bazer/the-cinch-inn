@@ -2,11 +2,13 @@
 
 from copy import deepcopy
 import json
+from pathlib import Path
 import tempfile
 import unittest
 
+from ci_tests import shard
 from compare import (CINCH, REFERENCE, compare, invoke, lifecycle, normalize,
-                     require, verify_reference)
+                     require, seed, verify_reference)
 
 
 def preview(cli, command):
@@ -46,6 +48,25 @@ class ComparisonTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         verify_reference()
+
+    def test_shards_cover_each_case_once(self):
+        cases = list(range(23))
+        for count in (1, 5, 6, 7, 23):
+            self.assertCountEqual([c for i in range(count) for c in shard(cases, i, count)], cases)
+        for index, count in [(-1, 1), (0, 0), (1, 1), (0, 24)]:
+            with self.assertRaises(ValueError):
+                shard(cases, index, count)
+
+    def test_seed_objects_are_independent(self):
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            seed(root)
+            server = root / "server.git/objects"
+            self.assertFalse((server / "info/alternates").exists())
+            objects = list((root / "seed/.git/objects").glob("??/*"))
+            self.assertTrue(objects)
+            for obj in objects:
+                self.assertFalse(obj.samefile(server / obj.parent.name / obj.name))
 
     def test_common_commands(self):
         compare(preview(REFERENCE, "inn"), preview(CINCH, "cinch"))

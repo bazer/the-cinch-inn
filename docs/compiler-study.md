@@ -281,6 +281,91 @@ and 31 for `TwoRooms`. Only `RoomRace` assumes weak fairness for child exit,
 owner retry and request replay, and strong fairness for success.
 The [lock probe](development.md#stage-1b-boundary-probes) covered three states.
 
+## Stage 9. Linux CI
+
+The full PR workflow finished in **49 s** when it reused the client and
+its manifest. Compiling the client took the total to **73 s**. Both
+attempts on `1dd5a30` reused the tool archive and SSH image. Only the
+rerun met the one-minute target.
+
+| Attempt | Client | First check | Behavior span | Whole run | Job sum |
+| --- | --- | ---: | ---: | ---: | ---: |
+| [First](https://github.com/bazer/the-cinch-inn/actions/runs/51362045750/attempts/1) | compiled | 32 s | 26 s | 73 s | 202 s |
+| [Rerun](https://github.com/bazer/the-cinch-inn/actions/runs/51362045750/attempts/2) | reused | 23 s | 23 s | 49 s | 177 s |
+
+The first attempt spent 24 s building the client. The rerun logged
+`REUSE_CLIENT: true`. All eight jobs passed both times, including 396
+comparison cases, five concurrency tests and all four SSH and SCP cases.
+The [cache key test](../comparison/test_compile.py) checks that edits,
+renames and deletions invalidate the client. Changes to client sources
+require recompilation. This pair measures one workflow on one revision.
+Runner availability and cache state can change the total.
+
+### Earlier measurements
+
+The [first attempt](https://github.com/bazer/the-cinch-inn/actions/runs/51348614045/attempts/1)
+and [rerun](https://github.com/bazer/the-cinch-inn/actions/runs/51348614045/attempts/2)
+on `7c968a6` passed all eight jobs. Using the [same timing rules](#pull-request-latency),
+the complete runs took 521 s and 211 s. The behavior jobs including SSH
+spanned 38 s and 31 s respectively. Both runs missed the one-minute target.
+
+The rerun restored both archives, but the client build and verification
+still rebuilt the base library. The preparation step stored key `07dbd60a…`.
+Adding two shell completion variables to later steps changed the key to
+`02a02f41…`. Parallel verification processes then compiled the same library
+before any could store it. Check the [compiler cache logs](development.md#linux-ci)
+as well as the GitHub cache result when reproducing these measurements.
+
+After scoping those variables to the shell tests, all six compiler lookups
+used the prepared key on `b4701c5`. Both runs passed all eight jobs.
+Each run covered 395 comparison cases and tested both clients over SSH
+and SCP.
+
+| Attempt | Tools | First check | Behavior span | Whole run | Job sum |
+| --- | --- | ---: | ---: | ---: | ---: |
+| [First](https://github.com/bazer/the-cinch-inn/actions/runs/51351992308/attempts/1) | miss | 431 s | 33 s | 469 s | 613 s |
+| [Rerun](https://github.com/bazer/the-cinch-inn/actions/runs/51351992308/attempts/2) | hit | 49 s | 28 s | 87 s | 221 s |
+
+Tool preparation took 401 s on the first attempt. On the rerun, the
+client compiled in 18 s, but the build job finished 49 s after the start.
+Verification needed no client files and still waited until second 52 to
+start. It finished last, at second 87. This led us to start verification
+alongside the build and move the separate release upload to the SSH job.
+
+On `81df91f`, the two warm runs with parallel verification passed all
+eight jobs. The SSH job finished last in both runs. The client compiled
+in 20 s and 21 s respectively.
+
+| Attempt | Tools | First check | Behavior span | Whole run | Job sum |
+| --- | --- | ---: | ---: | ---: | ---: |
+| [First](https://github.com/bazer/the-cinch-inn/actions/runs/51356528712/attempts/1) | hit | 30 s | 25 s | 69 s | 202 s |
+| [Rerun](https://github.com/bazer/the-cinch-inn/actions/runs/51356528712/attempts/2) | hit | 35 s | 31 s | 71 s | 203 s |
+
+On the rerun, the SSH job took 30 s, including 9 s for the lifecycle
+and transport tests. The last comparison finished at 64 s. To shorten
+both paths, we bundled the tracked files with the clients, increased
+the number of comparison jobs from five to seven and ran the two SSH
+address formats concurrently. The first comparison job took over the
+release upload.
+
+Both runs on `4e668f3` passed all ten jobs with warm tools. The first
+rebuilt the SSH image. The rerun reused it. Both compiled the client.
+
+| Attempt | SSH image | First check | Behavior span | Whole run | Job sum |
+| --- | --- | ---: | ---: | ---: | ---: |
+| [First](https://github.com/bazer/the-cinch-inn/actions/runs/51359681869/attempts/1) | miss | 33 s | 34 s | 83 s | 236 s |
+| [Rerun](https://github.com/bazer/the-cinch-inn/actions/runs/51359681869/attempts/2) | hit | 41 s | 26 s | 77 s | 226 s |
+
+Excluding SSH, the seven comparison jobs spanned 26 s on both attempts
+and consumed 129 and 128 runner-seconds. The five on `81df91f` spanned
+24 and 25 s and consumed 110 and 111 runner-seconds. These are small
+samples on different runners. We returned to five jobs because the extra
+parallelism showed no time saving. We kept the single test archive and
+the four isolated SSH cases.
+
+The rerun spent 28 s compiling the same client. This led to the
+[PR cache](development.md#linux-ci) measured at the start of this section.
+
 ## Reproduce the study
 
 Use a fresh checkout with the [Linux development tools](../README.md#build-and-try-it).
