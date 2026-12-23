@@ -134,9 +134,15 @@ Only publish artifacts after **every job** succeeds.
   [PR caches](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)
   cannot warm the default branch. The first run on `main` pays setup again.
 - Before archiving the tools, CI checks a standalone program with
-  `--deny-todo` to populate the strict Cinch base library. Client builds,
-  tests and disposable pools stay out of this cache. The build job compiles
-  the client once per run and checks installation, completions and the
+  `--deny-todo` to populate the strict Cinch base library. Keep the
+  completion settings `CINCH_ZSH_ROOT` and `CINCH_FISH_DATA` local to
+  the shell tests. The [seed](https://github.com/iand675/cinch/blob/65ea4eeaa34be0b5844f7129146261ee3b74182a/seed/src/base_artifact.rs#L174-L200)
+  hashes extra `CINCH_*` variables into the base library key. Look for
+  `base artifact: hit` with the same key in both build and verify logs.
+  The [Make wrapper](../scripts/ci-make.sh) warns if a job reports a miss
+  or never reports a hit. Client builds, tests and disposable pools stay
+  out of this cache. The build job compiles the client once per run and
+  checks installation, completions and the
   release package. It hands off both clients and the test pause library
   together in a single Zstandard-compressed tar file.
 - Verification, comparisons and SSH start independently after the build.
@@ -152,9 +158,10 @@ Only publish artifacts after **every job** succeeds.
   has a new working repository and a bare server with copied Git objects.
   The local Make targets still run their named suites directly.
 - The SSH job also runs the booking history comparison. The [SSH script](../tests/ssh.sh)
-  caches only the empty image built from the pinned Dockerfile. Every run
-  starts a fresh container with loopback only, temporary keys and a new
-  agent. Local runs still build and remove their own image by default.
+  caches only the empty image built from the pinned Dockerfile. The two
+  clients run in parallel in separate containers. Each gets loopback only,
+  temporary keys and a new agent. Both must pass the SSH and SCP cases.
+  Local runs still build and remove their own image by default.
 - On PRs and ordinary pushes to `main`, the [upload-pack fixture](../comparison/alarm_upload.py)
   checks the timeout supervisor's arguments, sends it an early alarm and
   requires termination of the stalled transport. The test checks the
@@ -166,7 +173,7 @@ To evaluate latency, report the wall time from workflow creation through
 completion, the cache hit or miss and the interval from the first behavior
 job starting through the last one finishing. Include the separate SSH job
 in the behavior interval. Sum job durations separately
-to estimate runner use. See the [measured PR runs](compiler-study.md#pull-request-latency)
+to estimate runner use. See the [stage 9 measurements](compiler-study.md#stage-9-linux-ci)
 for examples of cold and warm runs on the same commit.
 
 ## Package and verify a release

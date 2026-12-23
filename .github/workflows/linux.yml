@@ -41,10 +41,13 @@ jobs:
       - name: Prepare the toolchain
         run: bash scripts/ci-tools.sh "${{ steps.cache.outputs.cache-hit }}"
       - name: Build the client once
-        env:
-          CINCH_DEBUG_BASE_ARTIFACT: '1'
-        run: make -j2 all bin/pause.so
+        run: bash scripts/ci-make.sh -j2 all bin/pause.so
       - name: Test installation, shell completions and the release package
+        # Cinch hashes extra CINCH_* variables into the base library key.
+        # Keep shell test settings out of compiler steps.
+        env:
+          CINCH_ZSH_ROOT: ${{ github.workspace }}/.tools/linux/usr
+          CINCH_FISH_DATA: ${{ github.workspace }}/.tools/linux/usr/share/fish
         run: |
           python3 tests/cli.py
           make -j2 test-completions test-release TAG=v0.1.0
@@ -83,9 +86,7 @@ jobs:
       - name: Prepare the toolchain
         run: bash scripts/ci-tools.sh "${{ steps.cache.outputs.cache-hit }}"
       - name: Verify proofs, inspect models and test native probes
-        env:
-          CINCH_DEBUG_BASE_ARTIFACT: '1'
-        run: make -j4 --output-sync=target verify probes MODEL_TESTS="comparison/ci_tests.py 0 1 --models"
+        run: bash scripts/ci-make.sh -j4 --output-sync=target verify probes MODEL_TESTS="comparison/ci_tests.py 0 1 --models"
 
   behavior:
     needs: build

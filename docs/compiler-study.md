@@ -281,6 +281,21 @@ and 31 for `TwoRooms`. Only `RoomRace` assumes weak fairness for child exit,
 owner retry and request replay, and strong fairness for success.
 The [lock probe](development.md#stage-1b-boundary-probes) covered three states.
 
+## Stage 9. Linux CI
+
+The [first attempt](https://github.com/bazer/the-cinch-inn/actions/runs/51348614045/attempts/1)
+and [rerun](https://github.com/bazer/the-cinch-inn/actions/runs/51348614045/attempts/2)
+on `7c968a6` passed all eight jobs. Using the [same timing rules](#pull-request-latency),
+the complete runs took 521 s and 211 s. The behavior jobs including SSH
+spanned 38 s and 31 s respectively. Both runs missed the one-minute target.
+
+The rerun restored both archives, but the client build and verification
+still rebuilt the base library. The preparation step stored key `07dbd60a…`.
+Adding two shell completion variables to later steps changed the key to
+`02a02f41…`. Parallel verification processes then compiled the same library
+before any could store it. Check the [compiler cache logs](development.md#linux-ci)
+as well as the GitHub cache result when reproducing these measurements.
+
 ## Reproduce the study
 
 Use a fresh checkout with the [Linux development tools](../README.md#build-and-try-it).

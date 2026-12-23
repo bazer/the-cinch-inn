@@ -28,11 +28,7 @@ fish --version
 zsh --version
 test -r /usr/include/sqlite3.h
 test -r /usr/share/bash-completion/completions/git
-{
-    echo "LD_LIBRARY_PATH=$LD_LIBRARY_PATH"
-    echo "CINCH_ZSH_ROOT=$prefix/usr"
-    echo "CINCH_FISH_DATA=$prefix/usr/share/fish"
-} >> "$GITHUB_ENV"
+echo "LD_LIBRARY_PATH=$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
 printf '%s\n' "$prefix/usr/bin" "$prefix/bin" >> "$GITHUB_PATH"
 
 if [[ ${1:-} != true ]]; then

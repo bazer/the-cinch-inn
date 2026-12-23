@@ -34,7 +34,19 @@ if [[ -n $archive && ! -f $archive ]]; then
     "$runner" save -o "$archive" "$image"
 fi
 
-# Run with only loopback, a clean home and an ephemeral SSH agent.
-tar cf - bin/git-cinch .tools/reference/{git-inn,git-inn.bin,libsqlite3.so.0} \
-    comparison/{compare,ssh_loopback}.py |
-    "$runner" run --rm --network=none --cap-drop=ALL -i "$image"
+# Each client gets its own loopback network, home, host keys and SSH agent.
+run_client() {
+    local client=$1
+    shift
+    tar cf - "$@" comparison/{compare,ssh_loopback}.py |
+        "$runner" run --rm --network=none --cap-drop=ALL -i --env "TEST_SSH_CLIENT=$client" "$image"
+}
+run_client git-cinch bin/git-cinch &
+cinch_pid=$!
+run_client git-inn .tools/reference/{git-inn,git-inn.bin,libsqlite3.so.0} &
+inn_pid=$!
+# Reap both before removing the image, even when the first client fails.
+status=0
+wait "$cinch_pid" || status=1
+wait "$inn_pid" || status=1
+((status == 0))
