@@ -101,8 +101,10 @@ def policy_trace(cli, root):
     policy("invalid_apply", "none", status=4)
     (root / "moved").rename(second)
     policy("disable", "none")
+    # Detached maintenance can remove .git/objects/maintenance.lock during
+    # the dry-run snapshot. Disable it for this fixture commit only.
     git(second, "-c", "user.name=Demo", "-c", "user.email=demo@example.invalid",
-        "commit", "-qm", "Unpublished local work", "--allow-empty")
+        "-c", "maintenance.auto=false", "commit", "-qm", "Unpublished local work", "--allow-empty")
     policy("unpublished", "both", "--dry-run", status=4)
     if draft.read_bytes() != b"unfinished":
         raise AssertionError("Policy change modified local work")
