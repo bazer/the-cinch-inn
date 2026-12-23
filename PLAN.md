@@ -207,7 +207,7 @@ release the room. A different task from the winner must return
   Keep changes that improve whole builds and preserve behavior and proofs.
 - [x] **8D.** [Evaluate cache reuse and a fast local test target](docs/compiler-study.md#stage-8d-local-tests).
   Check invalidation after edits, dependency changes and failed builds.
-- [ ] **8E.** Repeat measurements and run the complete verification suite.
+- [x] **8E.** [Repeat measurements and run the complete verification suite](docs/compiler-study.md#stage-8e-build-test-and-ci-times).
   Publish results and separate time to first feedback from full CI time.
 
 ## Evidence required for each stage

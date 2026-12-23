@@ -79,6 +79,8 @@ for build details.
 
 Run [`make test-fast`](docs/development.md#local-test-loop) between edits for
 domain, CLI, race and crash tests. It works offline after toolchain setup.
+See [build, local test and CI timings](docs/compiler-study.md#stage-8e-build-test-and-ci-times)
+for the measured cost of a help edit and the effects of caching.
 Run `make test-domain` to exercise the [reservation model](docs/reservations.md)
 without a pool or a reference client. Run `make verify` to include the
 [proof checks](docs/proofs.md) and [concurrency models](docs/concurrency.md).

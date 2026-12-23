@@ -1,17 +1,15 @@
 """Pair clean builds and help edits using the same installed release seed."""
 
 import argparse
-import io
 import json
 import os
 from pathlib import Path
-import re
 import sys
 import tempfile
 
 from bench_build import measure_stage, output
 from bench_common import digest, host
-from bench_compile import checkout, compiler_path
+from bench_compile import checkout, release_seed, timed_stage
 from compare import ROOT, environment, require
 
 
@@ -19,16 +17,7 @@ def benchmark(before, after, count):
     require(count > 0, "Invalid run count")
     revisions = {name: output(ROOT, None, "git", "rev-parse", "--verify", "--end-of-options", ref + "^{commit}")
                  for name, ref in [("before", before), ("after", after)]}
-    bootstrap = (ROOT / "scripts/toolchain.sh").read_text().strip()
-    for revision in revisions.values():
-        require(output(ROOT, None, "git", "show", revision + ":scripts/toolchain.sh") == bootstrap,
-                "The compared builds must use the same toolchain")
-    pinned = re.search(r"^revision=([a-f0-9]{40})$", bootstrap, re.MULTILINE)
-    require(pinned, "Missing Cinch revision")
-    seed = "cinch-" + pinned[1]
-    compiler = compiler_path(seed, "release")
-    require(compiler.is_file() and (ROOT / ".tools/cinch").resolve() == compiler.resolve(),
-            "Select the release compiler with make toolchain-release")
+    seed, compiler = release_seed(revisions.values())
     fingerprint = digest(compiler)
     samples = []
     with tempfile.TemporaryDirectory(prefix="cinch-warm-", dir="/tmp") as tmp:
@@ -50,10 +39,7 @@ def benchmark(before, after, count):
                 output(repo, env, "git", "restore", "src/cli/catalog.cinch")
                 output(repo, env, "make", "clean")
                 for stage in ("clean", "edit"):
-                    log = io.StringIO()
-                    sample = measure_stage(repo, "cinch", env, stage, log=log)
-                    events = re.findall(r"cinch: base artifact: (hit|miss) ", log.getvalue())
-                    require(events == ["hit"], f"Expected one base hit, saw {events}")
+                    sample = timed_stage(repo, env, stage, "hit")
                     if stage == "edit":
                         require(samples[-1]["sha256"] != sample["sha256"], "Help edit reused the binary")
                     samples.append(dict(run=run, label=label, **sample))
