@@ -296,6 +296,22 @@ Adding two shell completion variables to later steps changed the key to
 before any could store it. Check the [compiler cache logs](development.md#linux-ci)
 as well as the GitHub cache result when reproducing these measurements.
 
+After scoping those variables to the shell tests, all six compiler lookups
+used the prepared key on `b4701c5`. Both runs passed all eight jobs.
+Each run covered 395 comparison cases and tested both clients over SSH
+and SCP.
+
+| Attempt | Tools | First check | Behavior span | Whole run | Job sum |
+| --- | --- | ---: | ---: | ---: | ---: |
+| [First](https://github.com/bazer/the-cinch-inn/actions/runs/51351992308/attempts/1) | miss | 431 s | 33 s | 469 s | 613 s |
+| [Rerun](https://github.com/bazer/the-cinch-inn/actions/runs/51351992308/attempts/2) | hit | 49 s | 28 s | 87 s | 221 s |
+
+Tool preparation took 401 s on the first attempt. On the rerun, the
+client compiled in 18 s, but the build job finished 49 s after the start.
+Verification needed no client files and still waited until second 52 to
+start. It finished last, at second 87. This led us to start verification
+alongside the build and move the separate release upload to the SSH job.
+
 ## Reproduce the study
 
 Use a fresh checkout with the [Linux development tools](../README.md#build-and-try-it).

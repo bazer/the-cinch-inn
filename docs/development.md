@@ -123,11 +123,14 @@ to `main`, version tags and manual dispatch. A new PR revision cancels an
 older run for that PR. Pushing a topic branch does not start a second run.
 Only publish artifacts after **every job** succeeds.
 
-- The build job restores a [tool archive](../scripts/ci-tools.sh) containing
+- Build and verification start together. Both restore a
+  [tool archive](../scripts/ci-tools.sh) containing
   Clang 19, Fish, Zsh, the release seed, its runtime, packages and notices,
-  the strict base library and the Git Inn reference tools. On a miss it
-  downloads packages using Ubuntu's signed indexes and extracts them in
-  the checkout. The runner supplies SQLite headers and Git completion.
+  the strict base library and the Git Inn reference tools. On a miss each
+  job prepares its own tools in parallel. This costs a second bootstrap on
+  a cold run. Only the build job saves the archive. Both use Ubuntu's
+  signed indexes and extract packages in the checkout. The runner supplies
+  SQLite headers and Git completion.
   No package installation runs on a hit. The cache key covers the platform,
   architecture, compiler versions for the bootstrap, checkout path and
   setup scripts. Change the key to refresh the archived Ubuntu packages.
@@ -141,14 +144,16 @@ Only publish artifacts after **every job** succeeds.
   `base artifact: hit` with the same key in both build and verify logs.
   The [Make wrapper](../scripts/ci-make.sh) warns if a job reports a miss
   or never reports a hit. Client builds, tests and disposable pools stay
-  out of this cache. The build job compiles the client once per run and
-  checks installation, completions and the
-  release package. It hands off both clients and the test pause library
-  together in a single Zstandard-compressed tar file.
-- Verification, comparisons and SSH start independently after the build.
-  Verification restores the same tools, with a source build as fallback.
-  Proof checks wait for the domain tests. The concurrency models use
-  distinct temporary directories for the retry and ownership variants.
+  out of this cache.
+- The build job compiles the client once per run and checks installation,
+  completions and the release package. It hands off the tested package,
+  reference client and test pause library in a single Zstandard-compressed
+  tar file. The comparison and SSH jobs start as soon as the build finishes.
+  Each checks the release digests and tests the packaged executable.
+  The SSH job uploads the same release files as `linux-x86_64`.
+- In the verification job, proof checks wait for the domain tests.
+  The concurrency models use distinct temporary directories for the retry
+  and ownership variants.
   The two counterexamples run separately. All inspections still use
   `--model-fail-on-capped`.
 - The [CI runner](../comparison/ci_tests.py) discovers every

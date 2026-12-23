@@ -16,29 +16,32 @@ concurrency:
 env:
   CINCH_CLANG: clang-19
   CINCH_SHARED_CACHE: ${{ github.workspace }}/.tools/shared
+  RELEASE_TAG: v0.1.0
 
 jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    outputs:
-      tools: ${{ steps.tools.outputs.key }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - name: Identify the build environment
+      - &identify
+        name: Identify the build environment
         id: tools
+        shell: bash
         run: |
           versions=$( { rustc -Vv; cc --version; pwd; } | sha256sum)
           echo "key=cinch-linux-ubuntu24-${{ runner.arch }}-${versions%% *}-${{ hashFiles('scripts/toolchain.sh', 'scripts/reference.sh', 'scripts/ci-tools.sh') }}" >> "$GITHUB_OUTPUT"
       - name: Cache the prepared Linux tools
         id: cache
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
+        with: &archive
           path: ${{ runner.temp }}/cinch-tools.tar
           key: ${{ steps.tools.outputs.key }}
-      - name: Prepare the toolchain
+      - &prepare
+        name: Prepare the toolchain
         run: bash scripts/ci-tools.sh "${{ steps.cache.outputs.cache-hit }}"
       - name: Build the client once
         run: bash scripts/ci-make.sh -j2 all bin/pause.so
@@ -50,8 +53,8 @@ jobs:
           CINCH_FISH_DATA: ${{ github.workspace }}/.tools/linux/usr/share/fish
         run: |
           python3 tests/cli.py
-          make -j2 test-completions test-release TAG=v0.1.0
-          tar --zstd -cf clients.tar.zst bin/git-cinch bin/pause.so .tools/reference
+          make -j2 test-completions test-release TAG="$RELEASE_TAG"
+          tar --zstd -cf clients.tar.zst build/release bin/pause.so .tools/reference
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: clients
@@ -60,31 +63,17 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           overwrite: true
-      - name: Save tested release files
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: linux-x86_64
-          path: build/release/
-          compression-level: 1
-          if-no-files-found: error
-          retention-days: 7
-          overwrite: true
 
   verify:
-    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
+      - *checkout
+      - *identify
       - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         id: cache
-        with:
-          path: ${{ runner.temp }}/cinch-tools.tar
-          key: ${{ needs.build.outputs.tools }}
-      - name: Prepare the toolchain
-        run: bash scripts/ci-tools.sh "${{ steps.cache.outputs.cache-hit }}"
+        with: *archive
+      - *prepare
       - name: Verify proofs, inspect models and test native probes
         run: bash scripts/ci-make.sh -j4 --output-sync=target verify probes MODEL_TESTS="comparison/ci_tests.py 0 1 --models"
 
@@ -97,30 +86,30 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5]
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - *checkout
+      - &clients
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: clients
+      - &unpack
+        name: Unpack clients and check release digests
+        run: |
+          tar --zstd -xf clients.tar.zst
+          (cd build/release && sha256sum --strict -c SHA256SUMS)
+          install -m755 "build/release/git-cinch-$RELEASE_TAG-linux-x86_64" bin/git-cinch
       - name: Exercise the built clients
         env:
           TEST_FETCH_ALARM: ${{ (github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && '0' || '1' }}
-        run: |
-          tar --zstd -xf clients.tar.zst
-          python3 comparison/ci_tests.py "${{ strategy.job-index }}" "${{ strategy.job-total }}"
+        run: python3 comparison/ci_tests.py "${{ strategy.job-index }}" "${{ strategy.job-total }}"
 
   ssh:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: clients
+      - *checkout
+      - *clients
+      - *unpack
       - name: Cache the empty SSH image
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
@@ -129,6 +118,13 @@ jobs:
       - name: Check the booking lifecycle and SSH transports
         env:
           CINCH_SSH_ARCHIVE: ${{ runner.temp }}/cinch-ssh.tar
-        run: |
-          tar --zstd -xf clients.tar.zst
-          make -j2 -o bin/git-cinch -o .tools/reference/git-inn compare-lifecycle test-ssh
+        run: make -j2 -o bin/git-cinch -o .tools/reference/git-inn compare-lifecycle test-ssh
+      - name: Save tested release files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: linux-x86_64
+          path: build/release/
+          compression-level: 1
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
