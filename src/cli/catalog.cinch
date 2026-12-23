@@ -75,17 +75,17 @@ catalog =
   let repo = ["--repo", "--base-branch", "--remote", "--sync", "--json"] in
   [
     topic "book" "TASK" "Book a clean room" ("--repo" : personal) "book \"Fix login\" --repo api"
-      "Repeat the same task after a lost reply. Use a unique session per worker.",
+      "Use a unique session per worker.\nAfter a lost reply, repeat the same task with the same session.",
     topic "room" "" "Show your current room" ("--path" : personal) "room --path"
-      "Check the booking without changing its heartbeat. Choose --path or --json.",
+      "Check the booking without changing its heartbeat. Choose --path or --json.\nIf the heartbeat is stale, verify ownership before running git cinch resume.",
     topic "resume" "" "Resume work and refresh your booking" personal "resume"
       "Run this with the same session in a new shell.",
     topic "leave" "" "Return your room" personal "leave"
       "Save your work on a task branch first. Check for free in the reply.",
     topic "retry" "" "Complete an interrupted booking or return" personal "retry"
-      "Fix the cause and check that the previous command and Git have stopped.",
+      "Check that the previous command and Git have stopped.\nFix the cause, then retry with the original session.",
     topic "status" "[ROOM]" "Show room availability and current bookings" ("--fast" : "--stale-minutes" : view)
-      "status repo-0" "Use --fast to skip Git checks. An unreserved room may be unavailable.",
+      "status repo-0" "Use --fast to skip Git checks. An unreserved room may be unavailable.\nA stale heartbeat never releases a room.",
     topic "history" "[ROOM]" "Show recent activity" ("--owner" : "--limit" : "--before" : "--include-heartbeats" : view)
       "history --limit 10" "Show 30 final events by default. Use --limit 0 for all matches.",
     topic "doctor" "" "Check pool health" ["--sandbox", "--session", "--probe-remote", "--json"]

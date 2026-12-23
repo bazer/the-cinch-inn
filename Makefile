@@ -64,7 +64,13 @@ test: verify probes compare test-recovery test-pools test-schema test-handoff te
 test-fast: test-recovery test-domain
 	python3 tests/cli.py CliTest
 
-.PHONY: test-completions
+.PHONY: test-cli test-completions test-reference
+test-reference: .tools/reference/git-inn bin/pause.so
+	python3 comparison/ci_tests.py 0 1 --reference
+
+test-cli: bin/git-cinch .tools/reference/git-inn
+	python3 tests/cli.py
+
 test-completions: bin/git-cinch
 	bash tests/completions.sh
 

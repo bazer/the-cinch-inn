@@ -233,8 +233,9 @@ Measure cold setup separately and include queue time on first attempts.
 - [x] **10B.** [Measure instantiation reuse](docs/compiler-study.md#stage-10-compiler-reuse)
   after a source edit. Check that the executable and manifest match a
   fresh build. Restore only compiler objects on a partial client cache hit.
-- [ ] **10C.** Measure the complete PR workflow after source edits and
-  work toward 60 seconds with the full set of checks.
+- [x] **10C.** [Measure complete PR runs after source edits](docs/compiler-study.md#10c-complete-pr-runs-after-source-edits)
+  and work toward 60 seconds with the full set of checks. The final
+  schedule took 68 s and 67 s. The one-minute target remains open.
 
 ## Evidence required for each stage
 

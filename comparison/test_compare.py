@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from ci_tests import shard
+from ci_tests import select, shard
 from compare import (CINCH, REFERENCE, compare, invoke, lifecycle, normalize,
                      require, seed, verify_reference)
 
@@ -50,9 +50,25 @@ class ComparisonTest(unittest.TestCase):
         verify_reference()
 
     def test_shards_cover_each_case_once(self):
-        cases = list(range(23))
+        cases = [f"example.Case.test_{i}" for i in range(20)] + [
+            "example.Case.test_reference", "example.Case.test_commands_through_git",
+            "example.Case.test_booking_and_return",
+        ]
         for count in (1, 5, 6, 7, 23):
-            self.assertCountEqual([c for i in range(count) for c in shard(cases, i, count)], cases)
+            groups = [shard(cases, i, count) for i in range(count)]
+            self.assertTrue(all(groups))
+            self.assertCountEqual([case for group in groups for case in group], cases)
+            self.assertEqual(groups, [shard(cases[::-1], i, count) for i in range(count)])
+        self.assertCountEqual([shard(cases, i, 3)[0] for i in range(3)], cases[-3:])
+        # A long scenario leaves the other runner free to take several short cases.
+        mixed = cases[:5] + [cases[-1]]
+        self.assertEqual(shard(mixed, 0, 2), [cases[-1]])
+        self.assertEqual(shard(mixed, 1, 2), cases[:5])
+        reference = ["example.ReferenceTest.test_first", "other.ReferenceTest.test_second"]
+        suite = cases + reference
+        self.assertEqual(select(suite, None), suite)
+        self.assertEqual(select(suite, "reference"), reference)
+        self.assertEqual(select(suite, "client"), cases)
         for index, count in [(-1, 1), (0, 0), (1, 1), (0, 24)]:
             with self.assertRaises(ValueError):
                 shard(cases, index, count)

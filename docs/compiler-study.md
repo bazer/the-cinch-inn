@@ -431,6 +431,83 @@ make toolchain-release
 python3 comparison/bench_incremental.py --count 4 > /tmp/compiler-incremental.json
 ```
 
+### 10C. Complete PR runs after source edits
+
+Each row is a first attempt on [PR #46](https://github.com/bazer/the-cinch-inn/pull/46).
+Each changed a help page in `src/cli/catalog.cinch` and required the new
+text in a comparison test. Locally the previous executable failed that
+assertion. The build logs show `REUSE_CLIENT: false`, a strict base hit,
+restored compiler objects and 64 files saved from the link. The tools
+and SSH image caches were warm. Each run passed all 401 comparison cases,
+all four SSH combinations, all five model cases and the other checks.
+
+The [timestamps](../comparison/results/compiler-edit-ci.json) use the
+same clock as stage 9. Compile measures the client build step, including
+object extraction and archiving. The behavior span covers the five
+comparison jobs and SSH, including setup and teardown. Whole run includes
+queueing and ends at workflow completion. Job sum counts overlapping work.
+
+| Client edit | Compile | First check | Behavior span | Whole run | Job sum |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [33ca648](https://github.com/bazer/the-cinch-inn/actions/runs/51442974703/attempts/1) | 18 s | 36 s | 34 s | 77 s | 214 s |
+| [22151f0](https://github.com/bazer/the-cinch-inn/actions/runs/51444150431/attempts/1) | 15 s | 33 s | 28 s | 63 s | 200 s |
+| [81283fb](https://github.com/bazer/the-cinch-inn/actions/runs/51444972410/attempts/1) | 23 s | 44 s | 21 s | 68 s | 208 s |
+| [e71cff6](https://github.com/bazer/the-cinch-inn/actions/runs/51445521845/attempts/1) | 21 s | 44 s | 20 s | 67 s | 184 s |
+
+The first edit clarified stale heartbeats in `status`. Its comparison
+steps took 11–24 s. We timed all 401 cases locally with four worker
+processes and grouped them by approximate cost. Several long scenarios
+exercise both clients or repeat a full lifecycle for each schema.
+We used four relative weights. Unclassified cases cost one unit,
+transport and local source cases generally cost two, the longer
+comparisons cost six and the longest scenarios cost twelve. Each job
+takes the next case when it has the least estimated work.
+
+The second edit clarified which session to use for `retry`. It also
+scheduled the longer scenarios first and ran the installation tests
+alongside completions and release checks. No test result was reused.
+
+In the third edit, `room` explained how to recover from a stale heartbeat.
+For this and the fourth edit we ran the 81 Git Inn-only cases alongside
+the proofs and models in `verify`. A local run passed these cases
+with no Cinch executable present. The five comparison jobs after the
+build ran the other 320 cases against the packaged
+client and the reference. The behavior span covers only the work after
+the build. The whole run and job sum include the earlier cases.
+
+The fourth edit clarified which task and session to use after a lost
+`book` response. The workflow and test distribution were unchanged from
+the third edit.
+
+The new schedule finished in 68 s and 67 s with warm tools. Neither run
+met the 60 s target. In both, the build finished at second 44 and the
+post-build jobs began at second 46. Their span fell from 34 s on the
+first edit to 21 s and 20 s. The fastest full run took 63 s on the
+second edit, when compilation took 15 s. Compiler time varied from 15 s
+to 23 s across these four runners, so the change in total time cannot
+be attributed to scheduling alone. The next place to look is the time
+from workflow creation to the packaged client reaching the test jobs.
+
+We also checked the fourth edit locally with the seed from
+[the successful main build](https://github.com/bazer/the-cinch-inn/actions/runs/51405073957).
+With a warm strict base library, the client script took 15.38 s with
+objects from the previous edit and 18.77 s with an empty instantiation
+directory. Each started with clean project outputs. Both builds and a
+subsequent exact cache restore produced identical SHA-256 digests for
+the executable and manifest.
+
+To repeat the measurement, push a distinct help edit and an assertion
+that fails against the old client. Take the first attempt for that commit.
+Record the build and verification cache keys, client restore mode, strict
+base hit and SSH image hit from the logs. Add the comparison counts from
+`verify` and the five shards, keeping the five model checks separate.
+Use the following command for timestamps and the client step interval.
+
+```sh
+gh run view "$RUN_ID" --repo bazer/the-cinch-inn --attempt 1 \
+  --json url,event,headSha,createdAt,startedAt,updatedAt,conclusion,attempt,jobs
+```
+
 ## Reproduce the study
 
 Use a fresh checkout with the [Linux development tools](../README.md#build-and-try-it).
