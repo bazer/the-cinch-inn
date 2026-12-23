@@ -146,13 +146,23 @@ Only publish artifacts after **every job** succeeds.
   The [Make wrapper](../scripts/ci-make.sh) warns if a job reports a miss
   or never reports a hit. Client builds, tests and disposable pools stay
   out of this cache.
-- A separate PR cache stores just the executable and its compiler manifest.
+- A separate cache stores the executable, manifest and the reusable
+  objects of generic functions selected by the compiler during linking.
   The build job always prepares the native objects and generated source.
   The [client key](../scripts/ci-client-key.sh) covers the tool archive key,
   runner image, tracked source paths and contents, Makefile, scripts, Linux
   workflow, compiler, runtime, native objects, generated width module and
   SQLite library. Only an exact PR hit can reuse the pair. Make checks the
-  restored target against the new checkout. Pushes to `main` always compile
+  restored target against the new checkout.
+- For a source edit, a matching tools key, runner image, seed, runtime and
+  Clang allow a partial hit. The [build step](../scripts/ci-client.sh)
+  extracts only the instantiation objects and their package interfaces.
+  [Cinch](https://github.com/iand675/cinch/blob/65ea4eeaa34be0b5844f7129146261ee3b74182a/seed/src/instantiate.rs#L195-L286)
+  keys each by its template, representation, contracts and compiler settings.
+  A changed key requires a new object. The client always goes through
+  `cinch build --deny-todo` on a partial hit. Only the pairs used by this
+  build enter the next archive. It contains no query cache or LLVM IR.
+  Pushes to `main` always compile
   and can populate the cache for later PRs. Tags and manual runs always
   compile and bypass this cache. No test results are cached.
 - The build job checks installation, completions and the release package

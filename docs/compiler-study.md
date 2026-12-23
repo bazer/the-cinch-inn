@@ -366,6 +366,71 @@ the four isolated SSH cases.
 The rerun spent 28 s compiling the same client. This led to the
 [PR cache](development.md#linux-ci) measured at the start of this section.
 
+## Stage 10. Compiler reuse
+
+### 10A. Recovering a prebuilt seed
+
+The [first push to main after stage 9](https://github.com/bazer/the-cinch-inn/actions/runs/51370678228)
+took 720 s. The build job spent 640 s preparing tools on a cache miss.
+The [prebuilt seed](development.md#prebuilt-release-seed) gives both jobs
+a second source for the compiler when the Linux tools cache is empty.
+It does not replace installation of the Ubuntu dependencies, the Git Inn
+reference build or preparation of the strict base library.
+
+In one local round trip on the host below, Cargo reported 5 min 56 s
+for the release compiler and 8.23 s for the runtime. Extracting the
+155,863,040-byte seed tar into an empty tools directory at the original
+path took 0.48 s. The compiler and runtime digests matched. With no Rust
+source tree present, the strict base took 41.87 s and the application
+build took 18.68 s. All four CLI smoke tests passed. These local timings
+exclude GitHub transfers and do not estimate the full cold workflow.
+
+### 10B. Rebuilding after an edit
+
+We built [504bce3](https://github.com/bazer/the-cinch-inn/tree/504bce3c7144242390106ca60ed0206e83cdbfbb)
+with the pinned release seed on a Ryzen 9 5900X in rootless Podman.
+Each timed build changed the same help heading and started with the
+strict base library cached. We deleted all project outputs, including
+the query cache, before each measurement. Each pair alternated which
+variant went first. The object reuse variant started with a copy of the
+compiler's instantiation directory from the **unedited** program.
+
+| Instantiation objects | Hits | Misses | Median s | Range s |
+| --- | ---: | ---: | ---: | ---: |
+| Empty | 0 | 32 | 18.845 | 18.680–19.158 |
+| From previous build | 32 | 0 | 15.604 | 15.513–16.078 |
+
+The median fell by 3.24 s (17.2%). All eight edited binaries had the same
+digest and displayed the changed help text. Their compiler manifests
+also matched byte for byte. The original executable had a different digest.
+These [samples](../comparison/results/compiler-incremental.json) time
+the Make invocation only. They exclude copying the cache, network transfers
+and CI scheduling. Changes that require different generic instantiations
+can have fewer hits.
+
+The pinned driver's query cache covers the whole program's tokens.
+A changed heading misses it. Instantiation objects have independent keys,
+so a build can reuse compiled copies of generic functions while checking
+and generating the edited application again. CI stores just the required
+object and interface files alongside the existing client archive. The
+full benchmark directory also contains intermediate LLVM files.
+
+A separate local exercise of the CI scripts tested the smaller archive.
+We removed the client outputs and instantiation directory, changed the
+heading, and restored the 32 object and interface pairs. This build
+took 15.71 s. Repeating the build from the same source with an empty
+instantiation directory took 18.86 s and produced identical binary and
+manifest digests. Restoring the original source reproduced its digests.
+
+To repeat the [experiment](../comparison/bench_incremental.py), use a
+checkout of the revision to measure with the release seed selected. The
+benchmark checks out its own copy of HEAD in a temporary directory.
+
+```sh
+make toolchain-release
+python3 comparison/bench_incremental.py --count 4 > /tmp/compiler-incremental.json
+```
+
 ## Reproduce the study
 
 Use a fresh checkout with the [Linux development tools](../README.md#build-and-try-it).

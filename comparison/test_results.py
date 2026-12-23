@@ -68,6 +68,23 @@ class PublishedResults(unittest.TestCase):
         for clean, edit in zip(samples[::2], samples[1::2], strict=True):
             self.assertNotEqual(clean["sha256"], edit["sha256"])
 
+    def test_incremental_builds(self):
+        data = load("compiler-incremental")
+        report = (ROOT / "docs/compiler-study.md").read_text()
+        self.assertIn(data["revision"], report)
+        samples = data["samples"]
+        self.assertEqual([(s["run"], s["reuse"]) for s in samples],
+                         [(run, reuse) for run in range(1, data["count"] + 1)
+                          for reuse in ((False, True) if run % 2 else (True, False))])
+        for field in ("sha256", "manifest_sha256"):
+            self.assertEqual(len({s[field] for s in samples}), 1)
+        self.assertNotEqual(data["original"]["sha256"], samples[0]["sha256"])
+        for reuse in (False, True):
+            group = [s for s in samples if s["reuse"] == reuse]
+            self.assertEqual({(s["hits"], s["misses"]) for s in group}, {(32, 0) if reuse else (0, 32)})
+            times = [s["ns"] / 1e9 for s in group]
+            self.assertIn(f"| {median(times):.3f} | {min(times):.3f}–{max(times):.3f} |", report)
+
     def test_release_cycle(self):
         data = load("compiler-cycle")
         report = (ROOT / "docs/compiler-study.md").read_text()

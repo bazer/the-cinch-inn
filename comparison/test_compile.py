@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -81,8 +82,9 @@ class CompilerStudy(unittest.TestCase):
                 subprocess.run(["git", *args], cwd=root, env=env, check=True)
 
             def key():
-                return subprocess.check_output(["bash", ROOT / "scripts/ci-client-key.sh"],
-                                               cwd=root, env=env, text=True).strip()
+                result = subprocess.check_output(["bash", ROOT / "scripts/ci-client-key.sh"],
+                                                 cwd=root, env=env, text=True, stderr=subprocess.PIPE)
+                return dict(line.split("=", 1) for line in result.splitlines())
 
             git("init", "-q", "--template=")
             inputs = ["src/main.cinch", "Makefile", "scripts/toolchain.sh", ".github/workflows/linux.yml",
@@ -97,19 +99,81 @@ class CompilerStudy(unittest.TestCase):
             (root / "cc").chmod(0o700)
             git("add", *inputs[:4])
             original = key()
-            self.assertRegex(original, r"^[0-9a-f]{64}$")
+            self.assertEqual(set(original), {"objects", "client"})
+            for value in original.values():
+                self.assertRegex(value, r"^[0-9a-f]{64}$")
             (root / "README.md").write_text("new instructions")
             git("add", "README.md")
             for name in inputs:
                 path = root / name
                 path.write_text("changed")
-                self.assertNotEqual(key(), original, name)
+                changed = key()
+                self.assertNotEqual(changed, original, name)
+                self.assertEqual(changed["objects"] != original["objects"], name.startswith(".tools/"), name)
                 path.write_text("")
             self.assertEqual(key(), original)
+            env["ImageVersion"] = "new-image"
+            self.assertNotEqual(key()["objects"], original["objects"])
+            del env["ImageVersion"]
             git("mv", "src/main.cinch", "src/other.cinch")
             self.assertNotEqual(key(), original)
+            (root / "src/other.cinch").unlink()
+            with self.assertRaises(subprocess.CalledProcessError):
+                key()
             git("rm", "-qf", "src/other.cinch")
             self.assertNotEqual(key(), original)
+
+    def test_partial_client_hit_rebuilds_and_drops_unused_objects(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            env = environment(root) | {"RUNNER_TEMP": tmp}
+            objects = root / ".tools/shared/instantiation"
+            used, stale = (objects / (letter * 64) for letter in "ab")
+            client = root / "bin/git-cinch"
+            manifest = root / "src/build/main.manifest.json"
+            for folder in (client.parent, manifest.parent, root / "scripts"):
+                folder.mkdir(parents=True)
+            (root / "Makefile").write_text("all: bin/git-cinch\n")
+            # A build must see the compiler objects, never the old client.
+            (root / "scripts/ci-make.sh").write_text("""set -eu
+test ! -e bin/git-cinch
+test ! -e src/build/main.manifest.json
+test -s "$USED/instantiation.o"
+test -s "$USED/build/package.cpk"
+echo rebuilt > bin/git-cinch
+chmod +x bin/git-cinch
+echo fresh > src/build/main.manifest.json
+echo "$USED/instantiation.o" > bin/git-cinch.ll.query-cache.json.instantiations
+""")
+
+            def build(reuse):
+                subprocess.run(["bash", ROOT / "scripts/ci-client.sh"], cwd=root, check=True,
+                               env=env | {"REUSE_CLIENT": reuse, "USED": str(used)})
+
+            for folder in (used, stale):
+                (folder / "build").mkdir(parents=True)
+                for file in ("instantiation.ll", "instantiation.o", "build/package.cpk"):
+                    (folder / file).write_text("compiler output")
+            client.write_text("old")
+            manifest.write_text("old")
+            with tarfile.open(root / "cinch-client.tar", "w") as archive:
+                for path in (client, manifest, objects):
+                    archive.add(path, path.relative_to(root))
+            shutil.rmtree(objects)
+            client.unlink()
+            manifest.unlink()
+            build("false")
+            with tarfile.open(root / "cinch-client.tar") as archive:
+                files = {entry.name for entry in archive if entry.isfile()}
+                self.assertEqual(files, {str(path.relative_to(root)) for path in
+                                         (client, manifest, used / "instantiation.o", used / "build/package.cpk")})
+            shutil.rmtree(objects)
+            client.unlink()
+            manifest.unlink()
+            build("true")
+            self.assertEqual(client.read_text(), "rebuilt\n")
+            self.assertEqual(manifest.read_text(), "fresh\n")
+            self.assertFalse(objects.exists())
 
     def test_removed_imports_invalidate_local_builds(self):
         # Set up an up-to-date build without running the compiler or downloading tools.

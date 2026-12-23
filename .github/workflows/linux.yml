@@ -8,7 +8,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
   group: linux-${{ github.event_name }}-${{ github.ref }}
@@ -21,6 +20,9 @@ env:
 
 jobs:
   build:
+    permissions: &read-tools
+      contents: read
+      actions: read
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -66,30 +68,19 @@ jobs:
         id: inputs
         run: |
           make -j4 client-inputs bin/pause.so
-          key=$(bash scripts/ci-client-key.sh)
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-      - name: Cache the client and manifest separately from the tools
+          bash scripts/ci-client-key.sh >> "$GITHUB_OUTPUT"
+      - name: Cache the client and reusable compiler objects
         id: client
         if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ${{ runner.temp }}/cinch-client.tar
-          key: client-${{ steps.inputs.outputs.key }}-${{ steps.tools.outputs.key }}
+          key: client-v2-${{ steps.tools.outputs.key }}-${{ steps.inputs.outputs.objects }}-${{ steps.inputs.outputs.client }}
+          restore-keys: client-v2-${{ steps.tools.outputs.key }}-${{ steps.inputs.outputs.objects }}-
       - name: Build the client or reuse an exact match on a PR
         env:
           REUSE_CLIENT: ${{ github.event_name == 'pull_request' && steps.client.outputs.cache-hit == 'true' }}
-        run: |
-          archive="$RUNNER_TEMP/cinch-client.tar"
-          if [[ $REUSE_CLIENT == true ]]; then
-            # Use extraction time for Make's fresh checkout prerequisites.
-            tar -xmf "$archive" bin/git-cinch src/build/main.manifest.json
-            test -x bin/git-cinch
-            test -s src/build/main.manifest.json
-            make -q all
-          else
-            bash scripts/ci-make.sh all
-            tar -cf "$archive" bin/git-cinch src/build/main.manifest.json
-          fi
+        run: bash scripts/ci-client.sh
       - name: Test installation, shell completions and the release package
         # Cinch hashes extra CINCH_* variables into the base library key.
         # Keep shell test settings out of compiler steps.
@@ -114,6 +105,7 @@ jobs:
           overwrite: true
 
   verify:
+    permissions: *read-tools
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
