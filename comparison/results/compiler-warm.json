@@ -1,0 +1,251 @@
+{
+  "host": {
+    "kernel": "7.3.9-1-default",
+    "arch": "x86_64",
+    "cpu": "AMD Ryzen 9 5900X 12-Core Processor",
+    "cpus_available": 24,
+    "os": "Debian GNU/Linux forky/sid",
+    "libc": "glibc 2.44",
+    "python": "3.14.11",
+    "sqlite": "3.54.1"
+  },
+  "seed": "cinch-65ea4eeaa34be0b5844f7129146261ee3b74182a",
+  "compiler_sha256": "d4701452d4a051f2162b91aaba802ba1c6667bd141d8d9bede5c513c0cd42d6d",
+  "tools": {
+    "cc": "cc (Debian 16.2.0-9) 16.2.0",
+    "clang": "Debian clang version 21.1.8 (16)",
+    "git": "git version 2.53.0",
+    "make": "GNU Make 4.4.1"
+  },
+  "revisions": {
+    "before": "506fc001e943dc4a236b82204ecd2d429a2f2e71",
+    "after": "c77886690be5e0cc11044d55e9485c46f9712b52"
+  },
+  "count": 4,
+  "samples": [
+    {
+      "run": 1,
+      "label": "before",
+      "stage": "clean",
+      "ns": 15576188545,
+      "max_rss_kib": 657264,
+      "size_bytes": 15206240,
+      "sha256": "3e14606e34df1b127bf47c5138ed245c75c46bfea340775cf284f802a2f9c427",
+      "details": [
+        "git-cinch 0.1.0",
+        "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 1,
+      "label": "before",
+      "stage": "edit",
+      "ns": 15306050394,
+      "max_rss_kib": 653828,
+      "size_bytes": 15206240,
+      "sha256": "07f9daecc121f499320db92756129defff104e87344a431f2f1f274b1ffbf5a5",
+      "details": [
+        "git-cinch 0.1.0",
+        "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 1,
+      "label": "after",
+      "stage": "clean",
+      "ns": 14637608693,
+      "max_rss_kib": 631692,
+      "size_bytes": 15247624,
+      "sha256": "a5d9577c5e3432ac7c9ebdc2392142f497d4f7e81755532c5408b110436009e5",
+      "details": [
+        "git-cinch 0.1.0",
+        "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 1,
+      "label": "after",
+      "stage": "edit",
+      "ns": 14378331641,
+      "max_rss_kib": 630432,
+      "size_bytes": 15247624,
+      "sha256": "04f20d44c3b56ffb75503a1510a2efbdbf08e2ac9516e7cc1757075c70a1a30b",
+      "details": [
+        "git-cinch 0.1.0",
+        "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 2,
+      "label": "after",
+      "stage": "clean",
+      "ns": 14617752590,
+      "max_rss_kib": 632172,
+      "size_bytes": 15247624,
+      "sha256": "a5d9577c5e3432ac7c9ebdc2392142f497d4f7e81755532c5408b110436009e5",
+      "details": [
+        "git-cinch 0.1.0",
+        "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 2,
+      "label": "after",
+      "stage": "edit",
+      "ns": 14297865093,
+      "max_rss_kib": 632844,
+      "size_bytes": 15247624,
+      "sha256": "04f20d44c3b56ffb75503a1510a2efbdbf08e2ac9516e7cc1757075c70a1a30b",
+      "details": [
+        "git-cinch 0.1.0",
+        "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 2,
+      "label": "before",
+      "stage": "clean",
+      "ns": 15458722159,
+      "max_rss_kib": 657352,
+      "size_bytes": 15206240,
+      "sha256": "3e14606e34df1b127bf47c5138ed245c75c46bfea340775cf284f802a2f9c427",
+      "details": [
+        "git-cinch 0.1.0",
+        "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 2,
+      "label": "before",
+      "stage": "edit",
+      "ns": 15171073471,
+      "max_rss_kib": 653052,
+      "size_bytes": 15206240,
+      "sha256": "07f9daecc121f499320db92756129defff104e87344a431f2f1f274b1ffbf5a5",
+      "details": [
+        "git-cinch 0.1.0",
+        "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 3,
+      "label": "before",
+      "stage": "clean",
+      "ns": 15387587392,
+      "max_rss_kib": 658260,
+      "size_bytes": 15206240,
+      "sha256": "3e14606e34df1b127bf47c5138ed245c75c46bfea340775cf284f802a2f9c427",
+      "details": [
+        "git-cinch 0.1.0",
+        "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 3,
+      "label": "before",
+      "stage": "edit",
+      "ns": 15198980941,
+      "max_rss_kib": 650604,
+      "size_bytes": 15206240,
+      "sha256": "07f9daecc121f499320db92756129defff104e87344a431f2f1f274b1ffbf5a5",
+      "details": [
+        "git-cinch 0.1.0",
+        "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 3,
+      "label": "after",
+      "stage": "clean",
+      "ns": 14637235938,
+      "max_rss_kib": 629988,
+      "size_bytes": 15247624,
+      "sha256": "a5d9577c5e3432ac7c9ebdc2392142f497d4f7e81755532c5408b110436009e5",
+      "details": [
+        "git-cinch 0.1.0",
+        "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 3,
+      "label": "after",
+      "stage": "edit",
+      "ns": 14420350942,
+      "max_rss_kib": 630608,
+      "size_bytes": 15247624,
+      "sha256": "04f20d44c3b56ffb75503a1510a2efbdbf08e2ac9516e7cc1757075c70a1a30b",
+      "details": [
+        "git-cinch 0.1.0",
+        "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 4,
+      "label": "after",
+      "stage": "clean",
+      "ns": 14575060139,
+      "max_rss_kib": 632828,
+      "size_bytes": 15247624,
+      "sha256": "a5d9577c5e3432ac7c9ebdc2392142f497d4f7e81755532c5408b110436009e5",
+      "details": [
+        "git-cinch 0.1.0",
+        "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 4,
+      "label": "after",
+      "stage": "edit",
+      "ns": 14326819554,
+      "max_rss_kib": 631968,
+      "size_bytes": 15247624,
+      "sha256": "04f20d44c3b56ffb75503a1510a2efbdbf08e2ac9516e7cc1757075c70a1a30b",
+      "details": [
+        "git-cinch 0.1.0",
+        "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 4,
+      "label": "before",
+      "stage": "clean",
+      "ns": 15435914894,
+      "max_rss_kib": 657600,
+      "size_bytes": 15206240,
+      "sha256": "3e14606e34df1b127bf47c5138ed245c75c46bfea340775cf284f802a2f9c427",
+      "details": [
+        "git-cinch 0.1.0",
+        "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a",
+        "schema 5"
+      ]
+    },
+    {
+      "run": 4,
+      "label": "before",
+      "stage": "edit",
+      "ns": 15272847647,
+      "max_rss_kib": 652800,
+      "size_bytes": 15206240,
+      "sha256": "07f9daecc121f499320db92756129defff104e87344a431f2f1f274b1ffbf5a5",
+      "details": [
+        "git-cinch 0.1.0",
+        "cinch seed 65ea4eeaa34be0b5844f7129146261ee3b74182a",
+        "schema 5"
+      ]
+    }
+  ]
+}

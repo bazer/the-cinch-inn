@@ -4,6 +4,7 @@ from collections import Counter
 from datetime import datetime
 import json
 from pathlib import Path
+from statistics import median
 import unittest
 
 from bench_report import tables
@@ -47,6 +48,25 @@ class PublishedResults(unittest.TestCase):
                 hits = sample["trace"][key]["top_us"]
                 self.assertEqual(len(hits), 10)
                 self.assertGreater(min(hits.values()), 0)
+
+    def test_warm_comparison(self):
+        data = load("compiler-warm")
+        report = (ROOT / "docs/compiler-study.md").read_text()
+        samples = data["samples"]
+        expected = [(run, label, stage)
+                    for run in range(1, data["count"] + 1)
+                    for label in (("before", "after") if run % 2 else ("after", "before"))
+                    for stage in ("clean", "edit")]
+        self.assertEqual([(s["run"], s["label"], s["stage"]) for s in samples], expected)
+        self.assertEqual(len({tuple(s["details"]) for s in samples}), 1)
+        for label in ("before", "after"):
+            self.assertIn(data["revisions"][label], report)
+            for stage in ("clean", "edit"):
+                group = [s for s in samples if (s["label"], s["stage"]) == (label, stage)]
+                self.assertEqual(len({s["sha256"] for s in group}), 1)
+                self.assertIn(f'{median(s["ns"] for s in group) / 1e9:.3f}', report)
+        for clean, edit in zip(samples[::2], samples[1::2], strict=True):
+            self.assertNotEqual(clean["sha256"], edit["sha256"])
 
     def test_workflow_intervals(self):
         report = (ROOT / "docs/comparison.md").read_text()

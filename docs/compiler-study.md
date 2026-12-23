@@ -74,10 +74,76 @@ The costliest individual declaration was `cli/catalog.command-index`
 `data/unicode/names.unicode-table` (36 ms).
 
 Even the largest single declaration accounted for less than 1% of the
-warm build in this checker measurement. Its cost in other passes is
-unknown. For 8C, measure the native tools separately and isolate the
-cost of the checker and optimization passes before changing source.
-Evaluate each candidate against the whole client build.
+warm build in this checker measurement. The follow-up measures changes
+across the entire client build.
+
+## Stage 8C. Reducing the work per build
+
+The [before](https://github.com/bazer/the-cinch-inn/tree/506fc001e943dc4a236b82204ecd2d429a2f2e71)
+and [after](https://github.com/bazer/the-cinch-inn/tree/c77886690be5e0cc11044d55e9485c46f9712b52)
+builds use the same release seed and strict proof checks. Two small
+changes reduce the work on a warm build.
+
+- The generated terminal width module imports `unicode-is-mark-code`
+  directly from `data/unicode/kernel`. This is the function the public
+  Unicode module re-exports. The client still uses the same Unicode 17
+  classification tables. Its manifest now lists 150 modules, down from
+  153 after dropping `data/unicode`, `data/unicode/names` and
+  `data/unicode/range`. The pinned sources stay unchanged.
+- The overview and command index take the topic list as an argument.
+  The checker previously evaluated the two constant pages. Passing the
+  list when help is requested moves some work to that command.
+
+### Measurements
+
+The [samples](../comparison/results/compiler-warm.json) cover four rounds
+on the same Linux machine as the original study. Each round measures a
+clean client build and a rebuild after changing a help heading. Both
+use a warm base library. The table shows medians in seconds.
+
+| Warm client build | Before (range) | After (range) | Time saved |
+| --- | ---: | ---: | ---: |
+| Clean | 15.447 (15.388–15.576) | 14.627 (14.575–14.638) | 5.3% |
+| After a help edit | 15.236 (15.171–15.306) | 14.353 (14.298–14.420) | 5.8% |
+
+The client built faster in every pair. Median peak memory for a clean
+build fell from 642 to 617 MiB. The binary grew by 41,384 bytes (0.27%).
+In a separate spot check of 100 invocations per variant after four
+warmups, median `help commands` time rose from 2.26 to 2.40 ms.
+The median for `--help` stayed near 2.21 ms. Both commands produced
+byte-identical output. These timings include process startup.
+
+### Choosing the changes
+
+In a separate diagnostic build of the original client, the checker took
+7.45 s and optimization took 3.24 s. Timing wrappers recorded 0.20 s
+in the native C compiler and 4.55 s in Clang, **including** 0.49 s in the
+linker. We timed the real executables on `PATH` and used Clang's `-B`
+option to route the link through the timed `ld`. The resulting binary
+matched the original byte for byte. With both changes the checker took
+6.11 s and optimization took 2.30 s. These individual instrumented builds
+guide the investigation. The paired runs above exclude tracing and wrappers.
+
+We also tested a single simplifier iteration. It reduced optimization
+time but changed code generation across the client. We kept the normal
+optimizer settings. Precompiling just the Unicode tables cost 5.81 s
+up front. A larger package containing JSON and Unicode failed the
+compiler's interface check for the layout of `UnicodeCase`. Neither
+package is required by the build.
+
+### Reproduce the paired builds
+
+Use a checkout containing both commits. The [runner](../comparison/bench_warm.py)
+creates two temporary clones and warms each once. They share a private
+compiler cache. The first revision alternates each round. Each timed build
+must record a base hit, and each edit must produce a different binary
+whose help shows the new heading.
+
+```sh
+make toolchain-release
+work=$(mktemp -d)
+python3 comparison/bench_warm.py 506fc00 c778866 --count 4 > "$work/compiler-warm.json"
+```
 
 ## Reproduce the study
 

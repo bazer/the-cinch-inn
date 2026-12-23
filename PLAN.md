@@ -202,7 +202,8 @@ release the room. A different task from the winner must return
 - [x] **8B.** Compare Cargo dev and release builds of the pinned seed.
   Measure setup cost and peak memory, estimate the number of edits to
   break even and [support both profiles](docs/development.md#choose-the-seed-compiler).
-- [ ] **8C.** Test focused changes based on measured compiler costs.
+- [x] **8C.** [Test focused changes](docs/compiler-study.md#stage-8c-reducing-the-work-per-build)
+  based on measured compiler costs.
   Keep changes that improve whole builds and preserve behavior and proofs.
 - [ ] **8D.** Evaluate cache reuse and a fast local test target. Check
   invalidation after edits, dependency changes and failed builds.
