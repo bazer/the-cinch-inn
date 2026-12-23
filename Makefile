@@ -118,15 +118,18 @@ bin/pause.so: tests/pause.c Makefile
 	mkdir -p bin
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared $< -ldl -o $@
 
-.PHONY: verify
-verify: test-domain verify-concurrency
+.PHONY: verify verify-proofs
+verify: verify-proofs verify-concurrency
+
+verify-proofs: test-domain
 	.tools/cinch check --deny-todo src/phase-codec.cinch
 	python3 tests/proofs.py
 
 .PHONY: verify-concurrency
+MODEL_TESTS ?= tests/concurrency.py
 verify-concurrency: .tools/cinch
 	.tools/cinch check --deny-todo src/concurrency.cinch
-	python3 tests/concurrency.py
+	python3 $(MODEL_TESTS)
 
 .PHONY: test-domain
 test-domain: bin/domain-tests

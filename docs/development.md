@@ -123,29 +123,38 @@ to `main`, version tags and manual dispatch. A new PR revision cancels an
 older run for that PR. Pushing a topic branch does not start a second run.
 Only publish artifacts after **every job** succeeds.
 
-- The build job uses the optimized Rust seed. The [tool archive](../scripts/ci-tools.sh)
-  contains the compiler, its release runtime, packages and notices, the
-  compiled base library and the private Git Inn reference tools. Its key
-  includes the bootstrap scripts, architecture, tool versions and checkout
-  path, which the seed embeds. A miss builds from pinned sources.
+- The build job restores a [tool archive](../scripts/ci-tools.sh) containing
+  Clang 19, Fish, Zsh, the release seed, its runtime, packages and notices,
+  the strict base library and the Git Inn reference tools. On a miss it
+  downloads packages using Ubuntu's signed indexes and extracts them in
+  the checkout. The runner supplies SQLite headers and Git completion.
+  No package installation runs on a hit. The cache key covers the platform,
+  architecture, compiler versions for the bootstrap, checkout path and
+  setup scripts. Change the key to refresh the archived Ubuntu packages.
   [PR caches](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)
-  cannot warm the default branch. The first run on `main` pays the
-  setup cost again and can supply the cache for subsequent PRs.
-- The seed includes `--deny-todo` in the base library's cache key.
-  On a cold run, checking a tiny standalone program with that flag builds
-  the strict base once. The seed's `base-artifact` command would build
-  the default profile and leave each parallel job to rebuild the strict
-  base. In the build step, check for `cinch: base artifact: hit` on all
-  six builds and checks, including on the first run after a cache miss.
-- Every run builds Git Cinch from source. Domain tests, proofs, models and
-  platform probes can run alongside that build. The same job runs the CLI,
-  shell completion and release tests. The cache excludes client outputs,
-  test results and pools.
-- Three jobs take the same client, test library and reference tools from
-  that run's `clients` artifact. They split the comparison, pool, recovery,
-  schema, sync, handoff and SSH suites across runners. The Make `-o` flags
-  prevent rebuilding the transferred files. The process tests still use
-  separate disposable pools. Parallel jobs can use more runner minutes.
+  cannot warm the default branch. The first run on `main` pays setup again.
+- Before archiving the tools, CI checks a standalone program with
+  `--deny-todo` to populate the strict Cinch base library. Client builds,
+  tests and disposable pools stay out of this cache. The build job compiles
+  the client once per run and checks installation, completions and the
+  release package. It hands off both clients and the test pause library
+  together in a single Zstandard-compressed tar file.
+- Verification, comparisons and SSH start independently after the build.
+  Verification restores the same tools, with a source build as fallback.
+  Proof checks wait for the domain tests. The concurrency models use
+  distinct temporary directories for the retry and ownership variants.
+  The two counterexamples run separately. All inspections still use
+  `--model-fail-on-capped`.
+- The [CI runner](../comparison/ci_tests.py) discovers every
+  `comparison/test_*.py` case. It sorts their IDs and assigns every fifth
+  case to the same job. The stride follows the GitHub matrix size. Four
+  worker processes per job take the next case as they finish. Each fixture
+  has a new working repository and a bare server with copied Git objects.
+  The local Make targets still run their named suites directly.
+- The SSH job also runs the booking history comparison. The [SSH script](../tests/ssh.sh)
+  caches only the empty image built from the pinned Dockerfile. Every run
+  starts a fresh container with loopback only, temporary keys and a new
+  agent. Local runs still build and remove their own image by default.
 - On PRs and ordinary pushes to `main`, the [upload-pack fixture](../comparison/alarm_upload.py)
   checks the timeout supervisor's arguments, sends it an early alarm and
   requires termination of the stalled transport. The test checks the
@@ -155,7 +164,8 @@ Only publish artifacts after **every job** succeeds.
 
 To evaluate latency, report the wall time from workflow creation through
 completion, the cache hit or miss and the interval from the first behavior
-job starting through the last one finishing. Sum job durations separately
+job starting through the last one finishing. Include the separate SSH job
+in the behavior interval. Sum job durations separately
 to estimate runner use. See the [measured PR runs](compiler-study.md#pull-request-latency)
 for examples of cold and warm runs on the same commit.
 

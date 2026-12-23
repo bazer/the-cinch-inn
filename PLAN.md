@@ -210,6 +210,20 @@ release the room. A different task from the winner must return
 - [x] **8E.** [Repeat measurements and run the complete verification suite](docs/compiler-study.md#stage-8e-build-test-and-ci-times).
   Publish results and separate time to first feedback from full CI time.
 
+### 9. Reduce end-to-end Linux CI latency
+
+Target a complete warm PR run under 60 seconds with the existing checks.
+Measure cold setup separately and include queue time on first attempts.
+
+- [x] **9A.** Prepare the missing Linux tools on a cache miss and reuse them
+  with the pinned compiler, reference client and strict base library.
+- [x] **9B.** Separate the client build from proof and model verification.
+  Run independent checks concurrently and preserve the counterexamples.
+- [x] **9C.** Keep independent Git fixtures, cache the empty SSH image and
+  distribute all comparison cases across workers.
+- [ ] **9D.** [Minimize transfers and measure the complete workflow](docs/development.md#linux-ci)
+  with cold and warm caches on the same revision.
+
 ## Evidence required for each stage
 
 Run the relevant checks in CI, review the diff and retain a regression
