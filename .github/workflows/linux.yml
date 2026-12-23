@@ -89,8 +89,7 @@ jobs:
           CINCH_FISH_DATA: ${{ github.workspace }}/.tools/linux/usr/share/fish
         shell: bash
         run: |
-          python3 tests/cli.py
-          make -j2 test-completions test-release TAG="$RELEASE_TAG"
+          make -j3 --output-sync=target test-cli test-completions test-release TAG="$RELEASE_TAG"
           # Send test sources from this checkout once, excluding Git metadata
           # and generated files other than the explicit runtime dependencies.
           git ls-files -z | tar --zstd -cf clients.tar.zst \

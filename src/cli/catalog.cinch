@@ -83,7 +83,7 @@ catalog =
     topic "leave" "" "Return your room" personal "leave"
       "Save your work on a task branch first. Check for free in the reply.",
     topic "retry" "" "Complete an interrupted booking or return" personal "retry"
-      "Fix the cause and check that the previous command and Git have stopped.",
+      "Check that the previous command and Git have stopped.\nFix the cause, then retry with the original session.",
     topic "status" "[ROOM]" "Show room availability and current bookings" ("--fast" : "--stale-minutes" : view)
       "status repo-0" "Use --fast to skip Git checks. An unreserved room may be unavailable.\nA stale heartbeat never releases a room.",
     topic "history" "[ROOM]" "Show recent activity" ("--owner" : "--limit" : "--before" : "--include-heartbeats" : view)

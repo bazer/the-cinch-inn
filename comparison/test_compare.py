@@ -50,9 +50,16 @@ class ComparisonTest(unittest.TestCase):
         verify_reference()
 
     def test_shards_cover_each_case_once(self):
-        cases = list(range(23))
+        cases = [f"example.Case.test_{i}" for i in range(20)] + [
+            "example.Case.test_reference", "example.Case.test_commands_through_git",
+            "example.Case.test_booking_and_return",
+        ]
         for count in (1, 5, 6, 7, 23):
-            self.assertCountEqual([c for i in range(count) for c in shard(cases, i, count)], cases)
+            groups = [shard(cases, i, count) for i in range(count)]
+            self.assertTrue(all(groups))
+            self.assertCountEqual([case for group in groups for case in group], cases)
+            self.assertEqual(groups, [shard(cases[::-1], i, count) for i in range(count)])
+        self.assertCountEqual([shard(cases, i, 3)[0] for i in range(3)], cases[-3:])
         for index, count in [(-1, 1), (0, 0), (1, 1), (0, 24)]:
             with self.assertRaises(ValueError):
                 shard(cases, index, count)
