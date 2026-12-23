@@ -225,6 +225,17 @@ Measure cold setup separately and include queue time on first attempts.
   with cold and warm caches on the same revision. With warm tools, the
   run took 73 s when compiling the client and 49 s when reusing it.
 
+### 10. Reuse compiler work across builds
+
+- [x] **10A.** Retain a [prebuilt release seed](docs/development.md#prebuilt-release-seed)
+  independently of the Linux tools cache. Verify its origin, version and
+  digest and keep the pinned source bootstrap available.
+- [x] **10B.** [Measure instantiation reuse](docs/compiler-study.md#stage-10-compiler-reuse)
+  after a source edit. Check that the executable and manifest match a
+  fresh build. Restore only compiler objects on a partial client cache hit.
+- [ ] **10C.** Measure the complete PR workflow after source edits and
+  work toward 60 seconds with the full set of checks.
+
 ## Evidence required for each stage
 
 Run the relevant checks in CI, review the diff and retain a regression

@@ -4,9 +4,18 @@
 set -euo pipefail
 archive=${RUNNER_TEMP:?}/cinch-tools.tar
 prefix=$PWD/.tools/linux
+revision=$(sed -n 's/^revision=//p' scripts/toolchain.sh)
+root=.tools/cinch-$revision
+
+check_seed() {
+    test "$(readlink .tools/cinch)" = "cinch-$revision/seed/target/release/cinch"
+    test -x .tools/cinch
+    test -s "$root/seed/runtime/target/release/libcinchruntime.a"
+}
+
 if [[ ${1:-} == true ]]; then
     tar xf "$archive"
-    test -x .tools/cinch
+    check_seed
     test -x .tools/reference/git-inn
     touch -c .tools/cinch .tools/reference/git-inn
 else
@@ -32,16 +41,34 @@ echo "LD_LIBRARY_PATH=$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
 printf '%s\n' "$prefix/usr/bin" "$prefix/bin" >> "$GITHUB_PATH"
 
 if [[ ${1:-} != true ]]; then
-    make toolchain-release .tools/reference/git-inn
+    if [[ -f $RUNNER_TEMP/cinch-seed.tar ]]; then
+        tar xf "$RUNNER_TEMP/cinch-seed.tar"
+        echo 'Using the prebuilt release seed'
+        check_seed
+        touch -c .tools/cinch
+    else
+        make toolchain-release
+        check_seed
+    fi
+    make .tools/reference/git-inn
     # The base-artifact command uses the default profile. Warm the strict
     # profile used by every parallel build and check instead.
     probe=$(mktemp -d "$RUNNER_TEMP/cinch-base.XXXXXXXX")
     trap 'rm -rf -- "$probe"' EXIT
     printf 'main: Int\nmain = 0\n' > "$probe/main.cinch"
     CINCH_DEBUG_BASE_ARTIFACT=1 .tools/cinch check --deny-todo "$probe/main.cinch"
-    # Keep only installed dependencies, before compiling any project code.
-    root=.tools/$(readlink .tools/cinch | cut -d/ -f1)
-    tar cf "$archive" .tools/linux .tools/cinch .tools/reference .tools/shared/base-artifact \
-        "$root"/{LICENSE,tooling/data/unicode17-BSD-LICENSE.txt,packages} \
-        "$root"/seed/target/release/cinch "$root"/seed/runtime/target/release/libcinchruntime.a
+fi
+
+# Archive the same seed in both layers. The long-lived bundle has no
+# application, Ubuntu packages, reference client or generated base objects.
+if [[ ${1:-} != true || -n ${PUBLISH_SEED:-} ]]; then
+    seed=(.tools/cinch
+        "$root"/{LICENSE,tooling/data/unicode17-BSD-LICENSE.txt,packages}
+        "$root"/seed/target/release/cinch "$root"/seed/runtime/target/release/libcinchruntime.a)
+    if [[ ${1:-} != true ]]; then
+        tar cf "$archive" .tools/linux .tools/reference .tools/shared/base-artifact "${seed[@]}"
+    fi
+    if [[ -n ${PUBLISH_SEED:-} ]]; then
+        tar cf "$RUNNER_TEMP/cinch-seed.tar" "${seed[@]}"
+    fi
 fi

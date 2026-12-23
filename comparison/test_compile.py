@@ -1,16 +1,75 @@
 """Check the compiler measurement protocol without timing CI runners."""
 
+import hashlib
+import io
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
+import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
+import zipfile
 
 from bench_compile import benchmark
 from compile_report import STAGES, break_even, summarize
 from compile_trace import parse_trace
 from compare import ROOT, environment
+
+
+sys.path.insert(0, str(ROOT / "scripts"))
+import ci_seed
+
+
+class PrebuiltSeed(unittest.TestCase):
+    def test_seed_recipe_and_install_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("first", "second"):
+                (root / name / "scripts").mkdir(parents=True)
+                (root / name / "scripts/toolchain.sh").write_text("revision=one")
+            first = root / "first"
+            original = ci_seed.seed_name(first)
+            self.assertNotEqual(original, ci_seed.seed_name(root / "second"))
+            (first / "scripts/reference.sh").write_text("another client")
+            self.assertEqual(original, ci_seed.seed_name(first))
+            (first / "scripts/toolchain.sh").write_text("revision=two")
+            self.assertNotEqual(original, ci_seed.seed_name(first))
+
+    def test_only_successful_main_builds_can_supply_the_seed(self):
+        ref = dict(id=17, head_sha="abc", head_branch="main", repository_id=1, head_repository_id=1)
+        item = dict(name="seed", expired=False, workflow_run=ref)
+        run = dict(event="push", path=".github/workflows/linux.yml", conclusion="success",
+                   head_branch="main", head_sha="abc")
+        for bad in (dict(expired=True), dict(name="old"), dict(workflow_run=None),
+                    dict(workflow_run=dict(ref, head_repository_id=2)),
+                    dict(workflow_run=dict(ref, head_branch="topic"))):
+            with patch.object(ci_seed, "metadata", return_value={"artifacts": [item | bad]}):
+                self.assertIsNone(ci_seed.find_seed("seed", 1))
+        for bad in (dict(event="pull_request"), dict(path="other"), dict(head_branch="topic"),
+                    dict(head_sha="other"), dict(conclusion="failure"), dict(conclusion=None), {}):
+            with patch.object(ci_seed, "metadata", side_effect=[{"artifacts": [item]}, run | bad]):
+                self.assertEqual(ci_seed.find_seed("seed", 1), None if bad else item)
+
+    def test_verify_before_writing_seed(self):
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as archive:
+            archive.writestr("cinch-seed.tar", b"seed")
+        item = dict(id=42, digest="sha256:" + hashlib.sha256(data.getvalue()).hexdigest())
+
+        def download(command, *, stdout, **kwargs):
+            stdout.write(data.getvalue())
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(ci_seed, "api", return_value=[]), \
+                patch.object(subprocess, "run", side_effect=download):
+            tar = Path(tmp) / "cinch-seed.tar"
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                ci_seed.restore(dict(item, digest="wrong"), tar)
+            self.assertFalse(tar.exists())
+            ci_seed.restore(item, tar)
+            self.assertEqual(tar.read_bytes(), b"seed")
 
 
 class CompilerStudy(unittest.TestCase):
@@ -23,8 +82,9 @@ class CompilerStudy(unittest.TestCase):
                 subprocess.run(["git", *args], cwd=root, env=env, check=True)
 
             def key():
-                return subprocess.check_output(["bash", ROOT / "scripts/ci-client-key.sh"],
-                                               cwd=root, env=env, text=True).strip()
+                result = subprocess.check_output(["bash", ROOT / "scripts/ci-client-key.sh"],
+                                                 cwd=root, env=env, text=True, stderr=subprocess.PIPE)
+                return dict(line.split("=", 1) for line in result.splitlines())
 
             git("init", "-q", "--template=")
             inputs = ["src/main.cinch", "Makefile", "scripts/toolchain.sh", ".github/workflows/linux.yml",
@@ -39,19 +99,81 @@ class CompilerStudy(unittest.TestCase):
             (root / "cc").chmod(0o700)
             git("add", *inputs[:4])
             original = key()
-            self.assertRegex(original, r"^[0-9a-f]{64}$")
+            self.assertEqual(set(original), {"objects", "client"})
+            for value in original.values():
+                self.assertRegex(value, r"^[0-9a-f]{64}$")
             (root / "README.md").write_text("new instructions")
             git("add", "README.md")
             for name in inputs:
                 path = root / name
                 path.write_text("changed")
-                self.assertNotEqual(key(), original, name)
+                changed = key()
+                self.assertNotEqual(changed, original, name)
+                self.assertEqual(changed["objects"] != original["objects"], name.startswith(".tools/"), name)
                 path.write_text("")
             self.assertEqual(key(), original)
+            env["ImageVersion"] = "new-image"
+            self.assertNotEqual(key()["objects"], original["objects"])
+            del env["ImageVersion"]
             git("mv", "src/main.cinch", "src/other.cinch")
             self.assertNotEqual(key(), original)
+            (root / "src/other.cinch").unlink()
+            with self.assertRaises(subprocess.CalledProcessError):
+                key()
             git("rm", "-qf", "src/other.cinch")
             self.assertNotEqual(key(), original)
+
+    def test_partial_client_hit_rebuilds_and_drops_unused_objects(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            env = environment(root) | {"RUNNER_TEMP": tmp}
+            objects = root / ".tools/shared/instantiation"
+            used, stale = (objects / (letter * 64) for letter in "ab")
+            client = root / "bin/git-cinch"
+            manifest = root / "src/build/main.manifest.json"
+            for folder in (client.parent, manifest.parent, root / "scripts"):
+                folder.mkdir(parents=True)
+            (root / "Makefile").write_text("all: bin/git-cinch\n")
+            # A build must see the compiler objects, never the old client.
+            (root / "scripts/ci-make.sh").write_text("""set -eu
+test ! -e bin/git-cinch
+test ! -e src/build/main.manifest.json
+test -s "$USED/instantiation.o"
+test -s "$USED/build/package.cpk"
+echo rebuilt > bin/git-cinch
+chmod +x bin/git-cinch
+echo fresh > src/build/main.manifest.json
+echo "$USED/instantiation.o" > bin/git-cinch.ll.query-cache.json.instantiations
+""")
+
+            def build(reuse):
+                subprocess.run(["bash", ROOT / "scripts/ci-client.sh"], cwd=root, check=True,
+                               env=env | {"REUSE_CLIENT": reuse, "USED": str(used)})
+
+            for folder in (used, stale):
+                (folder / "build").mkdir(parents=True)
+                for file in ("instantiation.ll", "instantiation.o", "build/package.cpk"):
+                    (folder / file).write_text("compiler output")
+            client.write_text("old")
+            manifest.write_text("old")
+            with tarfile.open(root / "cinch-client.tar", "w") as archive:
+                for path in (client, manifest, objects):
+                    archive.add(path, path.relative_to(root))
+            shutil.rmtree(objects)
+            client.unlink()
+            manifest.unlink()
+            build("false")
+            with tarfile.open(root / "cinch-client.tar") as archive:
+                files = {entry.name for entry in archive if entry.isfile()}
+                self.assertEqual(files, {str(path.relative_to(root)) for path in
+                                         (client, manifest, used / "instantiation.o", used / "build/package.cpk")})
+            shutil.rmtree(objects)
+            client.unlink()
+            manifest.unlink()
+            build("true")
+            self.assertEqual(client.read_text(), "rebuilt\n")
+            self.assertEqual(manifest.read_text(), "fresh\n")
+            self.assertFalse(objects.exists())
 
     def test_removed_imports_invalidate_local_builds(self):
         # Set up an up-to-date build without running the compiler or downloading tools.
