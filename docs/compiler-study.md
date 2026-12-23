@@ -145,6 +145,41 @@ work=$(mktemp -d)
 python3 comparison/bench_warm.py 506fc00 c778866 --count 4 > "$work/compiler-warm.json"
 ```
 
+## Stage 8D. Local tests
+
+[`make test-fast`](development.md#local-test-loop) keeps the existing Make
+and Cinch caches and reruns the tests every time. We measured the whole
+command on the same host with the release seed, a warm base library, a
+primed client and domain executable, and disposable Git fixtures on tmpfs.
+The reference client was absent. Five unchanged runs took 3.93, 3.92,
+3.92, 3.93 and 3.97 seconds. Each edit below was measured once.
+
+| Input to `make test-fast` | Compiler work | Seconds |
+| --- | --- | ---: |
+| Unchanged, median | Make skipped compilation | 3.93 |
+| Touch the catalog or append a comment | Cinch verified the cached output | 4.20 each |
+| Add a string constant to `src/native/linux.c` | Recompile one object and relink from cached LLVM IR | 8.59 |
+| Change the help heading in `src/cli/catalog.cinch` | Rebuild client using the cached base library | 18.32 |
+
+To inspect a run, set `CINCH_DEBUG_QUERY_CACHE=1` and
+`CINCH_DEBUG_BASE_ARTIFACT=1` in the environment. The comment preserved
+the client digest. The new heading appeared in `--help`. The string
+constant appeared in the binary and disappeared when the C edit was undone.
+
+The relink after undoing the C edit produced a different digest from a
+full compile of the same source. We recorded Clang's arguments for both
+builds. The seed placed `base.o` before the 32 instantiation objects on
+a full compile and after them on an IR cache hit. Moving that one argument
+back and replaying the link reproduced the full build byte for byte.
+Use a clean project build for binary comparisons.
+
+Deleting an imported file used to leave Make with fewer prerequisites
+and an apparently current client. The build now tracks module directories
+as well as individual sources. Removing the catalog failed twice in a row
+before the client tests could run. Restoring it allowed a cache hit.
+A syntax error also stopped the run. Repairing the file and restoring the
+original heading reproduced the original client digest without cleaning.
+
 ## Reproduce the study
 
 Use a fresh checkout with the [Linux development tools](../README.md#build-and-try-it).

@@ -15,8 +15,10 @@ toolchain-dev toolchain-release:
 	./scripts/reference.sh
 
 native := bin/linux.o bin/sqlite.o bin/terminal.o
-application := src/main.cinch src/create.cinch \
-	$(wildcard src/platform/*.cinch src/storage/*.cinch src/domain/*.cinch src/cli/*.cinch src/booking/*.cinch src/pool/*.cinch src/terminal/*.cinch)
+# A removed import disappears from wildcard results. Track its directory too.
+module_dirs := $(addprefix src/,platform storage domain cli booking pool terminal)
+application := src/main.cinch src/create.cinch $(module_dirs) \
+	$(wildcard $(addsuffix /*.cinch,$(module_dirs)))
 
 bin/%.o: src/native/%.c Makefile
 	mkdir -p bin
@@ -53,6 +55,10 @@ test-release: package .tools/reference/git-inn
 
 test: verify probes compare test-recovery test-pools test-schema test-handoff test-sync
 	python3 tests/cli.py
+
+.PHONY: test-fast
+test-fast: test-recovery test-domain
+	python3 tests/cli.py CliTest
 
 .PHONY: test-completions
 test-completions: bin/git-cinch
@@ -126,7 +132,7 @@ verify-concurrency: .tools/cinch
 test-domain: bin/domain-tests
 	./bin/domain-tests
 
-bin/domain-tests: src/domain-tests.cinch $(wildcard src/domain/*.cinch) .tools/cinch Makefile
+bin/domain-tests: src/domain-tests.cinch src/domain $(wildcard src/domain/*.cinch) .tools/cinch Makefile
 	mkdir -p bin
 	.tools/cinch build --deny-todo $< -o $@
 	test -x $@ && touch $@

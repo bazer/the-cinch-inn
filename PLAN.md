@@ -205,8 +205,8 @@ release the room. A different task from the winner must return
 - [x] **8C.** [Test focused changes](docs/compiler-study.md#stage-8c-reducing-the-work-per-build)
   based on measured compiler costs.
   Keep changes that improve whole builds and preserve behavior and proofs.
-- [ ] **8D.** Evaluate cache reuse and a fast local test target. Check
-  invalidation after edits, dependency changes and failed builds.
+- [x] **8D.** [Evaluate cache reuse and a fast local test target](docs/compiler-study.md#stage-8d-local-tests).
+  Check invalidation after edits, dependency changes and failed builds.
 - [ ] **8E.** Repeat measurements and run the complete verification suite.
   Publish results and separate time to first feedback from full CI time.
 
