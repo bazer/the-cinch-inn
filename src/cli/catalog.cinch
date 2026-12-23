@@ -154,16 +154,18 @@ brief entry =
   if string-has-substring " " name && not (elem entry.key ["book", "help", "help commands"]) then ""
   else string-concat-all [heading, "  ", pad 16 name, entry.summary]
 
-overview: String
-overview = string-concat-all [
+-- Take the entries as input so the checker does not evaluate the whole
+-- catalog when it checks these two help pages.
+overview: List Topic -> String
+overview entries = string-concat-all [
   "The Cinch Inn — Use private pools and independent clones on a local filesystem.\n",
   "Usage  git cinch [--pool PATH] COMMAND [OPTIONS]\n",
-  string-concat-all (map brief catalog), "\n"]
+  string-concat-all (map brief entries), "\n"]
 
-command-index: String
-command-index = string-concat-all [
+command-index: List Topic -> String
+command-index entries = string-concat-all [
   "git cinch [--pool PATH] COMMAND [OPTIONS]\nUse git cinch help COMMAND or git cinch COMMAND -h for examples.",
-  string-concat-all (map index-line catalog), "\n  ", triples, "\n"]
+  string-concat-all (map index-line entries), "\n  ", triples, "\n"]
 
 page: Topic -> String
 page entry =

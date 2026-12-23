@@ -45,6 +45,12 @@ class CliTest(unittest.TestCase):
             "inn_millis", "inn_exists", "inn_legacy_root", "inn_stdout_terminal", "inn_columns", "inn_step", "inn_column", "inn_changes", "inn_current",
         })
 
+    def test_terminal_width_dependencies(self):
+        manifest = json.loads((ROOT / "src/build/main.manifest.json").read_text())
+        modules = {item["module"] for item in manifest["modules"]}
+        self.assertIn("data/unicode/kernel", modules)
+        self.assertNotIn("data/unicode/names", modules)
+
     def test_coexistence(self):
         self.assertEqual(list(self.bin.iterdir()), [self.bin / "git-cinch"])
         for paths in [[self.bin], [REFERENCE], [self.bin, REFERENCE], [REFERENCE, self.bin]]:

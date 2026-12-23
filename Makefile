@@ -22,10 +22,11 @@ bin/%.o: src/native/%.c Makefile
 	mkdir -p bin
 	$(CC) -std=c11 -Wall -Wextra -Werror -c $< -o $@
 
-# Use the Unicode width implementation shipped with the pinned compiler.
+# Import the same mark predicate directly, without the named Unicode tables.
 src/build/width.cinch: .tools/cinch Makefile
 	mkdir -p $(@D)
-	cp ".tools/$$(readlink .tools/cinch | cut -d/ -f1)/packages/terminal-ui/src/terminal-ui/width.cinch" $@
+	sed 's|^import data/unicode (unicode-is-mark-code)$$|import data/unicode/kernel (unicode-is-mark-code)|' \
+		".tools/$$(readlink .tools/cinch | cut -d/ -f1)/packages/terminal-ui/src/terminal-ui/width.cinch" > $@
 
 bin/git-cinch: $(application) $(native) .tools/cinch src/build/width.cinch Makefile
 	mkdir -p bin
