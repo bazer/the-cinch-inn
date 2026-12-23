@@ -194,6 +194,21 @@ release the room. A different task from the winner must return
   [Verify a clean install and uninstall](tests/release.py) leave the
   existing `git inn` working.
 
+### 8. Reduce compile time and shorten the development cycle
+
+- [x] **8A.** [Measure native builds](docs/compiler-study.md) with cold and warm
+  caches, unchanged sources and one edited help heading. Profile driver
+  phases, modules and declarations independently of the timed series.
+- [x] **8B.** Compare Cargo dev and release builds of the pinned seed.
+  Measure setup cost and peak memory, estimate the number of edits to
+  break even and [support both profiles](docs/development.md#choose-the-seed-compiler).
+- [ ] **8C.** Test focused changes based on measured compiler costs.
+  Keep changes that improve whole builds and preserve behavior and proofs.
+- [ ] **8D.** Evaluate cache reuse and a fast local test target. Check
+  invalidation after edits, dependency changes and failed builds.
+- [ ] **8E.** Repeat measurements and run the complete verification suite.
+  Publish results and separate time to first feedback from full CI time.
+
 ## Evidence required for each stage
 
 Run the relevant checks in CI, review the diff and retain a regression

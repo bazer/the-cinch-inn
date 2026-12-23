@@ -1,9 +1,12 @@
-.PHONY: all toolchain test install clean
+.PHONY: all toolchain toolchain-dev toolchain-release test install clean
 .DELETE_ON_ERROR:
 
 all: bin/git-cinch
 
 toolchain: .tools/cinch
+
+toolchain-dev toolchain-release:
+	./scripts/toolchain.sh $(@:toolchain-%=%)
 
 .tools/cinch: scripts/toolchain.sh
 	./scripts/toolchain.sh
@@ -136,6 +139,7 @@ probes: bin/probe
 compare: compare-lifecycle
 	python3 comparison/test_compare.py
 	python3 comparison/test_bench.py
+	python3 comparison/test_compile.py
 	python3 comparison/test_results.py
 	python3 comparison/test_help.py
 	python3 comparison/test_public.py

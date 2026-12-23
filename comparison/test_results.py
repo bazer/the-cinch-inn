@@ -7,6 +7,7 @@ from pathlib import Path
 import unittest
 
 from bench_report import tables
+import compile_report
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "comparison/results"
@@ -29,6 +30,23 @@ class PublishedResults(unittest.TestCase):
             self.assertIn(revision, report)
         for table in tables(build, runtime, sources).split("\n\n"):
             self.assertIn(table, report)
+
+    def test_compiler_study(self):
+        builds, traces = load("compiler-builds"), load("compiler-traces")
+        report = (ROOT / "docs/compiler-study.md").read_text()
+        self.assertEqual((builds["count"], traces["count"]), (3, 3))
+        self.assertIn(builds["revision"], report)
+        self.assertIn(compile_report.build_table(builds), report)
+        self.assertIn(compile_report.phase_table(builds, traces), report)
+        self.assertEqual(compile_report.break_even(compile_report.summarize(builds)), 3)
+        samples = builds["samples"] + traces["samples"]
+        self.assertEqual(len({s["sha256"] for s in samples if s["stage"] != "edit"}), 1)
+        self.assertEqual(len({s["sha256"] for s in samples if s["stage"] == "edit"}), 1)
+        for sample in traces["samples"]:
+            for key in ("modules", "declarations"):
+                hits = sample["trace"][key]["top_us"]
+                self.assertEqual(len(hits), 10)
+                self.assertGreater(min(hits.values()), 0)
 
     def test_workflow_intervals(self):
         report = (ROOT / "docs/comparison.md").read_text()
