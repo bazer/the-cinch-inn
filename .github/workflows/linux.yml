@@ -40,6 +40,8 @@ jobs:
       - name: Prepare the toolchain
         run: bash scripts/ci-tools.sh "${{ steps.cache.outputs.cache-hit }}"
       - name: Build the client, verify proofs and inspect models
+        env:
+          CINCH_DEBUG_BASE_ARTIFACT: '1'
         run: make -j3 --output-sync=target all bin/pause.so verify probes
       - name: Test installation, shell completions and the release package
         run: |
@@ -72,8 +74,8 @@ jobs:
       matrix:
         suites:
           - compare test-schema test-recovery
-          - test-pools
-          - test-sync test-handoff test-ssh
+          - pool-setup pool-maintenance pool-sources
+          - pool-transport test-sync test-handoff test-ssh
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
