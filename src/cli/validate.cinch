@@ -98,13 +98,13 @@ route words flags =
     "help" : rest ->
       if not (allowed flags ["--pool", "--help", "-h"]) then Err "Use git cinch help COMMAND."
       else case rest of
-        [] -> Ok (Help overview)
-        ["commands"] -> Ok (Help command-index)
+        [] -> Ok (Help (overview catalog))
+        ["commands"] -> Ok (Help (command-index catalog))
         _ -> help (string-join rest " ")
     _ ->
       if contextual && has flags "--path" then Err "Use --path only with room."
       else if is-empty words then
-        if contextual || allowed flags ["--pool"] then Ok (Help overview)
+        if contextual || allowed flags ["--pool"] then Ok (Help (overview catalog))
         else Err "Expected a command. Run git cinch -h."
       else if contextual then help (topic-name words)
       else regular words flags
