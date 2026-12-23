@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from ci_tests import shard
+from ci_tests import select, shard
 from compare import (CINCH, REFERENCE, compare, invoke, lifecycle, normalize,
                      require, seed, verify_reference)
 
@@ -60,6 +60,11 @@ class ComparisonTest(unittest.TestCase):
             self.assertCountEqual([case for group in groups for case in group], cases)
             self.assertEqual(groups, [shard(cases[::-1], i, count) for i in range(count)])
         self.assertCountEqual([shard(cases, i, 3)[0] for i in range(3)], cases[-3:])
+        reference = ["example.ReferenceTest.test_first", "other.ReferenceTest.test_second"]
+        suite = cases + reference
+        self.assertEqual(select(suite, None), suite)
+        self.assertEqual(select(suite, "reference"), reference)
+        self.assertEqual(select(suite, "client"), cases)
         for index, count in [(-1, 1), (0, 0), (1, 1), (0, 24)]:
             with self.assertRaises(ValueError):
                 shard(cases, index, count)

@@ -58,6 +58,7 @@ class HelpTest(unittest.TestCase):
                     if topic in ("pool", "maintenance") and "SECRET" in args:
                         continue
                     self.assertEqual(page, self.call(CINCH, *args))
+        self.assertIn("verify ownership before running git cinch resume", self.call(CINCH, "help", "room"))
         self.assertIn("retry with the original session", self.call(CINCH, "help", "retry"))
         self.assertIn("A stale heartbeat never releases a room.", self.call(CINCH, "status", "-h"))
         self.assertIn("Subcommands", self.call(CINCH, "pool", "-h"))

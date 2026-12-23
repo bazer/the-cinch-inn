@@ -77,7 +77,7 @@ catalog =
     topic "book" "TASK" "Book a clean room" ("--repo" : personal) "book \"Fix login\" --repo api"
       "Repeat the same task after a lost reply. Use a unique session per worker.",
     topic "room" "" "Show your current room" ("--path" : personal) "room --path"
-      "Check the booking without changing its heartbeat. Choose --path or --json.",
+      "Check the booking without changing its heartbeat. Choose --path or --json.\nIf the heartbeat is stale, verify ownership before running git cinch resume.",
     topic "resume" "" "Resume work and refresh your booking" personal "resume"
       "Run this with the same session in a new shell.",
     topic "leave" "" "Return your room" personal "leave"
