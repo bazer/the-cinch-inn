@@ -325,8 +325,27 @@ On the rerun, the SSH job took 30 s, including 9 s for the lifecycle
 and transport tests. The last comparison finished at 64 s. To shorten
 both paths, we bundled the tracked files with the clients, increased
 the number of comparison jobs from five to seven and ran the two SSH
-address formats concurrently. The first comparison job now handles the
+address formats concurrently. The first comparison job took over the
 release upload.
+
+Both runs on `4e668f3` passed all ten jobs with warm tools. The first
+rebuilt the SSH image. The rerun reused it. Both compiled the client.
+
+| Attempt | SSH image | First check | Behavior span | Whole run | Job sum |
+| --- | --- | ---: | ---: | ---: | ---: |
+| [First](https://github.com/bazer/the-cinch-inn/actions/runs/51359681869/attempts/1) | miss | 33 s | 34 s | 83 s | 236 s |
+| [Rerun](https://github.com/bazer/the-cinch-inn/actions/runs/51359681869/attempts/2) | hit | 41 s | 26 s | 77 s | 226 s |
+
+Excluding SSH, the seven comparison jobs spanned 26 s on both attempts
+and consumed 129 and 128 runner-seconds. The five on `81df91f` spanned
+24 and 25 s and consumed 110 and 111 runner-seconds. These are small
+samples on different runners. We returned to five jobs because the extra
+parallelism showed no time saving. We kept the single test archive and
+the four isolated SSH cases.
+
+The rerun spent 28 s compiling the same client. We added an
+[exact-input PR cache](development.md#linux-ci) for unchanged builds.
+Report runs that reuse the client separately from runs with source edits.
 
 ## Reproduce the study
 

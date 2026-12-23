@@ -140,13 +140,23 @@ Only publish artifacts after **every job** succeeds.
   `--deny-todo` to populate the strict Cinch base library. Keep the
   completion settings `CINCH_ZSH_ROOT` and `CINCH_FISH_DATA` local to
   the shell tests. The [seed](https://github.com/iand675/cinch/blob/65ea4eeaa34be0b5844f7129146261ee3b74182a/seed/src/base_artifact.rs#L174-L200)
-  hashes extra `CINCH_*` variables into the base library key. Look for
-  `base artifact: hit` with the same key in both build and verify logs.
+  hashes extra `CINCH_*` variables into the base library key. When the
+  client compiles, look for `base artifact: hit` with the same key in
+  both build and verify logs.
   The [Make wrapper](../scripts/ci-make.sh) warns if a job reports a miss
   or never reports a hit. Client builds, tests and disposable pools stay
   out of this cache.
-- The build job compiles the client once per run and checks installation,
-  completions and the release package. It bundles the tracked files from
+- A separate PR cache stores just the executable and its compiler manifest.
+  The build job always prepares the native objects and generated source.
+  The [client key](../scripts/ci-client-key.sh) covers the tool archive key,
+  runner image, tracked source paths and contents, Makefile, scripts, Linux
+  workflow, compiler, runtime, native objects, generated width module and
+  SQLite library. Only an exact PR hit can reuse the pair. Make checks the
+  restored target against the new checkout. Pushes to `main` always compile
+  and can populate the cache for later PRs. Tags and manual runs always
+  compile and bypass this cache. No test results are cached.
+- The build job checks installation, completions and the release package
+  on every run. It bundles the tracked files from
   `git ls-files -z`, the release package, the reference client and the test
   pause library in a single Zstandard-compressed tar file. The comparison
   and SSH jobs unpack it in empty workspaces. They need no Git checkout.
@@ -158,7 +168,7 @@ Only publish artifacts after **every job** succeeds.
   The two counterexamples run separately. All inspections still use
   `--model-fail-on-capped`.
 - The [CI runner](../comparison/ci_tests.py) discovers every
-  `comparison/test_*.py` case. It sorts their IDs and assigns every seventh
+  `comparison/test_*.py` case. It sorts their IDs and assigns every fifth
   case to the same job. The stride follows the GitHub matrix size. Four
   worker processes per job take the next case as they finish. Each fixture
   has a new working repository and a bare server with copied Git objects.
@@ -177,7 +187,8 @@ Only publish artifacts after **every job** succeeds.
   `TEST_FETCH_ALARM=1 make test-sync` to exercise the fast path locally.
 
 To evaluate latency, report the wall time from workflow creation through
-completion, the cache hit or miss and the interval from the first behavior
+completion, separate hits or misses for tools, client and SSH image,
+and the interval from the first behavior
 job starting through the last one finishing. Include the separate SSH job
 in the behavior interval. Sum job durations separately
 to estimate runner use. See the [stage 9 measurements](compiler-study.md#stage-9-linux-ci)

@@ -14,6 +14,45 @@ from compare import ROOT, environment
 
 
 class CompilerStudy(unittest.TestCase):
+    def test_ci_client_key_tracks_build_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            env = environment(root) | {"PATH": tmp + os.pathsep + os.defpath, "CINCH_CLANG": "cc"}
+
+            def git(*args):
+                subprocess.run(["git", *args], cwd=root, env=env, check=True)
+
+            def key():
+                return subprocess.check_output(["bash", ROOT / "scripts/ci-client-key.sh"],
+                                               cwd=root, env=env, text=True).strip()
+
+            git("init", "-q", "--template=")
+            inputs = ["src/main.cinch", "Makefile", "scripts/toolchain.sh", ".github/workflows/linux.yml",
+                      ".tools/seed/cinch", ".tools/seed/seed/runtime/target/release/libcinchruntime.a",
+                      "src/build/width.cinch", "bin/linux.o", "libsqlite3.so"]
+            for name in inputs:
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            (root / ".tools/cinch").symlink_to("seed/cinch")
+            (root / "cc").write_text("#!/bin/sh\necho libsqlite3.so\n")
+            (root / "cc").chmod(0o700)
+            git("add", *inputs[:4])
+            original = key()
+            self.assertRegex(original, r"^[0-9a-f]{64}$")
+            (root / "README.md").write_text("new instructions")
+            git("add", "README.md")
+            for name in inputs:
+                path = root / name
+                path.write_text("changed")
+                self.assertNotEqual(key(), original, name)
+                path.write_text("")
+            self.assertEqual(key(), original)
+            git("mv", "src/main.cinch", "src/other.cinch")
+            self.assertNotEqual(key(), original)
+            git("rm", "-qf", "src/other.cinch")
+            self.assertNotEqual(key(), original)
+
     def test_removed_imports_invalidate_local_builds(self):
         # Set up an up-to-date build without running the compiler or downloading tools.
         with tempfile.TemporaryDirectory() as tmp:
