@@ -13,7 +13,7 @@ REFERENCE = ROOT / ".tools/reference"
 GIT = shutil.which("git")
 
 
-class CliTest(unittest.TestCase):
+class InstalledClient(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="cinch cli ")
         self.addCleanup(tmp.cleanup)
@@ -32,6 +32,8 @@ class CliTest(unittest.TestCase):
         self.assertEqual(result.stderr if code == 0 else result.stdout, "")
         return result.stdout if code == 0 else result.stderr
 
+
+class CliTest(InstalledClient):
     def test_native_boundary(self):
         manifest = json.loads((ROOT / "src/build/main.manifest.json").read_text())
         assumptions = manifest["assumptions"]
@@ -50,14 +52,6 @@ class CliTest(unittest.TestCase):
         modules = {item["module"] for item in manifest["modules"]}
         self.assertIn("data/unicode/kernel", modules)
         self.assertNotIn("data/unicode/names", modules)
-
-    def test_coexistence(self):
-        self.assertEqual(list(self.bin.iterdir()), [self.bin / "git-cinch"])
-        for paths in [[self.bin], [REFERENCE], [self.bin, REFERENCE], [REFERENCE, self.bin]]:
-            if self.bin in paths:
-                self.assertEqual(self.cli(paths, "cinch", "--version"), "git-cinch 0.1.0\n")
-            if REFERENCE in paths:
-                self.assertEqual(self.cli(paths, "inn", "--version"), "git-inn 0.8.0\n")
 
     def test_help_and_identity(self):
         # Git intercepts "git cinch --help" before invoking the subcommand.
@@ -92,6 +86,16 @@ class CliTest(unittest.TestCase):
         self.cli([self.bin], "cinch", "--pool", str(data.parent), "status", code=2)
         self.assertEqual(database.read_bytes(), b"untouched")
         self.assertEqual(list(data.iterdir()), [database])
+
+
+class CoexistenceTest(InstalledClient):
+    def test_coexistence(self):
+        self.assertEqual(list(self.bin.iterdir()), [self.bin / "git-cinch"])
+        for paths in [[self.bin], [REFERENCE], [self.bin, REFERENCE], [REFERENCE, self.bin]]:
+            if self.bin in paths:
+                self.assertEqual(self.cli(paths, "cinch", "--version"), "git-cinch 0.1.0\n")
+            if REFERENCE in paths:
+                self.assertEqual(self.cli(paths, "inn", "--version"), "git-inn 0.8.0\n")
 
 
 if __name__ == "__main__":

@@ -73,9 +73,12 @@ make uninstall PREFIX="$prefix"
 
 Only `git-cinch` is installed. No aliases, shell startup files or other
 executables are changed. Load [optional shell completions](docs/completions.md)
-from the checkout for Bash, Zsh or Fish. Tests fetch a private copy of Git Inn 0.8.0.
-See [development notes](docs/development.md) for build details.
+from the checkout for Bash, Zsh or Fish. The full test suite fetches a
+private copy of Git Inn 0.8.0. See [development notes](docs/development.md)
+for build details.
 
+Run [`make test-fast`](docs/development.md#local-test-loop) between edits for
+domain, CLI, race and crash tests. It works offline after toolchain setup.
 Run `make test-domain` to exercise the [reservation model](docs/reservations.md)
 without a pool or a reference client. Run `make verify` to include the
 [proof checks](docs/proofs.md) and [concurrency models](docs/concurrency.md).

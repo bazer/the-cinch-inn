@@ -48,6 +48,20 @@ Both profiles use the same release runtime, standard library, client build
 flags and verification requirements. The [compiler study](compiler-study.md)
 covers the extra setup time and peak memory of the optimized compiler.
 
+### Local test loop
+
+Run `make test-fast` between edits. It builds the client, the test-only
+pause library and the domain executable as needed. Each invocation runs
+the domain examples, the full [recovery suite](recovery.md) in disposable
+local pools and the CLI tests for the manifest, help, identity and errors.
+It needs no reference client or network access once the toolchain is ready.
+
+Keep the build outputs between edits to [reuse the compiler cache](compiler-study.md#stage-8d-local-tests).
+If a client build fails, fix the error and rerun the same command.
+Use `make verify` for proofs and concurrency models. Run `make test` for
+the full suite, including verification, probes, Git Inn coexistence,
+behavior comparisons and the two-minute fetch timeout.
+
 ### Initial measurements
 
 On Linux x86-64 in a Debian container (Rust 1.99.1, Clang 21), one

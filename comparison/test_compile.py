@@ -14,6 +14,44 @@ from compare import ROOT, environment
 
 
 class CompilerStudy(unittest.TestCase):
+    def test_removed_imports_invalidate_local_builds(self):
+        # Set up an up-to-date build without running the compiler or downloading tools.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shutil.copy(ROOT / "Makefile", root)
+            shutil.copytree(ROOT / "src", root / "src", ignore=shutil.ignore_patterns("build"))
+            for name in ["scripts", ".tools", "bin", "src/build", "tests"]:
+                (root / name).mkdir()
+            (root / "scripts/toolchain.sh").touch()
+            (root / "tests/pause.c").touch()
+            compiler = root / ".tools/cinch"
+            compiler.write_text("#!/bin/sh\necho 'compile failed' >&2\nexit 1\n")
+            compiler.chmod(0o700)
+
+            def make(*args):
+                return subprocess.run(["make", "-s", *args], cwd=root, env=environment(root),
+                                      capture_output=True, text=True)
+
+            client, domain = "bin/git-cinch", "bin/domain-tests"
+            make("-t", client, domain, "bin/pause.so").check_returncode()
+            # Use explicit timestamps so the removals work on coarse filesystems.
+            for path in root.rglob("*"):
+                os.utime(path, (100, 100))
+            self.assertEqual(make("-q", client, domain).returncode, 0)
+            warm = make("-n", "test-fast")
+            warm.check_returncode()
+            self.assertNotIn(".tools/", warm.stdout)
+            self.assertIn("tests/cli.py CliTest", warm.stdout)
+
+            (root / "src/cli/catalog.cinch").unlink()
+            failed = make("test-fast")
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertIn("compile failed", failed.stderr)
+            self.assertEqual(make("-q", client).returncode, 1, "Must retry after failure")
+            self.assertEqual(make("-q", domain).returncode, 0)
+            (root / "src/domain/reservation.cinch").unlink()
+            self.assertEqual(make("-q", domain).returncode, 1)
+
     def test_profile_selection_and_failure(self):
         # Exercise the actual Make targets without downloads or Rust compilation.
         with tempfile.TemporaryDirectory() as tmp:
