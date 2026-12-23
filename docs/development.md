@@ -156,7 +156,8 @@ Only publish artifacts after **every job** succeeds.
 To evaluate latency, report the wall time from workflow creation through
 completion, the cache hit or miss and the interval from the first behavior
 job starting through the last one finishing. Sum job durations separately
-to estimate runner use.
+to estimate runner use. See the [measured PR runs](compiler-study.md#pull-request-latency)
+for examples of cold and warm runs on the same commit.
 
 ## Package and verify a release
 

@@ -34,7 +34,7 @@ def output(cwd, env, *args):
                           text=True, timeout=120).stdout.strip()
 
 
-def measure_stage(repo, name, env, stage, *, log=None):
+def measure_stage(repo, name, env, stage, *, log=None, command=None):
     executable = repo / "bin" / ("git-" + name)
     marker = "Usage  git " + name
     modified = "Benchmark usage  git " + name
@@ -44,7 +44,7 @@ def measure_stage(repo, name, env, stage, *, log=None):
         require(original.count(marker) == 1, "Expected one help heading")
         catalog.write_text(original.replace(marker, modified))
     before = executable.stat().st_mtime_ns if executable.is_file() else None
-    proc = subprocess.run([sys.executable, "-c", TIMED_BUILD, *TARGETS[name]], env=env,
+    proc = subprocess.run([sys.executable, "-c", TIMED_BUILD, *(command or TARGETS[name])], env=env,
                           cwd=repo, capture_output=True, text=True, timeout=900)
     if log is not None:
         log.write(proc.stderr)

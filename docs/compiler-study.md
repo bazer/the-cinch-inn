@@ -5,6 +5,8 @@ from 79.9 s to 16.3 s. It also cost 232 s more to compile and used about
 11.3 GiB peak memory during bootstrap. The [profile switch](development.md#choose-the-seed-compiler)
 is opt-in for local builds. New checkouts default to dev. [Linux CI](development.md#linux-ci)
 now caches the release seed for reuse across builds.
+The [final measurements](#stage-8e-build-test-and-ci-times) include
+the local test loop and the time until every PR check finished.
 
 We measured [Git Cinch 0.1.0](https://github.com/bazer/the-cinch-inn/tree/ad61712c839fdf3dc886b7bfdce4e9942d33560c)
 on 23 December 2026 in a rootless Debian container on a Ryzen 9 5900X
@@ -179,6 +181,105 @@ as well as individual sources. Removing the catalog failed twice in a row
 before the client tests could run. Restoring it allowed a cache hit.
 A syntax error also stopped the run. Repairing the file and restoring the
 original heading reproduced the original client digest without cleaning.
+
+## Stage 8E. Build, test and CI times
+
+### Local feedback
+
+We repeated the release measurements on [the merged 8D client](https://github.com/bazer/the-cinch-inn/tree/10ae0f161924b4c613a06a31fa3234657213cc1b).
+The [18 samples](../comparison/results/compiler-cycle.json) cover three
+rounds on the same host as the original study. Each round uses a new
+clone and empty private cache, with the release seed already installed.
+The timings include the full Make invocation. The fast test rows include
+the build, domain examples, recovery tests and independent CLI tests.
+
+| Command | Input | Median s | Range s |
+| --- | --- | ---: | ---: |
+| `make all` | Clean, cold | 55.466 | 55.431–55.520 |
+| `make all` | Clean, warm | 14.220 | 14.212–14.233 |
+| `make all` | Unchanged | 0.009 | 0.009–0.009 |
+| `make all` | Edit, warm | 14.024 | 13.989–14.077 |
+| `make test-fast` | Unchanged | 3.916 | 3.908–3.918 |
+| `make test-fast` | Edit, warm | 17.869 | 17.829–17.970 |
+
+After a help edit the entire `make test-fast` run took **17.87 s** at the
+median. Building the client alone accounted for about 14 s. An unchanged
+run still spent 3.92 s running the tests. The original and edited clients
+each had a stable, distinct SHA-256 digest across all three rounds.
+
+Use the [runner](../comparison/bench_compile.py) from a checkout containing
+the measured commit. The first four observations in each round follow
+the original build protocol. The runner then restores the help heading
+and runs `make test-fast` once outside the timer to prepare the domain
+executable and pause library. It measures the unchanged test run and
+repeats the same heading edit. Only the temporary clone's bootstrap script
+timestamp is aligned to the installed seed to preserve the profile during
+installation tests.
+
+```sh
+make toolchain-release
+work=$(mktemp -d)
+python3 comparison/bench_compile.py --cycle --revision 10ae0f1 --count 3 > "$work/compiler-cycle.json"
+```
+
+### Pull request latency
+
+The three warm attempts finished in **103–126 s**. In each, the behavior
+jobs finished within 42 s of the first one starting. The build job ran
+before them. Even a warm run exceeded one minute end to end.
+
+| PR | Tool cache | First check | Behavior span | Whole run | Job sum |
+| --- | --- | ---: | ---: | ---: | ---: |
+| [#39](https://github.com/bazer/the-cinch-inn/actions/runs/51224140060/attempts/1) | none | 1112 s | — | 1113 s | 1110 s |
+| [#40](https://github.com/bazer/the-cinch-inn/actions/runs/51233972324/attempts/1) | miss | 632 s | 52 s | 686 s | 761 s |
+| [#40](https://github.com/bazer/the-cinch-inn/actions/runs/51233972324/attempts/2) | hit | 60 s | 41 s | 103 s | 167 s |
+| [#41](https://github.com/bazer/the-cinch-inn/actions/runs/51325873558/attempts/1) | hit | 88 s | 36 s | 126 s | 189 s |
+| [#42](https://github.com/bazer/the-cinch-inn/actions/runs/51329311472/attempts/1) | hit | 63 s | 42 s | 108 s | 173 s |
+
+The [workflow timestamps](../comparison/results/compiler-ci.json) come from
+`gh run view RUN --attempt N --json createdAt,startedAt,updatedAt,jobs,headSha`
+and the cache status from the build logs. First check and whole run start
+at workflow creation and end at the earliest job completion and workflow
+completion respectively. The rerun starts at its own `startedAt` because
+GitHub retains the original creation time. Behavior span includes runner
+setup, downloads and teardown across all three parallel jobs. Job sum
+adds individual job durations and includes overlapping time. For #39 the
+steps alone spanned 18 min 28 s. Workflow creation through completion
+took 18 min 33 s.
+
+The two #40 attempts tested the same commit. Preparing tools took 556 s
+on the miss and less than one reported second on the hit. In #42 the
+dependency installation took 17 s and the build and verification step
+took 29 s. The old #39 workflow built the dev seed and ran tests serially
+with a real fetch deadline. The [new workflow](development.md#linux-ci)
+also changes scheduling and uses an early alarm on PRs. The total
+improvement combines these changes with the compiler work.
+
+### Complete verification
+
+On the measured revision, the following command passed in **287.42 s**
+with clean client outputs, warm tools and a warm base library. It includes
+the real 120-second fetch deadline. The 38 Python suites reported 410
+passing cases. Domain examples, shell completion checks and package
+checksums also passed. We ran the [isolated SSH tests](../tests/ssh.sh)
+separately using the same binaries and rootless Podman. Both clients
+passed both SSH URL and SCP-style address cases.
+
+```sh
+unset TEST_FETCH_ALARM
+make clean
+make -j4 --output-sync=target test test-completions test-release TAG=v0.1.0
+make test-ssh CONTAINER_ENGINE=podman
+```
+
+The [proof index](proofs.md) covers 42 named proofs and the five-state
+phase model. Builds and checks used `--deny-todo`. The client, domain,
+phase and concurrency manifests declared only standard library primitives.
+With `--model-fail-on-capped`, all four machines stayed below 4,096 states.
+The [concurrency checks](concurrency.md) covered 305 states for `RoomRace`
+and 31 for `TwoRooms`. Only `RoomRace` assumes weak fairness for child exit,
+owner retry and request replay, and strong fairness for success.
+The [lock probe](development.md#stage-1b-boundary-probes) covered three states.
 
 ## Reproduce the study
 

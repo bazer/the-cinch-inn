@@ -68,6 +68,56 @@ class PublishedResults(unittest.TestCase):
         for clean, edit in zip(samples[::2], samples[1::2], strict=True):
             self.assertNotEqual(clean["sha256"], edit["sha256"])
 
+    def test_release_cycle(self):
+        data = load("compiler-cycle")
+        report = (ROOT / "docs/compiler-study.md").read_text()
+        self.assertIn(data["revision"], report)
+        self.assertEqual(data["count"], 3)
+        cases = [("all", stage, base) for stage, base in compile_report.STAGES]
+        cases += [("test-fast", "unchanged", None), ("test-fast", "edit", "hit")]
+        rows = data["samples"]
+        self.assertEqual([(r["run"], r["target"], r["stage"], r["base"]) for r in rows],
+                         [(run, *case) for run in range(1, data["count"] + 1) for case in cases])
+        self.assertTrue(all(r["profile"] == "release" and r["ns"] > 0 for r in rows))
+        original = {r["sha256"] for r in rows if r["stage"] != "edit"}
+        edited = {r["sha256"] for r in rows if r["stage"] == "edit"}
+        self.assertEqual((len(original), len(edited)), (1, 1))
+        self.assertNotEqual(original, edited)
+        for index, (target, stage, base) in enumerate(cases):
+            times = [r["ns"] / 1e9 for r in rows[index::len(cases)]]
+            label = compile_report.STAGES[stage, base]
+            self.assertIn(f"| `make {target}` | {label} | {median(times):.3f} | "
+                          f"{min(times):.3f}–{max(times):.3f} |", report)
+
+    def test_compiler_ci_times(self):
+        report = (ROOT / "docs/compiler-study.md").read_text()
+        runs = load("compiler-ci")
+        self.assertEqual([(r["pr"], r["attempt"]) for r in runs],
+                         [(39, 1), (40, 1), (40, 2), (41, 1), (42, 1)])
+        self.assertEqual(runs[1]["headSha"], runs[2]["headSha"])
+        for run in runs:
+            self.assertEqual(run["conclusion"], "success")
+            jobs = run["jobs"]
+            self.assertTrue(all(j["conclusion"] == "success" for j in jobs))
+            # A rerun keeps the original workflow creation timestamp.
+            start = datetime.fromisoformat(run["startedAt"] if run["attempt"] > 1 else run["createdAt"])
+            end = datetime.fromisoformat(run["updatedAt"])
+            intervals = [(datetime.fromisoformat(j["startedAt"]), datetime.fromisoformat(j["completedAt"]))
+                         for j in jobs]
+            self.assertTrue(all(start <= a < b <= end for a, b in intervals))
+            first = min(b for _, b in intervals) - start
+            total = sum(int((b - a).total_seconds()) for a, b in intervals)
+            behavior = [span for job, span in zip(jobs, intervals, strict=True)
+                        if job["name"].startswith("behavior (")]
+            self.assertEqual(len(behavior), 3 if run["pr"] >= 40 else 0)
+            span = "—"
+            if behavior:
+                delta = max(b for _, b in behavior) - min(a for a, _ in behavior)
+                span = f"{delta.total_seconds():.0f} s"
+            url = f'{run["url"]}/attempts/{run["attempt"]}'
+            self.assertIn(f'| [#{run["pr"]}]({url}) | {run["toolCache"]} | {first.total_seconds():.0f} s | '
+                          f'{span} | {(end - start).total_seconds():.0f} s | {total} s |', report)
+
     def test_workflow_intervals(self):
         report = (ROOT / "docs/comparison.md").read_text()
         runs = load("ci")
