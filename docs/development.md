@@ -117,6 +117,12 @@ Only publish artifacts after **every job** succeeds.
   [PR caches](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)
   cannot warm the default branch. The first run on `main` pays the
   setup cost again and can supply the cache for subsequent PRs.
+- The seed includes `--deny-todo` in the base library's cache key.
+  On a cold run, checking a tiny standalone program with that flag builds
+  the strict base once. The seed's `base-artifact` command would build
+  the default profile and leave each parallel job to rebuild the strict
+  base. In the build step, check for `cinch: base artifact: hit` on all
+  six builds and checks, including on the first run after a cache miss.
 - Every run builds Git Cinch from source. Domain tests, proofs, models and
   platform probes can run alongside that build. The same job runs the CLI,
   shell completion and release tests. The cache excludes client outputs,

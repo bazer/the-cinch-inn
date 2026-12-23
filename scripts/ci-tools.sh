@@ -10,7 +10,12 @@ if [[ ${1:-} == true ]]; then
     touch -c .tools/cinch .tools/reference/git-inn
 else
     make toolchain-release .tools/reference/git-inn
-    .tools/cinch base-artifact
+    # The base-artifact command uses the default profile. Warm the strict
+    # profile used by every parallel build and check instead.
+    probe=$(mktemp -d "$RUNNER_TEMP/cinch-base.XXXXXXXX")
+    trap 'rm -rf -- "$probe"' EXIT
+    printf 'main: Int\nmain = 0\n' > "$probe/main.cinch"
+    CINCH_DEBUG_BASE_ARTIFACT=1 .tools/cinch check --deny-todo "$probe/main.cinch"
     # Keep only installed dependencies, before compiling any project code.
     root=.tools/$(readlink .tools/cinch | cut -d/ -f1)
     tar cf "$archive" .tools/cinch .tools/reference .tools/shared/base-artifact \
