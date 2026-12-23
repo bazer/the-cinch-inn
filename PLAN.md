@@ -221,8 +221,9 @@ Measure cold setup separately and include queue time on first attempts.
   Run independent checks concurrently and preserve the counterexamples.
 - [x] **9C.** Keep independent Git fixtures, cache the empty SSH image and
   distribute all comparison cases across workers.
-- [ ] **9D.** [Minimize transfers and measure the complete workflow](docs/development.md#linux-ci)
-  with cold and warm caches on the same revision.
+- [x] **9D.** [Minimize transfers and measure the complete workflow](docs/compiler-study.md#stage-9-linux-ci)
+  with cold and warm caches on the same revision. With warm tools, the
+  run took 73 s when compiling the client and 49 s when reusing it.
 
 ## Evidence required for each stage
 

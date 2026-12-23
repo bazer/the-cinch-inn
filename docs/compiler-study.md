@@ -283,6 +283,26 @@ The [lock probe](development.md#stage-1b-boundary-probes) covered three states.
 
 ## Stage 9. Linux CI
 
+The full PR workflow finished in **49 s** when it reused the client and
+its manifest. Compiling the client took the total to **73 s**. Both
+attempts on `1dd5a30` reused the tool archive and SSH image. Only the
+rerun met the one-minute target.
+
+| Attempt | Client | First check | Behavior span | Whole run | Job sum |
+| --- | --- | ---: | ---: | ---: | ---: |
+| [First](https://github.com/bazer/the-cinch-inn/actions/runs/51362045750/attempts/1) | compiled | 32 s | 26 s | 73 s | 202 s |
+| [Rerun](https://github.com/bazer/the-cinch-inn/actions/runs/51362045750/attempts/2) | reused | 23 s | 23 s | 49 s | 177 s |
+
+The first attempt spent 24 s building the client. The rerun logged
+`REUSE_CLIENT: true`. All eight jobs passed both times, including 396
+comparison cases, five concurrency tests and all four SSH and SCP cases.
+The [cache key test](../comparison/test_compile.py) checks that edits,
+renames and deletions invalidate the client. Changes to client sources
+require recompilation. This pair measures one workflow on one revision.
+Runner availability and cache state can change the total.
+
+### Earlier measurements
+
 The [first attempt](https://github.com/bazer/the-cinch-inn/actions/runs/51348614045/attempts/1)
 and [rerun](https://github.com/bazer/the-cinch-inn/actions/runs/51348614045/attempts/2)
 on `7c968a6` passed all eight jobs. Using the [same timing rules](#pull-request-latency),
@@ -343,9 +363,8 @@ samples on different runners. We returned to five jobs because the extra
 parallelism showed no time saving. We kept the single test archive and
 the four isolated SSH cases.
 
-The rerun spent 28 s compiling the same client. We added an
-[exact-input PR cache](development.md#linux-ci) for unchanged builds.
-Report runs that reuse the client separately from runs with source edits.
+The rerun spent 28 s compiling the same client. This led to the
+[PR cache](development.md#linux-ci) measured at the start of this section.
 
 ## Reproduce the study
 
