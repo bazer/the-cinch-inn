@@ -1,0 +1,58 @@
+name: Linux PR timing
+on:
+  workflow_run:
+    workflows: [Linux]
+    types: [completed]
+
+# Read completed run metadata only. Never check out a PR, consume its
+# artifacts, restore caches or execute anything from the triggering run.
+permissions:
+  actions: read
+
+jobs:
+  report:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Record queue time, first feedback and the complete Linux run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --json databaseId,url,workflowName,event,headSha,attempt,status,conclusion,createdAt,updatedAt,jobs |
+            jq -e --arg id "$RUN_ID" --arg sha "$HEAD_SHA" '
+              select((.databaseId | tostring) == $id and .headSha == $sha and
+                .workflowName == "Linux" and .event == "pull_request" and
+                .status == "completed" and .conclusion == "success" and .attempt == 1)
+              | .jobs |= map({name, conclusion, startedAt, completedAt})
+              | (.createdAt | fromdateiso8601) as $start
+              | (.updatedAt | fromdateiso8601) as $end
+              | (["build", "verify", "ssh"] + [range(1; 6) | "behavior (\(.))"]) as $expected
+              | select((.jobs | map(.name) | sort) == ($expected | sort))
+              | select($start < $end and all(.jobs[];
+                  .conclusion == "success" and
+                  $start <= (.startedAt | fromdateiso8601) and
+                  (.startedAt | fromdateiso8601) <= (.completedAt | fromdateiso8601) and
+                  (.completedAt | fromdateiso8601) <= $end))
+              | . + {schema: 1, seconds: {
+                  queue: (([.jobs[].startedAt | fromdateiso8601] | min) - $start),
+                  first: (([.jobs[].completedAt | fromdateiso8601] | min) - $start),
+                  complete: ($end - $start)
+                }}' > linux-run.json
+          jq -r '"### Linux run \(.databaseId)\n\n| From creation | Seconds |\n| --- | ---: |\n| First job started | \(.seconds.queue) |\n| First job finished | \(.seconds.first) |\n| Workflow finished | \(.seconds.complete) |"' \
+            linux-run.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Save the timing report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: linux-run-${{ github.event.workflow_run.id }}
+          path: linux-run.json
+          if-no-files-found: error
+          retention-days: 30
