@@ -259,3 +259,22 @@ on `main`. Run `sha256sum --strict -c SHA256SUMS` inside the download
 directory and follow the [installation check](installation.md). Publish
 those three files at the same commit, then repeat the checks with a
 fresh download from the release.
+
+## Complete Linux PR time
+
+After a successful first PR attempt, [Linux PR timing](../.github/workflows/feedback.yml)
+reads the completed Linux workflow metadata. It adds no jobs to the PR
+workflow. Find the summary and the `linux-run-<run-id>` artifact on the
+separate reporting run on the default branch. The JSON is retained for
+30 days. It contains timestamps, job names, conclusions, commit and run
+identity. The report never reads a PR checkout, its logs or its artifacts.
+
+In `linux-run.json`, `seconds.queue` ends when the first job starts,
+`seconds.first` when the first job finishes and `seconds.complete` at the
+workflow's `updatedAt`. All three start at workflow creation and include
+initial queue time. GitHub reports whole seconds. A rerun retains the
+original creation time, so the report excludes reruns. A failed, cancelled
+or partial run is unsuitable for a successful-run latency baseline.
+The timing report itself runs after the measured interval. Use the job
+list and cache information in the original run to interpret changes in
+coverage or build costs.
